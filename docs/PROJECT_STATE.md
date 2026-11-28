@@ -186,6 +186,8 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   feed/post, edit profil/ganti password, ganti/buat akun, consent, dan
   notifikasi in-app. `flutter analyze` tanpa error; tes unit lulus. Android/iOS
   memakai HTTP cleartext khusus development.
+- Rilis Flutter `0.12.85+101` (2026-11-28): pengaturan tema Sistem/Terang/
+  Gelap, disimpan di prefs dan diterapkan langsung; peta tetap terang.
 - Rilis Flutter `0.12.84+100` (2026-11-28): daftar kontak full-bleed tanpa
   radius/padding samping; feed satu kolom (portrait) full-bleed, gambar
   menempel tepi, padding diperkecil.
