@@ -186,6 +186,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   feed/post, edit profil/ganti password, ganti/buat akun, consent, dan
   notifikasi in-app. `flutter analyze` tanpa error; tes unit lulus. Android/iOS
   memakai HTTP cleartext khusus development.
+- Rilis Flutter `0.12.86+102` (2026-11-28): scroll chat menempel bawah
+  sampai pengguna scroll; background profil mengikuti tema; post sendiri tanpa
+  jarak/badge, kontak ikon saja; grid post tablet tinggi seragam, gambar penuh
+  tanpa radius dan tanpa label sekitar.
 - Rilis Flutter `0.12.85+101` (2026-11-28): pengaturan tema Sistem/Terang/
   Gelap, disimpan di prefs dan diterapkan langsung; peta tetap terang.
 - Rilis Flutter `0.12.84+100` (2026-11-28): daftar kontak full-bleed tanpa
