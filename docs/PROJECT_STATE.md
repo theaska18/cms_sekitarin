@@ -186,6 +186,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   feed/post, edit profil/ganti password, ganti/buat akun, consent, dan
   notifikasi in-app. `flutter analyze` tanpa error; tes unit lulus. Android/iOS
   memakai HTTP cleartext khusus development.
+- Rilis Flutter `0.12.87+103` (2026-11-29): feed tablet menampilkan jarak
+  lagi, tinggi kartu bervariasi, panel berwarna beda dari background; feed
+  portrait memakai garis pemisah.
 - Rilis Flutter `0.12.86+102` (2026-11-28): scroll chat menempel bawah
   sampai pengguna scroll; background profil mengikuti tema; post sendiri tanpa
   jarak/badge, kontak ikon saja; grid post tablet tinggi seragam, gambar penuh
