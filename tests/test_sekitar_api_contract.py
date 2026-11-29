@@ -312,6 +312,12 @@ class SekitarApiContractTests(unittest.TestCase):
         self.assertIn("avatar_media_id", conversations)
         self.assertIn("username", conversations)
 
+    def test_feed_is_limited_to_two_km_with_contacts(self):
+        posts = (API / "Sek_posts.php").read_text()
+        self.assertIn("min(2000, $radius)", posts)
+        self.assertNotIn("recent_public(", posts)
+        self.assertIn("contact_account_ids", posts)
+
     def test_post_comment_resolves_viewer_before_query_chain(self):
         posts = (API / "Sek_posts.php").read_text()
         # member_role() must not run inside the where() chain: it leaks its

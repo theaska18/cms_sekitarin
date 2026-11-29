@@ -17,7 +17,8 @@ class Sek_posts extends Sek_api_base
         $lat = $this->input->get('lat', TRUE);
         $lng = $this->input->get('lng', TRUE);
         $radius = (int) $this->input->get('radius', TRUE);
-        $radius = $radius > 0 ? max(100, min(5000, $radius)) : 2000;
+        // Hard cap: the feed never includes nearby accounts beyond 2 km.
+        $radius = $radius > 0 ? max(100, min(2000, $radius)) : 2000;
         $limit = (int) $this->input->get('limit', TRUE);
         $limit = $limit > 0 ? min(50, $limit) : 20;
         $before = (int) $this->input->get('before_id', TRUE);
@@ -36,32 +37,9 @@ class Sek_posts extends Sek_api_base
         $scope = $this->feed_scope($lat, $lng, $radius);
         $rows = $this->sek_post_model->feed($scope['ids'], $before, $limit);
         $meta = $scope['meta'];
+        // No out-of-radius fallback: the feed only contains own accounts,
+        // saved contacts, and accounts inside the 2 km radius.
         $fallback = FALSE;
-        $has_nearby = FALSE;
-        foreach ($meta as $entry) {
-            if (isset($entry['feed_source']) && $entry['feed_source'] === 'nearby') {
-                $has_nearby = TRUE;
-                break;
-            }
-        }
-        if (!$has_nearby && $before <= 0) {
-            $blocked = $this->sek_account_model->blocked_account_ids($this->viewer_account_id());
-            $exclude = array_merge($scope['ids'], $blocked);
-            $recent = $this->sek_post_model->recent_public($exclude, $limit);
-            if ($recent) {
-                $fallback = TRUE;
-                foreach ($recent as $row) {
-                    $account_id = (int) $row['account_id'];
-                    if (!isset($meta[$account_id])) {
-                        $meta[$account_id] = array('feed_source' => 'recent', 'distance_m' => NULL);
-                    }
-                }
-                $rows = array_merge($rows, $recent);
-                usort($rows, function ($left, $right) {
-                    return (int) $right['post_id'] <=> (int) $left['post_id'];
-                });
-            }
-        }
         $has_more = count($rows) > $limit;
         if ($has_more) {
             $rows = array_slice($rows, 0, $limit);
