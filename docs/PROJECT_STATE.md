@@ -186,6 +186,8 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   feed/post, edit profil/ganti password, ganti/buat akun, consent, dan
   notifikasi in-app. `flutter analyze` tanpa error; tes unit lulus. Android/iOS
   memakai HTTP cleartext khusus development.
+- Rilis Flutter `0.12.89+105` (2026-11-29): feed tablet 2 kolom sejak 520
+  dp (3 kolom sejak 1000 dp); panel post diberi border outline.
 - Rilis Flutter `0.12.88+104` (2026-11-29): feed tablet dua kolom (sejak
   lebar konten 680 dp, termasuk portrait dengan rail) dan panel post radius 16
   dengan shadow serta konten ter-clip.
