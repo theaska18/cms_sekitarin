@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.100+116` (2026-11-30): SSRC source map ditempel ke
+  m-line audio/video yang ada (pola lib-jitsi processSourceMap) + diagnostik
+  source-map/negosiasi/track.
 - Rilis Flutter `0.12.99+115` (2026-11-30): perbaikan panggilan tanpa media —
   offer Jingle audio/video `sendrecv`, session-accept mempertahankan audio dan
   video, `focusjid` Jicofo diparse; iOS menambah izin mikrofon dan background
