@@ -146,11 +146,6 @@ class Api_auth
             ->row_array();
 
         if (is_array($existing)) {
-            if (!empty($existing['login_key_hash'])) {
-                // Keep the existing key so saved accounts keep working.
-                unset($data['login_key_hash']);
-                $login_key = NULL;
-            }
             if ($active_account_id === NULL) {
                 $data['active_account_id'] = $existing['active_account_id'] !== NULL
                     ? (int) $existing['active_account_id']
@@ -312,7 +307,7 @@ class Api_auth
             ->limit(1)
             ->get('sek_device')
             ->row_array();
-        if (!is_array($row) || !empty($row['login_key_hash'])) {
+        if (!is_array($row)) {
             return NULL;
         }
         $key = $this->random_token();
