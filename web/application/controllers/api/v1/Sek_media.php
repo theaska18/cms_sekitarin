@@ -118,12 +118,16 @@ class Sek_media extends Sek_api_base
         if (!$this->require_method(array('GET', 'DELETE'))) {
             return;
         }
-        if (!$this->require_auth()) {
-            return;
-        }
         $media = $this->sek_media_model->find((int) $media_id);
         if (!is_array($media) || (string) $media['status'] !== 'ready') {
             $this->api_response->error('not_found', 'Media tidak ditemukan.', 404);
+            return;
+        }
+        // Profile avatars stay readable without a bearer token so the native
+        // call notification (CallKit, which cannot send headers on a cold
+        // start) can show the caller/callee photo.
+        $isAvatar = (string) $media['purpose'] === 'avatar';
+        if (!$isAvatar && !$this->require_auth()) {
             return;
         }
         $owner = (int) $media['owner_user_id'] === (int) $this->api_auth->user_id();

@@ -189,6 +189,11 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.109+125` (2026-11-30): menu statistik/diagnostik
+  dihapus, inisial 2 huruf saat kamera mati (mute lewat presence), foto profil
+  di layar memanggil dan CallKit (avatar publik), garis hijau preview hilang,
+  PiP otomatis saat keluar aplikasi, dan panggilan tertutup di kedua sisi saat
+  salah satu mengakhiri. Backend: media avatar dapat dibaca tanpa token.
 - Rilis Flutter `0.12.108+124` (2026-11-30): UX panggilan — inisial saat
   kamera mati, sensor jarak untuk panggilan suara, foto profil di layar
   memanggil dan CallKit, tombol merah langsung mengakhiri, video tidak
