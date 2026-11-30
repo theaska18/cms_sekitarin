@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.92+108` (2026-11-30): badge bisnis di avatar feed,
+  zoom foto, carousel multi-foto + paginator, buat post maks 5 foto dengan
+  urutan drag, komentar time-ago + like (migrasi `sek_post_comment_like`).
 - Rilis Flutter `0.12.91+107` (2026-11-29): profil — nama sejajar tengah
   dengan foto, konten bawah ber-space samping, pemilih akun memakai avatar +
   badge bisnis, viewer foto standar `showPhotoViewer`.

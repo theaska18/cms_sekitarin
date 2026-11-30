@@ -80,6 +80,7 @@ $route['api/v1/posts/(:num)/report'] = 'api/v1/sek_posts/report/$1';
 $route['api/v1/posts/(:num)'] = 'api/v1/sek_posts/show/$1';
 $route['api/v1/posts'] = 'api/v1/sek_posts/index';
 $route['api/v1/comments/(:num)'] = 'api/v1/sek_posts/delete_comment/$1';
+$route['api/v1/comments/(:num)/like'] = 'api/v1/sek_posts/like_comment/$1';
 $route['api/v1/accounts/(:num)/posts'] = 'api/v1/sek_posts/profile/$1';
 $route['api/v1/accounts/(:num)/services'] = 'api/v1/sek_services/index/$1';
 $route['api/v1/services/(:num)'] = 'api/v1/sek_services/show/$1';

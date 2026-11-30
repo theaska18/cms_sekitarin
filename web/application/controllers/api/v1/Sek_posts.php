@@ -276,9 +276,20 @@ class Sek_posts extends Sek_api_base
             if ($has_more) {
                 $rows = array_slice($rows, 0, $limit);
             }
+            $comment_ids = array();
+            foreach ($rows as $row) {
+                $comment_ids[] = (int) $row['comment_id'];
+            }
+            $like_counts = $this->sek_post_model->comment_like_counts(
+                $comment_ids,
+                $this->api_auth->user_id()
+            );
             $data = array();
             foreach ($rows as $row) {
-                $data[] = $this->comment_payload($row);
+                $data[] = $this->comment_payload(
+                    $row,
+                    $like_counts[(int) $row['comment_id']] ?? array()
+                );
             }
             $this->api_response->ok(array('data' => $data, 'has_more' => $has_more));
             return;
@@ -326,7 +337,37 @@ class Sek_posts extends Sek_api_base
                 array('post_id' => (int) $post_id, 'comment_id' => $comment_id)
             );
         }
-        $this->api_response->json(array('comment' => $this->comment_payload($comment)), 201);
+        $like = $this->sek_post_model->comment_like_counts(
+            array($comment_id),
+            $this->api_auth->user_id()
+        );
+        $this->api_response->json(array(
+            'comment' => $this->comment_payload($comment, $like[$comment_id] ?? array()),
+        ), 201);
+    }
+
+    public function like_comment($comment_id = 0)
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $comment = $this->sek_post_model->comment((int) $comment_id);
+        if (!is_array($comment) || !empty($comment['deleted_at'])) {
+            $this->api_response->error('not_found', 'Komentar tidak ditemukan.', 404);
+            return;
+        }
+        $post = $this->post_for((int) $comment['post_id']);
+        if ($post === NULL) {
+            return;
+        }
+        $result = $this->sek_post_model->toggle_comment_like(
+            (int) $comment_id,
+            $this->api_auth->user_id()
+        );
+        $this->api_response->ok($result);
     }
 
     public function delete_comment($comment_id = 0)
@@ -550,7 +591,7 @@ class Sek_posts extends Sek_api_base
         );
     }
 
-    private function comment_payload($row)
+    private function comment_payload($row, $like = array())
     {
         return array(
             'comment_id' => (int) $row['comment_id'],
@@ -563,6 +604,8 @@ class Sek_posts extends Sek_api_base
             'type_code' => isset($row['type_code']) ? (string) $row['type_code'] : 'personal',
             'handle_scope' => isset($row['handle_scope']) ? (string) $row['handle_scope'] : 'personal',
             'body' => (string) $row['body'],
+            'like_count' => (int) ($like['like_count'] ?? 0),
+            'liked' => !empty($like['liked']),
             'created_at' => $this->utc($row['created_at']),
         );
     }

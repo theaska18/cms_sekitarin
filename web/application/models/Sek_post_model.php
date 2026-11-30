@@ -245,6 +245,59 @@ class Sek_post_model extends CI_Model
             ->result_array();
     }
 
+    public function comment_like_counts($comment_ids, $user_id = 0)
+    {
+        $ids = array_values(array_filter(array_map('intval', (array) $comment_ids)));
+        if (!$ids) {
+            return array();
+        }
+        $rows = $this->db->select('comment_id, COUNT(*) AS like_count')
+            ->where_in('comment_id', $ids)
+            ->group_by('comment_id')
+            ->get('sek_post_comment_like')
+            ->result_array();
+        $counts = array();
+        foreach ($rows as $row) {
+            $counts[(int) $row['comment_id']] = array(
+                'like_count' => (int) $row['like_count'],
+                'liked' => FALSE,
+            );
+        }
+        if ((int) $user_id > 0) {
+            $liked = $this->db->select('comment_id')
+                ->where_in('comment_id', $ids)
+                ->where('user_id', (int) $user_id)
+                ->get('sek_post_comment_like')
+                ->result_array();
+            foreach ($liked as $row) {
+                $id = (int) $row['comment_id'];
+                if (!isset($counts[$id])) {
+                    $counts[$id] = array('like_count' => 0, 'liked' => FALSE);
+                }
+                $counts[$id]['liked'] = TRUE;
+            }
+        }
+        return $counts;
+    }
+
+    public function toggle_comment_like($comment_id, $user_id)
+    {
+        $where = array('comment_id' => (int) $comment_id, 'user_id' => (int) $user_id);
+        $row = $this->db->where($where)->limit(1)->get('sek_post_comment_like')->row_array();
+        if (is_array($row)) {
+            $this->db->where($where)->delete('sek_post_comment_like');
+            $liked = FALSE;
+        } else {
+            $this->db->insert('sek_post_comment_like', array_merge($where, array(
+                'created_at' => gmdate('Y-m-d H:i:s'),
+            )));
+            $liked = TRUE;
+        }
+        $count = $this->db->where('comment_id', (int) $comment_id)
+            ->count_all_results('sek_post_comment_like');
+        return array('liked' => $liked, 'like_count' => (int) $count);
+    }
+
     public function comment($comment_id)
     {
         return $this->db->where('comment_id', (int) $comment_id)
