@@ -189,6 +189,11 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.114+130` (2026-11-30): satu m-line audio (sumber
+  bridge menggantikan m-line awal) agar audio selalu masuk; plugin CallKit
+  di-vendor dengan patch foto profil untuk semua halaman (ikon Person Android
+  14 + URL foto per panggilan) dan halaman CallKit ditutup saat panggilan
+  dibatalkan.
 - Rilis Flutter `0.12.113+129` (2026-11-30): statistik audio diperbaiki
   (menjumlahkan semua receiver + SSRC audio), CallKit ditutup total saat
   panggilan dibatalkan, dan URL avatar CallKit diberi cache-buster.
