@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.101+117` (2026-11-30): tiap SSRC source map dapat
+  m-line sendiri (`remote-video-N`) dan layar panggilan menampilkan track itu;
+  ditambah statistik webrtc berkala untuk diagnosis video.
 - Rilis Flutter `0.12.100+116` (2026-11-30): SSRC source map ditempel ke
   m-line audio/video yang ada (pola lib-jitsi processSourceMap) + diagnostik
   source-map/negosiasi/track.
