@@ -189,6 +189,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.103+119` (2026-11-30): ping XMPP tiap 20 detik agar
+  WebSocket tidak ditutup setelah 60 detik (penyebab video freeze), penerima
+  panggilan menunggu layar siap, dock responsif, mode grid/spotlight, reaksi
+  emoji, dan picture-in-picture lewat tombol back.
 - Rilis Flutter `0.12.102+118` (2026-11-30): tampilan panggilan video
   mengikuti InfinityOne Flutter (top bar, PiP, dock, menu, peserta, diagnostik);
   logika media tidak diubah.
