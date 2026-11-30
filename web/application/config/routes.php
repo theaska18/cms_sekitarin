@@ -26,6 +26,7 @@ $route['api/v1/auth/refresh'] = 'api/v1/sek_auth/refresh';
 $route['api/v1/auth/logout'] = 'api/v1/sek_auth/logout';
 $route['api/v1/auth/switch'] = 'api/v1/sek_auth/switch_account';
 $route['api/v1/auth/forget-device'] = 'api/v1/sek_auth/forget_device';
+$route['api/v1/auth/login-key'] = 'api/v1/sek_auth/login_key';
 $route['api/v1/auth/email/verify'] = 'api/v1/sek_auth/verify_email';
 $route['api/v1/auth/email/resend'] = 'api/v1/sek_auth/resend_verification';
 $route['api/v1/auth/password/forgot'] = 'api/v1/sek_auth/forgot_password';

@@ -204,6 +204,20 @@ class Sek_auth extends Sek_api_base
         $this->api_response->ok($payload);
     }
 
+    /** Returns a login key for the current session (first launch/upgrade). */
+    public function login_key()
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $device = $this->api_auth->device();
+        $key = $this->api_auth->ensure_login_key((int) $device['device_id']);
+        $this->api_response->ok(array('login_key' => $key));
+    }
+
     /** Removes a saved account from this device. */
     public function forget_device()
     {

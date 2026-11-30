@@ -303,6 +303,24 @@ class Api_auth
         );
     }
 
+    /** Lazily creates a login key for an existing session (app upgrade). */
+    public function ensure_login_key($device_id)
+    {
+        $row = $this->CI->db
+            ->select('login_key_hash')
+            ->where('device_id', (int) $device_id)
+            ->limit(1)
+            ->get('sek_device')
+            ->row_array();
+        if (!is_array($row) || !empty($row['login_key_hash'])) {
+            return NULL;
+        }
+        $key = $this->random_token();
+        $this->CI->db->where('device_id', (int) $device_id)
+            ->update('sek_device', array('login_key_hash' => $this->hash_token($key)));
+        return $key;
+    }
+
     /** Removes a saved account from this device (revokes the stored key). */
     public function forget_login_key($login_key)
     {
