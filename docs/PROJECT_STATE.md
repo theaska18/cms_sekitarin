@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.96+112` (2026-11-30): feed tablet masonry + padding
+  samping, gambar kualitas rendah di feed (720 px) dan penuh di viewer,
+  placeholder progress saat memuat.
 - Rilis Flutter `0.12.95+111` (2026-11-30): sticky tanggal chat tidak lagi
   bertumpuk; hanya panel tanggal solid, area lain transparan.
 - Rilis Flutter `0.12.94+110` (2026-11-30): grid post tablet memenuhi lebar
