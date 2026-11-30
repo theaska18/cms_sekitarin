@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.127+143` (2026-11-30): marker memakai
+  `MarkerLayer(rotate: true)` sehingga ikon/badge/nama tetap tegak saat peta
+  diputar (navigasi heading-up).
 - Rilis Flutter `0.12.126+142` (2026-11-30): marker peta gaya Google Maps
   (ikon asli tanpa lingkaran, badge kecil, nama bisnis di bawah ikon).
 - Rilis Flutter `0.12.125+141` (2026-11-30): bisnis aktif tampil di peta
