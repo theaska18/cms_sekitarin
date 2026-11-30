@@ -189,6 +189,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.111+127` (2026-11-30): nama peer dari payload
+  panggilan, foto profil saat kamera mati, jendela mini lebih besar/jelas,
+  render tajam di mode PiP, dan log `callkit-avatar` untuk diagnosa foto
+  notifikasi.
 - Rilis Flutter `0.12.110+126` (2026-11-30): jendela mini memilih video
   lawan bicara atau kamera sendiri + tombol kembali, status mute lewat presence
   dan data channel, pengawas video 6 detik, dan PiP/mini ditutup saat panggilan
