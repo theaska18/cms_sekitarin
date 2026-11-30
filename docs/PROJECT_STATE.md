@@ -189,6 +189,11 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.93+109` (2026-11-30): balasan komentar satu tingkat
+  (`parent_comment_id`), like komentar + time-ago, notifikasi sosial agregat
+  per target (`… dan N lainnya`), klik notifikasi membuka post & menyorot
+  komentar. Migrasi `sek_post_comment.parent_comment_id` dan
+  `sek_notification.aggregate_key` diterapkan.
 - Rilis Flutter `0.12.92+108` (2026-11-30): badge bisnis di avatar feed,
   zoom foto, carousel multi-foto + paginator, buat post maks 5 foto dengan
   urutan drag, komentar time-ago + like (migrasi `sek_post_comment_like`).

@@ -306,12 +306,13 @@ class Sek_post_model extends CI_Model
             ->row_array();
     }
 
-    public function add_comment($post_id, $user_id, $body, $account_id = NULL)
+    public function add_comment($post_id, $user_id, $body, $account_id = NULL, $parent_comment_id = NULL)
     {
         $this->db->insert('sek_post_comment', array(
             'post_id' => (int) $post_id,
             'user_id' => (int) $user_id,
             'account_id' => $account_id !== NULL ? (int) $account_id : NULL,
+            'parent_comment_id' => $parent_comment_id !== NULL ? (int) $parent_comment_id : NULL,
             'body' => (string) $body,
             'created_at' => gmdate('Y-m-d H:i:s'),
         ));

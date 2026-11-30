@@ -54,6 +54,111 @@ class Sek_notifier
         return $notification_id;
     }
 
+    /**
+     * One row per (user, type, aggregate_key) while unread. Subsequent actors
+     * update the sentence to "Asep Kamaludin dan 6 lainnya …" instead of
+     * creating separate notifications.
+     */
+    public function notify_aggregated(
+        $user_id,
+        $type,
+        $aggregate_key,
+        $actor_name,
+        $action,
+        $body,
+        $data = array()
+    ) {
+        $user_id = (int) $user_id;
+        if ($user_id <= 0) {
+            return NULL;
+        }
+        $actor_name = trim((string) $actor_name);
+        if ($actor_name === '') {
+            $actor_name = 'Seseorang';
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $existing = $this->CI->db
+            ->select('notification_id, data_json')
+            ->where('user_id', $user_id)
+            ->where('type', (string) $type)
+            ->where('aggregate_key', (string) $aggregate_key)
+            ->where('read_at IS NULL', NULL, FALSE)
+            ->order_by('notification_id', 'DESC')
+            ->limit(1)
+            ->get('sek_notification')
+            ->row_array();
+        $actors = array();
+        if (is_array($existing) && !empty($existing['data_json'])) {
+            $decoded = json_decode((string) $existing['data_json'], TRUE);
+            if (is_array($decoded) && isset($decoded['actors']) && is_array($decoded['actors'])) {
+                $actors = array_values(array_filter(array_map('strval', $decoded['actors'])));
+            }
+        }
+        if (!in_array($actor_name, $actors, TRUE)) {
+            $actors[] = $actor_name;
+        }
+        $count = count($actors);
+        $summary = $count <= 1
+            ? $actors[0]
+            : $actors[0] . ' dan ' . ($count - 1) . ' lainnya';
+        $title = mb_substr($summary . ' ' . $action, 0, 150);
+        $payload = array_merge((array) $data, array(
+            'actors' => $actors,
+            'actor_count' => $count,
+            'aggregate_key' => (string) $aggregate_key,
+        ));
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        if (is_array($existing)) {
+            $this->CI->db->where('notification_id', (int) $existing['notification_id'])
+                ->update('sek_notification', array(
+                    'title' => $title,
+                    'body' => mb_substr((string) $body, 0, 500),
+                    'data_json' => $json,
+                    'created_at' => $now,
+                ));
+            return (int) $existing['notification_id'];
+        }
+
+        $this->CI->db->insert('sek_notification', array(
+            'user_id' => $user_id,
+            'type' => (string) $type,
+            'aggregate_key' => (string) $aggregate_key,
+            'title' => $title,
+            'body' => mb_substr((string) $body, 0, 500),
+            'data_json' => $json,
+            'created_at' => $now,
+        ));
+        $notification_id = (int) $this->CI->db->insert_id();
+        $this->enqueue_push($user_id, $notification_id, $title, $body, $json, $now);
+        return $notification_id;
+    }
+
+    private function enqueue_push($user_id, $notification_id, $title, $body, $json, $now)
+    {
+        $devices = $this->CI->db->select('device_id, push_token')
+            ->where('user_id', (int) $user_id)
+            ->where('revoked_at IS NULL', NULL, FALSE)
+            ->where('push_token IS NOT NULL', NULL, FALSE)
+            ->where('push_token !=', '')
+            ->get('sek_device')
+            ->result_array();
+        foreach ($devices as $device) {
+            $this->CI->db->insert('sek_push_queue', array(
+                'notification_id' => $notification_id,
+                'user_id' => (int) $user_id,
+                'device_id' => (int) $device['device_id'],
+                'push_token' => (string) $device['push_token'],
+                'title' => mb_substr((string) $title, 0, 150),
+                'body' => mb_substr((string) $body, 0, 500),
+                'data_json' => $json,
+                'status' => 'pending',
+                'next_attempt_at' => $now,
+                'created_at' => $now,
+            ));
+        }
+    }
+
     public function notify_users($user_ids, $type, $title, $body, $data = array())
     {
         $sent = array();

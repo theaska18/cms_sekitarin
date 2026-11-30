@@ -237,11 +237,13 @@ class Sek_posts extends Sek_api_base
             $this->sek_post_model->like((int) $post_id, $this->api_auth->user_id());
             $liked = TRUE;
             if (!$was_liked && (int) $post['user_id'] !== (int) $this->api_auth->user_id()) {
-                $this->sek_notifier->notify_user(
+                $this->sek_notifier->notify_aggregated(
                     (int) $post['user_id'],
                     'post_like',
-                    'Suka baru',
-                    (string) $this->api_auth->user()['display_name'] . ' menyukai post Anda.',
+                    'post:' . (int) $post_id . ':like',
+                    (string) $this->api_auth->user()['display_name'],
+                    'menyukai post anda',
+                    'Post anda' . (isset($post['caption']) && $post['caption'] !== '' ? ': ' . mb_substr((string) $post['caption'], 0, 120) : ''),
                     array('post_id' => (int) $post_id)
                 );
             }
@@ -304,11 +306,30 @@ class Sek_posts extends Sek_api_base
             $this->api_response->error('validation_error', 'Komentar 1–1000 karakter.', 422);
             return;
         }
+        $parent_id = isset($body['parent_comment_id']) ? (int) $body['parent_comment_id'] : 0;
+        $parent_comment = NULL;
+        if ($parent_id > 0) {
+            $parent_comment = $this->sek_post_model->comment($parent_id);
+            if (!is_array($parent_comment)
+                || (int) $parent_comment['post_id'] !== (int) $post_id
+                || !empty($parent_comment['deleted_at'])) {
+                $this->api_response->error('validation_error', 'Komentar induk tidak valid.', 422);
+                return;
+            }
+        }
+        // One level of threading: a reply to a reply stays under the root.
+        $thread_root_id = $parent_comment !== NULL
+            ? (int) ($parent_comment['parent_comment_id'] ?? 0)
+            : 0;
+        if ($thread_root_id <= 0) {
+            $thread_root_id = $parent_id;
+        }
         $comment_id = $this->sek_post_model->add_comment(
             (int) $post_id,
             $this->api_auth->user_id(),
             $text,
-            $this->viewer_account_id()
+            $this->viewer_account_id(),
+            $thread_root_id > 0 ? $thread_root_id : NULL
         );
         $comment = $this->sek_post_model->comment($comment_id);
         $comment['display_name'] = (string) $this->api_auth->user()['display_name'];
@@ -328,12 +349,32 @@ class Sek_posts extends Sek_api_base
             $comment['avatar_media_id'] = $account['avatar_media_id'];
             $comment['display_name'] = $account['display_name'];
         }
-        if ((int) $post['user_id'] !== (int) $this->api_auth->user_id()) {
-            $this->sek_notifier->notify_user(
+        $actor_name = (string) $this->api_auth->user()['display_name'];
+        if (is_array($parent_comment)) {
+            $parent_owner = (int) $parent_comment['user_id'];
+            if ($parent_owner !== (int) $this->api_auth->user_id()) {
+                $this->sek_notifier->notify_aggregated(
+                    $parent_owner,
+                    'comment_reply',
+                    'comment:' . (int) $parent_id . ':reply',
+                    $actor_name,
+                    'mengomentari komentar anda',
+                    mb_substr($text, 0, 120),
+                    array(
+                        'post_id' => (int) $post_id,
+                        'comment_id' => (int) $comment_id,
+                        'parent_comment_id' => (int) $parent_id,
+                    )
+                );
+            }
+        } elseif ((int) $post['user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->sek_notifier->notify_aggregated(
                 (int) $post['user_id'],
                 'post_comment',
-                'Komentar baru',
-                (string) $this->api_auth->user()['display_name'] . ': ' . mb_substr($text, 0, 120),
+                'post:' . (int) $post_id . ':comment',
+                $actor_name,
+                'mengomentari post anda',
+                mb_substr($text, 0, 120),
                 array('post_id' => (int) $post_id, 'comment_id' => $comment_id)
             );
         }
@@ -367,6 +408,20 @@ class Sek_posts extends Sek_api_base
             (int) $comment_id,
             $this->api_auth->user_id()
         );
+        if ($result['liked'] && (int) $comment['user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->sek_notifier->notify_aggregated(
+                (int) $comment['user_id'],
+                'comment_like',
+                'comment:' . (int) $comment_id . ':like',
+                (string) $this->api_auth->user()['display_name'],
+                'menyukai komentar anda',
+                mb_substr((string) $comment['body'], 0, 120),
+                array(
+                    'post_id' => (int) $comment['post_id'],
+                    'comment_id' => (int) $comment_id,
+                )
+            );
+        }
         $this->api_response->ok($result);
     }
 
@@ -604,6 +659,8 @@ class Sek_posts extends Sek_api_base
             'type_code' => isset($row['type_code']) ? (string) $row['type_code'] : 'personal',
             'handle_scope' => isset($row['handle_scope']) ? (string) $row['handle_scope'] : 'personal',
             'body' => (string) $row['body'],
+            'parent_comment_id' => isset($row['parent_comment_id']) && $row['parent_comment_id'] !== NULL
+                ? (int) $row['parent_comment_id'] : NULL,
             'like_count' => (int) ($like['like_count'] ?? 0),
             'liked' => !empty($like['liked']),
             'created_at' => $this->utc($row['created_at']),
