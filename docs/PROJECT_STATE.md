@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.116+132` (2026-11-30): rute speaker/earpiece
+  diterapkan ulang setelah audio tersambung dan cadangan URL foto terakhir
+  untuk halaman CallKit dari notifikasi.
 - Rilis Flutter `0.12.115+131` (2026-11-30): video call default speaker,
   panggilan suara default earpiece; halaman CallKit dari notifikasi ditutup
   paksa lewat `finishIfOpen()` saat panggilan dibatalkan/ditolak.
