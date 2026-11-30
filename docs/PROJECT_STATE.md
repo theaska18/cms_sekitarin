@@ -189,6 +189,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.125+141` (2026-11-30): bisnis aktif tampil di peta
+  walau akun personal pemilik offline (`account_business_available` = aktif),
+  dan navigasi rute tetap aktif saat halaman dibuka ulang dari header dengan
+  peta heading-up.
 - Rilis Flutter `0.12.124+140` (2026-11-30): tombol Mulai untuk navigasi
   rute (zoom 18 + ikuti posisi), kartu petunjuk arah belok/bundaran/tiba,
   dan ikon direction beranimasi di header aplikasi selama rute aktif.

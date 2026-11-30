@@ -153,16 +153,14 @@ class Sek_api_base extends CI_Controller
         return $payload;
     }
 
+    /**
+     * A business is available while its subscription/period is active, no
+     * matter whether the owner's personal account is online: it stays on the
+     * map at its configured (last known) location.
+     */
     protected function account_business_available($account)
     {
-        if ((string) ($account['type_code'] ?? 'personal') === 'personal') {
-            return $this->account_is_active($account);
-        }
-        if (!$this->account_is_active($account)) {
-            return FALSE;
-        }
-        $personal = $this->sek_account_model->personal_for_user((int) $account['user_id']);
-        return is_array($personal) && $this->account_is_online($personal);
+        return $this->account_is_active($account);
     }
 
     protected function account_is_online($account)
