@@ -189,6 +189,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.117+133` (2026-11-30): banyak akun di satu perangkat
+  dengan `login_key` per akun (masuk tanpa password dari daftar), tombol
+  Keluar hanya keluar akun, dan satu akun hanya aktif di satu perangkat
+  (`auth/switch` + event `auth.revoked`). Migrasi `login_key_hash`.
 - Rilis Flutter `0.12.116+132` (2026-11-30): rute speaker/earpiece
   diterapkan ulang setelah audio tersambung dan cadangan URL foto terakhir
   untuk halaman CallKit dari notifikasi.

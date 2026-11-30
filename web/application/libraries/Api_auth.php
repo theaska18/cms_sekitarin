@@ -119,6 +119,7 @@ class Api_auth
     {
         $access = $this->random_token();
         $refresh = $this->random_token();
+        $login_key = $this->random_token();
         $now = gmdate('Y-m-d H:i:s');
         $data = array(
             'user_id' => (int) $user_id,
@@ -130,13 +131,14 @@ class Api_auth
             'access_expires_at' => gmdate('Y-m-d H:i:s', time() + self::ACCESS_TTL),
             'refresh_token_hash' => $this->hash_token($refresh),
             'refresh_expires_at' => gmdate('Y-m-d H:i:s', time() + self::REFRESH_TTL),
+            'login_key_hash' => $this->hash_token($login_key),
             'active_account_id' => $active_account_id !== NULL ? (int) $active_account_id : NULL,
             'revoked_at' => NULL,
             'last_seen_at' => $now,
         );
 
         $existing = $this->CI->db
-            ->select('device_id, active_account_id')
+            ->select('device_id, active_account_id, login_key_hash')
             ->where('user_id', (int) $user_id)
             ->where('device_uuid', (string) $device_uuid)
             ->limit(1)
@@ -144,6 +146,11 @@ class Api_auth
             ->row_array();
 
         if (is_array($existing)) {
+            if (!empty($existing['login_key_hash'])) {
+                // Keep the existing key so saved accounts keep working.
+                unset($data['login_key_hash']);
+                $login_key = NULL;
+            }
             if ($active_account_id === NULL) {
                 $data['active_account_id'] = $existing['active_account_id'] !== NULL
                     ? (int) $existing['active_account_id']
@@ -160,6 +167,7 @@ class Api_auth
 
         return array(
             'device_id' => $device_id,
+            'login_key' => $login_key,
             'access_token' => $access,
             'access_expires_at' => $data['access_expires_at'],
             'refresh_token' => $refresh,
@@ -228,11 +236,93 @@ class Api_auth
         ));
     }
 
-    public function revoke_all_for_user($user_id)
+    public function revoke_all_for_user($user_id, $except_device_id = NULL)
     {
-        return $this->CI->db->where('user_id', (int) $user_id)
-            ->where('revoked_at IS NULL', NULL, FALSE)
-            ->update('sek_device', array('revoked_at' => gmdate('Y-m-d H:i:s')));
+        $this->CI->db->where('user_id', (int) $user_id)
+            ->where('revoked_at IS NULL', NULL, FALSE);
+        if ($except_device_id !== NULL) {
+            $this->CI->db->where('device_id !=', (int) $except_device_id);
+        }
+        return $this->CI->db->update('sek_device', array(
+            'revoked_at' => gmdate('Y-m-d H:i:s'),
+            'active_account_id' => NULL,
+        ));
+    }
+
+    /**
+     * Password-less sign-in for an account saved on this device. The login key
+     * survives session revocation, so a device that was kicked by another
+     * device can sign back in (and kick the other one).
+     */
+    public function switch_by_login_key($login_key, $device_uuid = NULL)
+    {
+        $row = $this->CI->db
+            ->select('device_id, user_id, device_uuid, active_account_id')
+            ->from('sek_device')
+            ->where('login_key_hash', $this->hash_token($login_key))
+            ->limit(2)
+            ->get()
+            ->row_array();
+        if (!is_array($row)) {
+            return NULL;
+        }
+        if ($device_uuid !== NULL && $device_uuid !== ''
+            && (string) $row['device_uuid'] !== (string) $device_uuid) {
+            return NULL;
+        }
+        $user = $this->CI->sek_user_model->find((int) $row['user_id']);
+        if (!is_array($user) || (string) $user['status'] !== 'active') {
+            return NULL;
+        }
+        $this->revoke_all_for_user((int) $row['user_id'], (int) $row['device_id']);
+
+        $access = $this->random_token();
+        $refresh = $this->random_token();
+        $now = gmdate('Y-m-d H:i:s');
+        $data = array(
+            'access_token_hash' => $this->hash_token($access),
+            'access_expires_at' => gmdate('Y-m-d H:i:s', time() + self::ACCESS_TTL),
+            'refresh_token_hash' => $this->hash_token($refresh),
+            'refresh_expires_at' => gmdate('Y-m-d H:i:s', time() + self::REFRESH_TTL),
+            'revoked_at' => NULL,
+            'last_seen_at' => $now,
+        );
+        $this->CI->db->where('device_id', (int) $row['device_id'])
+            ->update('sek_device', $data);
+
+        return array(
+            'device_id' => (int) $row['device_id'],
+            'user_id' => (int) $row['user_id'],
+            'login_key' => NULL,
+            'access_token' => $access,
+            'access_expires_at' => $data['access_expires_at'],
+            'refresh_token' => $refresh,
+            'refresh_expires_at' => $data['refresh_expires_at'],
+            'active_account_id' => $row['active_account_id'] !== NULL
+                ? (int) $row['active_account_id'] : NULL,
+        );
+    }
+
+    /** Removes a saved account from this device (revokes the stored key). */
+    public function forget_login_key($login_key)
+    {
+        $row = $this->CI->db
+            ->select('device_id')
+            ->from('sek_device')
+            ->where('login_key_hash', $this->hash_token($login_key))
+            ->limit(1)
+            ->get()
+            ->row_array();
+        if (!is_array($row)) {
+            return FALSE;
+        }
+        $this->CI->db->where('device_id', (int) $row['device_id'])
+            ->update('sek_device', array(
+                'login_key_hash' => NULL,
+                'revoked_at' => gmdate('Y-m-d H:i:s'),
+                'active_account_id' => NULL,
+            ));
+        return TRUE;
     }
 
     /**

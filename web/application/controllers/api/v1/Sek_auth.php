@@ -86,7 +86,9 @@ class Sek_auth extends Sek_api_base
             $created['account_id']
         );
 
+        $this->api_auth->revoke_all_for_user($created['user_id'], (int) $tokens['device_id']);
         $payload = $this->session_payload($created['user_id'], $tokens);
+        $payload = $this->login_payload($payload, $tokens);
         $payload['email_verified'] = FALSE;
         if ($this->dev_tokens_enabled()) {
             $payload['dev_verification_token'] = $verify_token;
@@ -148,9 +150,102 @@ class Sek_auth extends Sek_api_base
             $active
         );
 
+        $this->api_auth->revoke_all_for_user((int) $user['user_id'], (int) $tokens['device_id']);
+        $this->notify_revoked((int) $user['user_id'], (int) $tokens['device_id']);
         $payload = $this->session_payload((int) $user['user_id'], $tokens);
+        $payload = $this->login_payload($payload, $tokens);
         $payload['email_verified'] = !empty($user['email_verified_at']);
         $this->api_response->ok($payload);
+    }
+
+    /**
+     * Password-less sign-in for an account already saved on this device.
+     * Revokes every other device of the same user (one active device).
+     */
+    public function switch_account()
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $errors = $this->api_validation->check($body, array(
+            'login_key' => 'required|max:200',
+        ));
+        if ($errors) {
+            $this->api_response->error('validation_error', 'Data masuk tidak valid.', 422, $errors);
+            return;
+        }
+        $device = isset($body['device']) && is_array($body['device']) ? $body['device'] : array();
+        $device_uuid = isset($device['device_uuid']) ? trim((string) $device['device_uuid']) : '';
+        if (!$this->api_auth->rate_limit('switch|' . (string) $body['login_key'], 20, 900, 300)) {
+            $this->api_response->error('rate_limited', 'Terlalu banyak percobaan. Coba lagi nanti.', 429);
+            return;
+        }
+        $tokens = $this->api_auth->switch_by_login_key(
+            (string) $body['login_key'],
+            $device_uuid !== '' ? $device_uuid : NULL
+        );
+        if ($tokens === NULL) {
+            $this->api_response->error(
+                'unauthenticated',
+                'Akun tersimpan tidak dapat dipakai lagi. Masuk dengan password.',
+                401
+            );
+            return;
+        }
+        $user_id = isset($tokens['user_id']) ? (int) $tokens['user_id'] : 0;
+        $this->notify_revoked($user_id, (int) $tokens['device_id']);
+        $payload = $this->session_payload($user_id, $tokens);
+        $payload = $this->login_payload($payload, $tokens);
+        $payload['email_verified'] = TRUE;
+        $this->api_response->ok($payload);
+    }
+
+    /** Removes a saved account from this device. */
+    public function forget_device()
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $errors = $this->api_validation->check($body, array(
+            'login_key' => 'required|max:200',
+        ));
+        if ($errors) {
+            $this->api_response->error('validation_error', 'Data tidak valid.', 422, $errors);
+            return;
+        }
+        $this->api_auth->forget_login_key((string) $body['login_key']);
+        $this->api_response->ok(array('status' => 'forgotten'));
+    }
+
+    private function login_payload($payload, $tokens)
+    {
+        $payload['device_id'] = (int) $tokens['device_id'];
+        $payload['login_key'] = isset($tokens['login_key']) && $tokens['login_key'] !== NULL
+            ? (string) $tokens['login_key'] : NULL;
+        return $payload;
+    }
+
+    private function notify_revoked($user_id, $device_id)
+    {
+        if ((int) $user_id <= 0) {
+            return;
+        }
+        try {
+            $this->load->library('sek_realtime');
+            $this->sek_realtime->publish_user((int) $user_id, 'auth.revoked', array(
+                'device_id' => (int) $device_id,
+            ));
+        } catch (Exception $error) {
+            // Realtime is best effort.
+        }
     }
 
     public function refresh()
