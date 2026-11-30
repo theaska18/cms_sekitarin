@@ -189,6 +189,12 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.107+123` (2026-11-30): aktivitas `singleTask` + affinity
+  bawaan agar menerima panggilan tidak membuka instance/task kedua (sebelumnya
+  layar panggilan di satu jendela dan chat di jendela lain).
+- Rilis Flutter `0.12.106+122` (2026-11-30): penerima panggilan dari notifikasi
+  saat aplikasi di belakang: aktivitas didahulukan dan layar panggilan dibuka
+  setelah aplikasi benar-benar aktif.
 - Rilis Flutter `0.12.105+121` (2026-11-30): layar panggilan keluar
   di tengah penuh, CallKit ditutup setelah menerima, dan layar panggilan
   dicoba dibuka lagi saat aplikasi kembali ke depan.
