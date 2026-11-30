@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.105+121` (2026-11-30): layar panggilan keluar
+  di tengah penuh, CallKit ditutup setelah menerima, dan layar panggilan
+  dicoba dibuka lagi saat aplikasi kembali ke depan.
 - Rilis Flutter `0.12.104+120` (2026-11-30): kegagalan sinyal fatal ditutup
   rapi dengan pesan error, tidak meninggalkan layar panggilan beku.
 - Rilis Flutter `0.12.103+119` (2026-11-30): ping XMPP tiap 20 detik agar
