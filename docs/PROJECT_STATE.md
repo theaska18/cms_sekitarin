@@ -189,6 +189,14 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.123+139` (2026-11-30): rute di peta — tombol
+  `Rute ke sini` di panel bisnis, halaman rute (garis OSRM, jarak/ETA),
+  ikon rute aktif di header, dan hanya satu rute aktif dengan konfirmasi
+  sebelum mengganti.
+- Rilis Flutter `0.12.122+138` (2026-11-30): login ulang selalu menerbitkan
+  `login_key` baru agar akun tersimpan bisa dipakai masuk tanpa password.
+- Rilis Flutter `0.12.121+137` (2026-11-30): status `Berdering` hanya setelah
+  perangkat penerima meng-ack lewat `ring_token`.
 - Rilis Flutter `0.12.120+136` (2026-11-30): status panggilan keluar
   `Memanggil…` → `Berdering` memakai `delivered_at` + event `call.ringing`,
   termasuk endpoint `POST /calls/{id}/ringing`. Migrasi `delivered_at`.
