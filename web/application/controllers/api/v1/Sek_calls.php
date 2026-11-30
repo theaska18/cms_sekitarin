@@ -192,6 +192,40 @@ class Sek_calls extends Sek_api_base
         ));
     }
 
+    /**
+     * Callee device ack: the incoming call UI is ringing. Lets the caller show
+     * "Berdering" instead of "Memanggil".
+     */
+    public function ringing($call_id = 0)
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $call = $this->sek_call_model->find((int) $call_id);
+        if (!is_array($call)) {
+            $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
+            return;
+        }
+        if ((int) $call['callee_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Anda bukan penerima panggilan ini.', 403);
+            return;
+        }
+        if ((string) $call['status'] === 'ringing' && empty($call['delivered_at'])) {
+            $now = gmdate('Y-m-d H:i:s');
+            $this->sek_call_model->update((int) $call_id, array('delivered_at' => $now));
+            $call['delivered_at'] = $now;
+        }
+        $this->sek_realtime->publish_user(
+            (int) $call['caller_user_id'],
+            'call.ringing',
+            $this->call_payload($call, (int) $call['caller_user_id'])
+        );
+        $this->api_response->ok(array('status' => 'ringing'));
+    }
+
     public function end($call_id = 0)
     {
         if (!$this->require_method('POST')) {
@@ -529,8 +563,21 @@ class Sek_calls extends Sek_api_base
             'room' => $this->sek_jitsi->room_name(),
             'kind' => $kind,
         ));
+        $callee_online = $this->account_is_online($callee);
+        if ($callee_online) {
+            $this->sek_call_model->update($call_id, array(
+                'delivered_at' => gmdate('Y-m-d H:i:s'),
+            ));
+        }
         $call = $this->sek_call_model->find($call_id);
         $caller_payload = $this->call_payload($call, $user_id);
+        if ($callee_online) {
+            $this->sek_realtime->publish_user(
+                (int) $user_id,
+                'call.ringing',
+                $this->call_payload($call, (int) $user_id)
+            );
+        }
 
         $this->sek_realtime->publish_user(
             (int) $callee['user_id'],
@@ -689,6 +736,7 @@ class Sek_calls extends Sek_api_base
             'peer' => $peer,
             'created_at' => $this->utc($call['created_at']),
             'answered_at' => $this->utc($call['answered_at']),
+            'delivered_at' => isset($call['delivered_at']) ? $this->utc($call['delivered_at']) : NULL,
             'ended_at' => $this->utc($call['ended_at']),
             'duration_seconds' => (int) $call['duration_seconds'],
             'ring_timeout' => Sek_call_model::RING_TIMEOUT,

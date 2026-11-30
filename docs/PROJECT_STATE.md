@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.120+136` (2026-11-30): status panggilan keluar
+  `Memanggil…` → `Berdering` memakai `delivered_at` + event `call.ringing`,
+  termasuk endpoint `POST /calls/{id}/ringing`. Migrasi `delivered_at`.
 - Rilis Flutter `0.12.119+135` (2026-11-30): Keluar langsung ke halaman
   login, status online log telepon realtime (15 detik) lewat `is_online` di
   ringkasan peer, dan ringkasan panggilan tak terjawab beruntun.
