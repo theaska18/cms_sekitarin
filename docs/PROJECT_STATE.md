@@ -189,6 +189,8 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.94+110` (2026-11-30): grid post tablet memenuhi lebar
+  penuh tanpa padding samping/batas 1240 dp.
 - Rilis Flutter `0.12.93+109` (2026-11-30): balasan komentar satu tingkat
   (`parent_comment_id`), like komentar + time-ago, notifikasi sosial agregat
   per target (`… dan N lainnya`), klik notifikasi membuka post & menyorot
