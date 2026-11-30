@@ -189,6 +189,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.99+115` (2026-11-30): perbaikan panggilan tanpa media —
+  offer Jingle audio/video `sendrecv`, session-accept mempertahankan audio dan
+  video, `focusjid` Jicofo diparse; iOS menambah izin mikrofon dan background
+  audio/VoIP.
 - Rilis Flutter `0.12.98+114` (2026-11-30): pemisah tanggal chat tidak
   sticky, hanya chip tanggal membulat tanpa panel putih; tidak bertumpuk.
 - Rilis Flutter `0.12.97+113` (2026-11-30): `AppNetworkImage` dengan progress
