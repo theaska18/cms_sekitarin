@@ -661,6 +661,8 @@ class Sek_calls extends Sek_api_base
             'handle' => $account['handle'],
             'avatar_media_id' => $account['avatar_media_id'] !== NULL
                 ? (int) $account['avatar_media_id'] : NULL,
+            'is_online' => $this->account_is_online($account),
+            'is_active' => $this->account_is_active($account),
             'type_code' => (string) $account['type_code'],
             'type_label' => isset($account['label_id']) ? (string) $account['label_id'] : NULL,
         );
