@@ -642,6 +642,8 @@ class Sek_posts extends Sek_api_base
                 'avatar_media_id' => $post['avatar_media_id'] !== NULL ? (int) $post['avatar_media_id'] : NULL,
                 'verified' => !empty($post['verified_at'])
                     || (isset($post['identity_status']) && (string) $post['identity_status'] === 'verified'),
+                'lat' => isset($post['lat']) && $post['lat'] !== NULL ? (float) $post['lat'] : NULL,
+                'lng' => isset($post['lng']) && $post['lng'] !== NULL ? (float) $post['lng'] : NULL,
             ),
             'created_at' => $this->utc($post['created_at']),
             'updated_at' => $this->utc($post['updated_at']),

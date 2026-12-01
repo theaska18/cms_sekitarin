@@ -7,11 +7,13 @@ class Sek_post_model extends CI_Model
     public function find($post_id)
     {
         return $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
-                . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id')
+                . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id, '
+                . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng')
             ->from('sek_post p')
             ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
             ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
+            ->join('sek_account_location l', 'l.account_id = a.account_id', 'left')
             ->where('p.post_id', (int) $post_id)
             ->limit(1)
             ->get()
@@ -83,11 +85,13 @@ class Sek_post_model extends CI_Model
             return array();
         }
         $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
-                . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id')
+                . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id, '
+                . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng')
             ->from('sek_post p')
             ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
             ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
+            ->join('sek_account_location l', 'l.account_id = a.account_id', 'left')
             ->where('p.status', 'active')
             ->where('a.status', 'active')
             ->where_in('p.account_id', array_map('intval', $account_ids));
@@ -103,11 +107,13 @@ class Sek_post_model extends CI_Model
     public function recent_public($exclude_account_ids, $limit, $days = 7)
     {
         $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
-                . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id')
+                . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id, '
+                . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng')
             ->from('sek_post p')
             ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
             ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
+            ->join('sek_account_location l', 'l.account_id = a.account_id', 'left')
             ->where('p.status', 'active')
             ->where('a.status', 'active')
             ->where('p.created_at >=', gmdate('Y-m-d H:i:s', time() - max(1, (int) $days) * 86400));
@@ -124,11 +130,13 @@ class Sek_post_model extends CI_Model
     public function profile_posts($account_id, $before_id, $limit)
     {
         $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
-                . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id')
+                . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id, '
+                . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng')
             ->from('sek_post p')
             ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
             ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
+            ->join('sek_account_location l', 'l.account_id = a.account_id', 'left')
             ->where('p.status', 'active')
             ->where('p.account_id', (int) $account_id)
             ->where('a.status', 'active');
