@@ -200,6 +200,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   pengusaha kecil** — jualan dari mana saja, tampil di peta, posting jualan
   gratis terlihat dalam radius 2 km, cocok dengan kebiasaan masyarakat
   Indonesia yang suka jajan.
+- Rilis Flutter `0.12.142+158` (2026-12-01): peta punya pencarian, filter
+  kategori, daftar usaha, dan tombol daftar; feed punya filter
+  Semua/Sekitar/Kontak; profil usaha menaruh Chat/Pesan di atas; layar
+  verifikasi menampilkan panduan 1-2-3.
 - Rilis Flutter `0.12.141+157` (2026-12-01): verifikasi identitas jadi item
   pertama di Setelan; nama akun personal terkunci setelah terverifikasi
   (API `identity_locked` 403); landing page CMS dirombak untuk Sekitarin
