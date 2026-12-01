@@ -277,7 +277,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <li><a class="transition hover:text-white" href="#umkm">UMKM</a></li>
             <li><a class="transition hover:text-white" href="/privacy">Kebijakan privasi</a></li>
         </ul></nav>
-        <p>© <?php echo date('Y'); ?> Sekitarin</p>
+        <div class="md:text-right"><p>© <?php echo date('Y'); ?> <strong class="font-semibold text-white">PT Sekitarin Digital</strong>. Seluruh hak cipta dilindungi.</p><p class="mt-1 text-xs text-slate-500">Sekitarin adalah produk PT Sekitarin Digital.</p></div>
     </div>
 </footer>
 <script>
