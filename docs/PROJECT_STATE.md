@@ -200,6 +200,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   pengusaha kecil** — jualan dari mana saja, tampil di peta, posting jualan
   gratis terlihat dalam radius 2 km, cocok dengan kebiasaan masyarakat
   Indonesia yang suka jajan.
+- Rilis Flutter `0.12.145+161` s/d `0.12.147+163` (2026-12-01): log
+  telepon dirapikan — filter Semua/Tidak dijawab/Panggilan masuk/keluar,
+  label arah yang jelas, badge terverifikasi, pencarian nama, hapus per
+  panggilan (`sek_call_hidden`), Hapus semua, dan empty state.
 - Rilis Flutter `0.12.144+160` (2026-12-01): label bisnis di post
   menyesuaikan jenis (Bisnis · Warung/Car driver/...), profil usaha memakai
   judul Menu/Layanan dan tombol Pesan makanan/antar/jasa, plus tombol Rute.
