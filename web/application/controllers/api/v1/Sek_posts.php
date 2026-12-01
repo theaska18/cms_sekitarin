@@ -105,6 +105,11 @@ class Sek_posts extends Sek_api_base
             $this->api_response->error('validation_error', 'promo_text maksimal 80 karakter.', 422);
             return;
         }
+        // Promo is a business feature; personal accounts never create it.
+        if ((string) $account['type_code'] === 'personal') {
+            $is_promo = FALSE;
+            $promo_text = NULL;
+        }
         $post_id = $this->sek_post_model->create(
             $this->api_auth->user_id(),
             (int) $account['account_id'],
@@ -198,6 +203,12 @@ class Sek_posts extends Sek_api_base
         if ($promo_text !== NULL && mb_strlen($promo_text) > 80) {
             $this->api_response->error('validation_error', 'promo_text maksimal 80 karakter.', 422);
             return;
+        }
+        $post_account = $this->sek_account_model->find((int) $post['account_id']);
+        if (is_array($post_account)
+            && (string) $post_account['type_code'] === 'personal') {
+            $is_promo = FALSE;
+            $promo_text = NULL;
         }
         $this->sek_post_model->update(
             (int) $post['post_id'],

@@ -445,6 +445,9 @@ lokasi adalah tindakan eksplisit pengguna, bukan otomatis.
   dan bertipe gambar/video.
 - Wajib ada caption atau minimal satu media. Caption maksimal 2200 karakter.
 - Post selalu dikaitkan dengan akun aktif (`X-Account-Id`).
+- `is_promo` + `promo_text` hanya berlaku untuk **akun bisnis**. Bila
+  `X-Account-Id` adalah akun personal, server mengabaikan keduanya
+  (`is_promo=false`, `promo_text=null`), termasuk pada `PATCH /posts/{id}`.
 - `PATCH /posts/{id}` menerima `caption` dan/atau `media_ids` (maks 5 media);
   hanya pembuat post atau owner/manager akun.
 - Media video yang didukung: MP4/MOV maksimal 50 MB; gambar maksimal 10 MB.

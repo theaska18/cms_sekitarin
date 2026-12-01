@@ -200,6 +200,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   pengusaha kecil** — jualan dari mana saja, tampil di peta, posting jualan
   gratis terlihat dalam radius 2 km, cocok dengan kebiasaan masyarakat
   Indonesia yang suka jajan.
+- Rilis Flutter `0.12.164+180` (2026-12-01): input **Promo** di layar buat
+  post hanya muncul untuk akun bisnis; akun personal tidak melihat toggle
+  maupun teks promo, dan API memaksa `is_promo=false`/`promo_text=null`
+  untuk post milik akun personal (create maupun update).
 - Rilis Flutter `0.12.163+179` (2026-12-01): pencarian alamat memakai
   **negara perangkat** (locale sistem, bukan bahasa aplikasi) untuk
   mengutamakan hasil lokal; hasil negara lain hanya muncul bila tidak ada
