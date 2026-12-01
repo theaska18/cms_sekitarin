@@ -189,6 +189,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.134+150` (2026-12-01): peta menggabungkan bisnis
+  berdekatan (<=52 px layar) menjadi badge jumlah; ketuk badge untuk zoom,
+  dan daftar bisnis muncul saat zoom >=17.5. Label disembunyikan bila terlalu
+  rapat. Logika di `lib/ui/map/marker_cluster.dart` + unit test.
 - Rilis Flutter `0.12.133+149` (2026-12-01): label marker memakai
   `Expanded` agar ikon tetap tepat di koordinat saat nama di kiri; bintang
   akun sendiri dihapus (ditandai ikon abu-abu).
