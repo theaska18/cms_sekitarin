@@ -99,11 +99,19 @@ class Sek_posts extends Sek_api_base
             }
         }
 
+        $is_promo = !empty($body['is_promo']);
+        $promo_text = isset($body['promo_text']) ? trim((string) $body['promo_text']) : NULL;
+        if ($promo_text !== NULL && mb_strlen($promo_text) > 80) {
+            $this->api_response->error('validation_error', 'promo_text maksimal 80 karakter.', 422);
+            return;
+        }
         $post_id = $this->sek_post_model->create(
             $this->api_auth->user_id(),
             (int) $account['account_id'],
             $caption,
-            $media_ids
+            $media_ids,
+            $is_promo,
+            $promo_text
         );
         if ($post_id === NULL) {
             $this->api_response->error('server_error', 'Post gagal disimpan.', 500);
@@ -184,7 +192,20 @@ class Sek_posts extends Sek_api_base
             $this->api_response->error('validation_error', 'Post memerlukan caption atau media.', 422);
             return;
         }
-        $this->sek_post_model->update((int) $post['post_id'], $caption, $media_ids);
+        $is_promo = array_key_exists('is_promo', $body) ? !empty($body['is_promo']) : NULL;
+        $promo_text = array_key_exists('promo_text', $body)
+            ? trim((string) $body['promo_text']) : NULL;
+        if ($promo_text !== NULL && mb_strlen($promo_text) > 80) {
+            $this->api_response->error('validation_error', 'promo_text maksimal 80 karakter.', 422);
+            return;
+        }
+        $this->sek_post_model->update(
+            (int) $post['post_id'],
+            $caption,
+            $media_ids,
+            $is_promo,
+            $promo_text
+        );
         $fresh = $this->sek_post_model->find((int) $post['post_id']);
         $this->api_response->ok(array('post' => $this->post_payload($fresh)));
     }
@@ -629,6 +650,8 @@ class Sek_posts extends Sek_api_base
             'feed_source' => $meta['feed_source'],
             'distance_m' => $meta['distance_m'],
             'caption' => $post['caption'],
+            'is_promo' => !empty($post['is_promo']),
+            'promo_text' => $post['promo_text'] !== NULL ? (string) $post['promo_text'] : NULL,
             'media' => $media,
             'like_count' => (int) $count['like_count'],
             'comment_count' => (int) $count['comment_count'],

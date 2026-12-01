@@ -20,7 +20,7 @@ class Sek_post_model extends CI_Model
             ->row_array();
     }
 
-    public function create($user_id, $account_id, $caption, $media_ids)
+    public function create($user_id, $account_id, $caption, $media_ids, $is_promo = FALSE, $promo_text = NULL)
     {
         $now = gmdate('Y-m-d H:i:s');
         $this->db->trans_start();
@@ -28,6 +28,8 @@ class Sek_post_model extends CI_Model
             'user_id' => (int) $user_id,
             'account_id' => (int) $account_id,
             'caption' => $caption !== NULL && trim((string) $caption) !== '' ? trim((string) $caption) : NULL,
+            'is_promo' => $is_promo ? 1 : 0,
+            'promo_text' => $promo_text !== NULL && trim((string) $promo_text) !== '' ? trim((string) $promo_text) : NULL,
             'status' => 'active',
             'created_at' => $now,
             'updated_at' => $now,
@@ -45,16 +47,21 @@ class Sek_post_model extends CI_Model
         return $this->db->trans_status() ? $post_id : NULL;
     }
 
-    public function update($post_id, $caption, $media_ids = NULL)
+    public function update($post_id, $caption, $media_ids = NULL, $is_promo = NULL, $promo_text = NULL)
     {
         $now = gmdate('Y-m-d H:i:s');
         $this->db->trans_start();
-        $this->db->where('post_id', (int) $post_id)
-            ->update('sek_post', array(
-                'caption' => $caption !== NULL && trim((string) $caption) !== ''
-                    ? trim((string) $caption) : NULL,
-                'updated_at' => $now,
-            ));
+        $fields = array(
+            'caption' => $caption !== NULL && trim((string) $caption) !== ''
+                ? trim((string) $caption) : NULL,
+            'updated_at' => $now,
+        );
+        if ($is_promo !== NULL) {
+            $fields['is_promo'] = $is_promo ? 1 : 0;
+            $fields['promo_text'] = $promo_text !== NULL && trim((string) $promo_text) !== ''
+                ? trim((string) $promo_text) : NULL;
+        }
+        $this->db->where('post_id', (int) $post_id)->update('sek_post', $fields);
         if (is_array($media_ids)) {
             $this->db->where('post_id', (int) $post_id)->delete('sek_post_media');
             $order = 0;
