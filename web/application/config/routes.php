@@ -75,6 +75,7 @@ $route['api/v1/calls/(:num)/end'] = 'api/v1/sek_calls/end/$1';
 $route['api/v1/calls/(:num)/join'] = 'api/v1/sek_calls/join/$1';
 $route['api/v1/calls/(:num)/leave'] = 'api/v1/sek_calls/leave/$1';
 $route['api/v1/calls/(:num)'] = 'api/v1/sek_calls/show/$1';
+$route['api/v1/calls/clear'] = 'api/v1/sek_calls/clear';
 $route['api/v1/calls'] = 'api/v1/sek_calls/index';
 $route['api/v1/accounts/handle-available'] = 'api/v1/sek_accounts/handle_available';
 $route['api/v1/accounts/lookup'] = 'api/v1/sek_accounts/lookup';
