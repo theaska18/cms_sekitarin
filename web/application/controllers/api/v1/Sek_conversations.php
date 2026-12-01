@@ -451,7 +451,21 @@ class Sek_conversations extends Sek_api_base
                 $this->api_response->error('validation_error', 'Tujuan percakapan tidak valid.', 422);
                 return;
             }
-            $sender_account_id = $this->viewer_account_id();
+            $requested_sender = isset($body['my_account_id']) ? (int) $body['my_account_id'] : 0;
+            $sender_account_id = NULL;
+            if ($requested_sender > 0) {
+                $sender_account = $this->sek_account_model->find($requested_sender);
+                if (!is_array($sender_account)
+                    || (string) $sender_account['type_code'] !== 'personal'
+                    || $this->sek_account_model->member_role($requested_sender, $this->api_auth->user_id()) === NULL) {
+                    $this->api_response->error('validation_error', 'Akun pengirim harus akun personal Anda.', 422);
+                    return;
+                }
+                $sender_account_id = $requested_sender;
+            }
+            if ($sender_account_id === NULL) {
+                $sender_account_id = $this->viewer_account_id();
+            }
             if ($sender_account_id === NULL) {
                 $sender_account_id = $this->sek_account_model->primary_account($this->api_auth->user_id());
             }
