@@ -58,7 +58,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#aplikasi">Aplikasi</a></li>
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#fitur">Fitur</a></li>
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#umkm">Untuk UMKM</a></li>
-                <li class="md:ml-2"><a class="mt-2 block rounded-full bg-emerald-500 px-4 py-2 text-center font-semibold text-emerald-950 transition hover:bg-emerald-400 md:mt-0" href="<?php echo $admin_user !== NULL ? '/admin' : '/login'; ?>"><?php echo $admin_user !== NULL ? 'Buka CMS' : 'Masuk CMS'; ?></a></li>
+                
             </ul>
         </nav>
     </div>
