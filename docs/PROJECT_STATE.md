@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.133+149` (2026-12-01): label marker memakai
+  `Expanded` agar ikon tetap tepat di koordinat saat nama di kiri; bintang
+  akun sendiri dihapus (ditandai ikon abu-abu).
 - Rilis Flutter `0.12.132+148` (2026-12-01): ikon marker tepat di
   koordinat (alignment `1 - 2*iconCenter/width`), ikon 20% lebih besar, dan
   akun bisnis sendiri memakai ikon/badge abu-abu.
