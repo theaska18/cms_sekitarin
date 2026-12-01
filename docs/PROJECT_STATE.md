@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Landing page Sekitarin (2026-12-01): desain dirapikan (hero dua kolom,
+  screenshot asli di frame HP, kartu fitur dengan ikon SVG, kartu harga UMKM,
+  CTA unduh, layout responsif); CSS Tailwind dibangun ulang agar kelas baru ikut.
 - Landing page Sekitarin (2026-12-01): memakai **screenshot asli** aplikasi
   (Peta dan layar Verifikasi Identitas) di hero dan bagian "Tampilan
   aplikasi"; kartu posting UMKM tetap ilustrasi karena feed berisi foto
