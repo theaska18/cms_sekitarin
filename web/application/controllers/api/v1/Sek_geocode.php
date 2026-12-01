@@ -23,24 +23,34 @@ class Sek_geocode extends Sek_api_base
         }
         $lat = $this->input->get('lat', TRUE);
         $lng = $this->input->get('lng', TRUE);
+        // Device country (ISO 3166-1 alpha-2). Local results are ranked first so
+        // a search from Indonesia does not surface far-away places with the same
+        // name; other countries stay available as a fallback.
+        $country = strtoupper(trim((string) $this->input->get('country', TRUE)));
+        if (!preg_match('/^[A-Z]{2}$/', $country)) {
+            $country = '';
+        }
         $bias = '';
         if ($this->valid_lat($lat) && $this->valid_lng($lng)) {
             $bias = '&lat=' . rawurlencode((string) $lat) . '&lon=' . rawurlencode((string) $lng);
         }
-        $key = hash('sha256', 'search|' . mb_strtolower($query) . '|' . $lat . '|' . $lng);
+        $key = hash('sha256', 'search|' . mb_strtolower($query) . '|' . $lat . '|' . $lng . '|' . $country);
         $cached = $this->cache_get($key);
         if ($cached !== NULL) {
             $this->api_response->ok(array('data' => $cached, 'cached' => TRUE));
             return;
         }
+        // Fetch more candidates when a country is known so local matches can be
+        // ranked ahead of same-named places abroad.
+        $fetch_limit = $country !== '' ? 30 : 10;
         $url = $this->base . '/api/?q=' . rawurlencode($query)
-            . '&limit=6&lang=en' . $bias;
+            . '&limit=' . $fetch_limit . '&lang=en' . $bias;
         $json = $this->fetch($url);
         if (!is_array($json)) {
             $this->api_response->error('upstream_error', 'Pencarian alamat tidak tersedia.', 502);
             return;
         }
-        $data = $this->normalize($json);
+        $data = $this->rank_country($this->normalize($json), $country, 6);
         $this->cache_put($key, $data, 86400 * 7);
         $this->api_response->ok(array('data' => $data, 'cached' => FALSE));
     }
@@ -111,15 +121,44 @@ class Sek_geocode extends Sek_api_base
                 $value = trim((string) ($props[$field] ?? ''));
                 if ($value !== '' && !in_array($value, $parts, TRUE)) $parts[] = $value;
             }
+            $country_code = strtoupper(trim((string) ($props['countrycode'] ?? '')));
             $out[] = array(
                 'name' => $name !== '' ? $name : ($parts ? $parts[0] : ''),
                 'address' => implode(', ', $parts),
                 'lat' => $lat,
                 'lng' => $lng,
                 'type' => isset($props['osm_value']) ? (string) $props['osm_value'] : NULL,
+                'country_code' => $country_code !== '' ? $country_code : NULL,
             );
         }
         return $out;
+    }
+
+    /**
+     * Put results from the device's country first, keep the rest as a fallback
+     * and cap the list. Order inside each group follows Photon relevance/bias.
+     */
+    private function rank_country($rows, $country, $limit)
+    {
+        if (!is_array($rows)) {
+            return array();
+        }
+        if ($country === '') {
+            return array_slice($rows, 0, $limit);
+        }
+        $local = array();
+        $foreign = array();
+        foreach ($rows as $row) {
+            if (strtoupper((string) ($row['country_code'] ?? '')) === $country) {
+                $local[] = $row;
+            } else {
+                $foreign[] = $row;
+            }
+        }
+        if ($local) {
+            return array_slice($local, 0, $limit);
+        }
+        return array_slice($foreign, 0, $limit);
     }
 
     private function cache_get($key)

@@ -33,7 +33,9 @@ class GeocodeFavoritesContractTests(unittest.TestCase):
         self.assertIn("sek_geocode_cache", geocode)
         self.assertIn("expires_at >", geocode)
         self.assertIn("mb_strlen($query) < 3", geocode)
-        self.assertIn("limit=6", geocode)
+        self.assertIn("$fetch_limit = $country !== '' ? 30 : 10;", geocode)
+        self.assertIn("rank_country", geocode)
+        self.assertIn("'country_code' => $country_code", geocode)
         self.assertIn("round((float) $lat, 4)", geocode)
 
     def test_favorite_places_are_scoped_to_the_authenticated_user(self):

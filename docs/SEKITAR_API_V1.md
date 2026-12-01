@@ -270,7 +270,7 @@ peta).
 
 | Method | Path | Keterangan |
 | --- | --- | --- |
-| GET | `/geocode/search` | `?q=...&lat&lng` pencarian alamat autocomplete. Minimal 3 karakter, maksimal 6 hasil. |
+| GET | `/geocode/search` | `?q=...&lat&lng&country` pencarian alamat autocomplete. Minimal 3 karakter, maksimal 6 hasil. |
 | GET | `/geocode/reverse` | `?lat=&lng=` alamat terdekat. |
 | GET | `/me/favorite-places` | Daftar titik favorit milik pengguna. |
 | POST | `/me/favorite-places` | Body `{name, address?, lat, lng}`. Nama wajib, maks 80 karakter. |
@@ -278,6 +278,11 @@ peta).
 
 Aturan:
 
+- `country` (opsional, ISO 3166-1 alpha-2, mis. `ID`) berasal dari **negara
+  perangkat** (locale sistem, bukan bahasa aplikasi). Bila diisi, backend
+  mengambil 30 kandidat lalu **mengutamakan hasil dari negara tersebut**;
+  hasil negara lain hanya ditampilkan bila tidak ada hasil lokal (mis. cari
+  “Eiffel”). Tanpa hasil lokal, pencarian tetap berfungsi seperti biasa.
 - Geocoding memakai **Photon** (`photon.komoot.io`, berbasis OpenStreetMap)
   tanpa API key, diproksi oleh backend dengan User-Agent
   `Sekitarin/1.0 (https://sekitarin.ckamal.com)`.
@@ -302,7 +307,8 @@ Contoh `GET /geocode/search?q=monas`:
       "address": "Monas Park, Gambir, Jakarta, Java, 10110, Indonesia",
       "lat": -6.1766537,
       "lng": 106.8265303,
-      "type": "park"
+      "type": "park",
+      "country_code": "ID"
     }
   ],
   "cached": false
