@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.140+156` (2026-12-01): layar tetap menyala saat
+  panggilan video (`FLAG_KEEP_SCREEN_ON`); panggilan suara memakai sensor
+  proximity hanya di earpiece dan tetap menyala saat speaker aktif.
 - Rilis Flutter `0.12.139+155` (2026-12-01): badge jenis bisnis selalu
   biru, hijau bila pemilik terverifikasi, di semua avatar (chat, kontak,
   log telepon, feed, profil, setelan, pesanan, peta). Payload panggilan
