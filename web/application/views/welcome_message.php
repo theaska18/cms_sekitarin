@@ -47,6 +47,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <ul class="flex flex-col gap-1 md:flex-row md:items-center md:gap-7">
                 <li><a class="rounded-lg px-2 py-2 text-sm font-medium text-emerald-300" href="/">Beranda</a></li>
                 <li><a class="rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:text-white" href="#fitur">Fitur</a></li>
+                <li><a class="rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:text-white" href="#aplikasi">Aplikasi</a></li>
                 <li><a class="rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:text-white" href="#umkm">Untuk UMKM</a></li>
                 <li><a class="rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:text-white" href="#kelebihan">Kelebihan</a></li>
                 <li><a class="rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:text-white" href="#unduh">Unduh</a></li>
@@ -76,18 +77,36 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                 <p class="mt-6 text-sm text-slate-400">Gratis untuk pengguna dan UMKM. Verifikasi identitas opsional untuk badge hijau.</p>
             </div>
             <div class="relative mx-auto w-full max-w-md">
-                <div class="absolute inset-8 -z-10 rounded-[3rem] bg-emerald-400/20 blur-2xl"></div>
-                <div class="rounded-[2rem] border border-white/10 bg-white/5 p-5 shadow-2xl backdrop-blur">
-                    <img src="/assets/brand_app_icon.png" alt="Ikon aplikasi Sekitarin" class="mx-auto h-56 w-56 object-contain drop-shadow-2xl">
-                    <div class="mt-5 rounded-2xl bg-slate-950/70 p-4 text-sm">
-                        <div class="flex items-center gap-3">
-                            <span class="inline-flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300">✓</span>
-                            <div>
-                                <p class="font-semibold text-white">Identitas terverifikasi</p>
-                                <p class="text-xs text-slate-400">Badge hijau tampil di peta, profil, dan chat.</p>
+                <div class="absolute inset-10 -z-10 rounded-[3rem] bg-emerald-400/20 blur-3xl"></div>
+                <div class="mx-auto w-[290px] rounded-[2.4rem] border-[7px] border-slate-800 bg-slate-950 shadow-2xl">
+                    <div class="relative overflow-hidden rounded-[1.9rem]">
+                        <div class="flex items-center justify-between bg-slate-900 px-4 pb-2 pt-3 text-[10px] text-slate-400">
+                            <span>09.41</span><span class="h-1.5 w-16 rounded-full bg-slate-700"></span><span>▮▮▮</span>
+                        </div>
+                        <div class="relative h-64 overflow-hidden" style="background: radial-gradient(circle at 30% 20%, #164e63 0, #0f2f3a 38%, #0b1f26 100%);">
+                            <div class="absolute -left-6 top-16 h-2 w-[130%] rotate-[-12deg] bg-emerald-200/15"></div>
+                            <div class="absolute -left-10 top-40 h-2 w-[130%] rotate-[8deg] bg-emerald-200/10"></div>
+                            <div class="absolute left-16 top-0 h-[120%] w-2 rotate-[18deg] bg-sky-200/10"></div>
+                            <div class="absolute right-14 top-0 h-[120%] w-2 rotate-[-14deg] bg-sky-200/10"></div>
+                            <div class="absolute left-5 top-8 rounded-lg bg-slate-950/80 px-2 py-1 text-[9px] text-emerald-300 shadow">🏪 Warung Bu Siti</div>
+                            <div class="absolute right-3 top-28 rounded-lg bg-slate-950/80 px-2 py-1 text-[9px] text-emerald-300 shadow">☕ Kopi Senja</div>
+                            <div class="absolute left-10 top-44 rounded-lg bg-slate-950/80 px-2 py-1 text-[9px] text-emerald-300 shadow">🛵 Kurir Makanan</div>
+                            <span class="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-sky-500 text-xs text-white shadow-lg">●</span>
+                            <div class="absolute bottom-3 left-3 right-3 rounded-xl bg-slate-950/90 p-3 text-[10px] text-slate-300">
+                                <div class="flex items-center justify-between"><span class="font-semibold text-white">3 UMKM di sekitar</span><span class="text-emerald-300">2 km</span></div>
+                                <p class="mt-1 text-slate-400">Ketuk untuk lihat menu &amp; rute</p>
                             </div>
                         </div>
+                        <div class="grid grid-cols-3 gap-2 bg-slate-900 p-3 text-center text-[9px] text-slate-400">
+                            <div class="rounded-lg bg-slate-800 py-2 text-emerald-300">Peta</div>
+                            <div class="rounded-lg py-2">Post</div>
+                            <div class="rounded-lg py-2">Chat</div>
+                        </div>
                     </div>
+                </div>
+                <div class="mx-auto mt-4 flex max-w-xs items-center gap-3 rounded-2xl border border-emerald-400/20 bg-slate-950/80 p-3 shadow-xl">
+                    <span class="inline-flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300">✓</span>
+                    <div><p class="text-sm font-semibold text-white">Identitas terverifikasi</p><p class="text-xs text-slate-400">Badge hijau di peta, profil, dan chat.</p></div>
                 </div>
             </div>
         </div>
@@ -98,6 +117,60 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <div><p class="text-2xl font-bold text-white">1 orang, 1 akun</p><p class="mt-1 text-sm text-slate-400">NIK unik menjaga kepercayaan dan mencegah akun ganda.</p></div>
             <div><p class="text-2xl font-bold text-white">Peta &amp; rute</p><p class="mt-1 text-sm text-slate-400">Temukan bisnis aktif di sekitar dan langsung menuju lokasi.</p></div>
             <div><p class="text-2xl font-bold text-white">Chat + panggilan</p><p class="mt-1 text-sm text-slate-400">Pesan, panggilan suara, dan video dalam satu percakapan.</p></div>
+        </div>
+    </section>
+
+    <section id="aplikasi" class="mx-auto max-w-7xl scroll-mt-24 px-5 py-16 sm:px-8 sm:py-20">
+        <div class="max-w-2xl">
+            <p class="text-sm font-semibold uppercase tracking-[.2em] text-emerald-300">Tampilan aplikasi</p>
+            <h2 class="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Sekilas di dalam Sekitarin.</h2>
+            <p class="mt-4 text-slate-400">Peta usaha di sekitar, posting jualan radius 2 km, dan chat dengan badge terverifikasi.</p>
+        </div>
+        <div class="mt-10 grid gap-6 sm:grid-cols-3">
+            <article class="rounded-3xl border border-white/10 bg-white/[.04] p-4">
+                <div class="overflow-hidden rounded-2xl border border-white/10 bg-slate-900">
+                    <div class="flex items-center justify-between bg-slate-950 px-3 py-2 text-[9px] text-slate-500"><span>Peta</span><span>2 km</span></div>
+                    <div class="relative h-64" style="background: radial-gradient(circle at 35% 25%, #164e63 0, #0f2f3a 45%, #0b1f26 100%);">
+                        <div class="absolute -left-6 top-20 h-2 w-[130%] rotate-[-10deg] bg-emerald-200/15"></div>
+                        <div class="absolute left-20 top-0 h-[120%] w-2 rotate-[16deg] bg-sky-200/10"></div>
+                        <div class="absolute left-4 top-6 rounded-lg bg-slate-950/85 px-2 py-1 text-[9px] text-emerald-300">🏪 Warung Bu Siti</div>
+                        <div class="absolute right-3 top-24 rounded-lg bg-slate-950/85 px-2 py-1 text-[9px] text-emerald-300">🍜 Bakso Pak Andi</div>
+                        <div class="absolute left-8 top-40 rounded-lg bg-slate-950/85 px-2 py-1 text-[9px] text-emerald-300">🛵 Kurir</div>
+                        <span class="absolute left-1/2 top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-sky-500 text-[10px]">●</span>
+                    </div>
+                </div>
+                <h3 class="mt-4 text-base font-semibold text-white">Temukan usaha di peta</h3>
+                <p class="mt-1 text-sm text-slate-400">Lihat jenis usaha, jarak, dan langsung buka rute.</p>
+            </article>
+            <article class="rounded-3xl border border-white/10 bg-white/[.04] p-4">
+                <div class="overflow-hidden rounded-2xl border border-white/10 bg-slate-900 p-3">
+                    <div class="flex items-center gap-2">
+                        <span class="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-400/15 text-sm">🏪</span>
+                        <div><p class="text-[11px] font-semibold text-white">Warung Bu Siti <span class="text-emerald-300">✓</span></p><p class="text-[9px] text-slate-500">450 m · baru saja</p></div>
+                    </div>
+                    <div class="mt-3 h-28 rounded-xl bg-gradient-to-br from-amber-400/30 via-orange-500/20 to-slate-800"></div>
+                    <p class="mt-2 text-[11px] leading-5 text-slate-300">“Nasi uduk + ayam geprek Rp15.000. Buka sampai 21.00, bisa pesan antar sekitar sini.”</p>
+                    <div class="mt-2 flex gap-2 text-[9px] text-slate-500"><span>♥ 24</span><span>💬 6</span><span class="ml-auto text-emerald-300">2 km</span></div>
+                </div>
+                <h3 class="mt-4 text-base font-semibold text-white">Posting jualan gratis</h3>
+                <p class="mt-1 text-sm text-slate-400">Dilihat pengguna dalam radius 2 km tanpa biaya iklan.</p>
+            </article>
+            <article class="rounded-3xl border border-white/10 bg-white/[.04] p-4">
+                <div class="overflow-hidden rounded-2xl border border-white/10 bg-slate-900 p-3">
+                    <div class="flex items-center gap-2 border-b border-white/10 pb-2">
+                        <span class="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs">A</span>
+                        <div><p class="text-[11px] font-semibold text-white">Asep <span class="text-emerald-300">✓</span></p><p class="text-[9px] text-emerald-300">online</p></div>
+                    </div>
+                    <div class="mt-3 space-y-2 text-[10px]">
+                        <div class="ml-auto w-3/4 rounded-2xl rounded-br-sm bg-emerald-500 px-3 py-2 text-emerald-950">Halo, masih buka?</div>
+                        <div class="w-4/5 rounded-2xl rounded-bl-sm bg-slate-800 px-3 py-2 text-slate-200">Buka! Mau pesan apa?</div>
+                        <div class="ml-auto w-2/3 rounded-2xl rounded-br-sm bg-emerald-500 px-3 py-2 text-emerald-950">2 nasi uduk ya</div>
+                    </div>
+                    <div class="mt-3 rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-[9px] text-slate-500">Tulis pesan…</div>
+                </div>
+                <h3 class="mt-4 text-base font-semibold text-white">Chat &amp; panggilan</h3>
+                <p class="mt-1 text-sm text-slate-400">Tanya stok atau hubungi penjual langsung dari aplikasi.</p>
+            </article>
         </div>
     </section>
 
