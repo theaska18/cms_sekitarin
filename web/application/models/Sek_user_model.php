@@ -6,7 +6,7 @@ class Sek_user_model extends CI_Model
 {
     public function find($user_id)
     {
-        return $this->db->select('user_id, email, password_hash, email_verified_at, display_name, status, last_login_at, created_at, updated_at')
+        return $this->db->select('user_id, email, password_hash, email_verified_at, identity_status, identity_verified_at, display_name, status, last_login_at, created_at, updated_at')
             ->where('user_id', (int) $user_id)
             ->limit(1)
             ->get('sek_user')
@@ -15,7 +15,7 @@ class Sek_user_model extends CI_Model
 
     public function find_by_email($email)
     {
-        return $this->db->select('user_id, email, password_hash, email_verified_at, display_name, status, last_login_at, created_at, updated_at')
+        return $this->db->select('user_id, email, password_hash, email_verified_at, identity_status, identity_verified_at, display_name, status, last_login_at, created_at, updated_at')
             ->where('email', strtolower(trim((string) $email)))
             ->limit(1)
             ->get('sek_user')

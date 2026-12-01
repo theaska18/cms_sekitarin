@@ -189,6 +189,13 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.136+152` (2026-12-01): verifikasi identitas manual
+  (e-KTP + selfie memegang e-KTP) lewat menu CMS "Verifikasi Identitas".
+  Satu `sek_identity` per `sek_user` dengan `nik_hash` unik (1 NIK = 1 user);
+  persetujuan memverifikasi semua akun pengguna (personal + bisnis, termasuk
+  akun baru). Badge hijau di peta, panel bisnis, profil, header chat, kontak,
+  dan Setelan. Dokumen bersifat privat (hanya pemilik + admin berizin).
+  Migrasi `20261201000100_sekitar_identity_verification.sql`.
 - Rilis Flutter `0.12.135+151` (2026-12-01): cluster marker peta
   DIBATALKAN sesuai masukan; peta kembali seperti 0.12.133 (marker
   berdekatan tetap tampil sendiri-sendiri).

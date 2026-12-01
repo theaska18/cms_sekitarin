@@ -34,6 +34,21 @@
         <access code="app_role_tenant" name="Tenant Access" />
     </menu>
 
+    <menu code="sek_verification"
+          name="Identity verification"
+          label_key="admin_sek_verification"
+          icon="badge-check"
+          route="/admin/application/verification"
+          module_key="sek_verification"
+          module_description_key="sek_verification_description"
+          module_focus_key="sek_verification_focus"
+          sort_order="4"
+          status="active">
+        <access code="sek_verification_add" name="Approve submission" />
+        <access code="sek_verification_update" name="Review or reject submission" />
+        <access code="sek_verification_revoke" name="Revoke verification" />
+    </menu>
+
     <menu code="app_user"
           name="User"
           label_key="admin_user"

@@ -1,0 +1,140 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+require_once __DIR__ . '/Sek_api_base.php';
+
+/**
+ * Identity verification for the signed-in user.
+ *
+ * Submissions are reviewed manually in the CMS. Once approved, every account
+ * of that user (personal and business) is verified, because the identity is
+ * owned by the person, not by an account.
+ */
+class Sek_verification extends Sek_api_base
+{
+    public function __construct()
+    {
+        parent::__construct();
+        $this->load->model('sek_identity_model');
+    }
+
+    public function index()
+    {
+        if (!$this->require_method(array('GET', 'POST'))) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        if (strtoupper((string) $this->input->method(TRUE)) === 'POST') {
+            $this->store();
+            return;
+        }
+        $this->api_response->ok($this->status_payload($this->api_auth->user_id()));
+    }
+
+    private function store()
+    {
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        if (!$this->api_validation->bool_value($body['consent'] ?? FALSE)) {
+            $this->api_response->error(
+                'validation_error',
+                'Persetujuan pemrosesan data wajib dicentang.',
+                422,
+                array('consent' => 'Wajib disetujui.')
+            );
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $result = $this->sek_identity_model->submit($user_id, array(
+            'nik' => $body['nik'] ?? '',
+            'full_name' => $body['full_name'] ?? '',
+            'birth_date' => $body['birth_date'] ?? NULL,
+            'ktp_media_id' => $body['ktp_media_id'] ?? 0,
+            'selfie_media_id' => $body['selfie_media_id'] ?? 0,
+            'note' => $body['note'] ?? '',
+        ));
+        if (is_string($result)) {
+            $this->submission_error($result);
+            return;
+        }
+        $this->load->library('sek_notifier');
+        $this->sek_notifier->notify_user(
+            $user_id,
+            'identity_verification',
+            'Pengajuan verifikasi diterima',
+            'Identitas Anda sedang ditinjau. Kami akan mengabari hasilnya.',
+            array('status' => 'pending')
+        );
+        $this->api_response->json(array(
+            'status' => 'pending',
+            'verification' => $this->status_payload($user_id),
+        ), 201);
+    }
+
+    private function submission_error($code)
+    {
+        $messages = array(
+            'already_verified' => 'Identitas Anda sudah terverifikasi.',
+            'already_pending' => 'Pengajuan Anda masih menunggu peninjauan.',
+            'cooldown' => 'Anda dapat mengajukan ulang setelah 24 jam.',
+            'attempts_exceeded' => 'Batas percobaan verifikasi sudah tercapai. Hubungi dukungan.',
+            'nik_taken' => 'NIK ini sudah terdaftar pada akun lain.',
+            'invalid_nik' => 'NIK harus terdiri dari 16 angka.',
+            'invalid_name' => 'Nama sesuai KTP wajib diisi (2–120 karakter).',
+            'invalid_media' => 'Foto KTP dan selfie memegang KTP wajib diunggah.',
+            'server_error' => 'Pengajuan gagal disimpan. Coba lagi.',
+        );
+        $message = isset($messages[$code]) ? $messages[$code] : 'Pengajuan tidak valid.';
+        $status = in_array($code, array('already_verified', 'already_pending'), TRUE) ? 409 : 422;
+        if ($code === 'cooldown') {
+            $status = 429;
+        }
+        $this->api_response->error($code, $message, $status);
+    }
+
+    private function status_payload($user_id)
+    {
+        $user_id = (int) $user_id;
+        $user = $this->sek_user_model->find($user_id);
+        $status = is_array($user) && !empty($user['identity_status'])
+            ? (string) $user['identity_status'] : 'none';
+        $identity = $this->sek_identity_model->identity_for_user($user_id);
+        $last = $this->sek_identity_model->latest_for_user($user_id);
+        $cooldown = $this->sek_identity_model->cooldown_seconds($user_id);
+        $attempts = (int) $this->db->where('user_id', $user_id)
+            ->where('status', 'rejected')
+            ->count_all_results('sek_verification');
+        $can_submit = $status !== 'verified'
+            && $status !== 'pending'
+            && $cooldown === 0
+            && $attempts < 3;
+        $payload = array(
+            'identity_status' => $status,
+            'verified' => $status === 'verified',
+            'verified_at' => is_array($identity)
+                ? $this->utc($identity['verified_at']) : NULL,
+            'can_submit' => $can_submit,
+            'attempts' => $attempts,
+            'max_attempts' => 3,
+            'cooldown_seconds' => $cooldown,
+            'last_submission' => NULL,
+        );
+        if (is_array($last)) {
+            $payload['last_submission'] = array(
+                'verification_id' => (int) $last['verification_id'],
+                'status' => (string) $last['status'],
+                'full_name' => (string) $last['full_name'],
+                'nik_masked' => (string) $last['nik_masked'],
+                'submitted_at' => $this->utc($last['submitted_at']),
+                'reviewed_at' => $this->utc($last['reviewed_at']),
+                'reject_code' => $last['reject_code'],
+                'reject_reason' => $last['reject_reason'],
+            );
+        }
+        return $payload;
+    }
+}

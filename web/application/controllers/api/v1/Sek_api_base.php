@@ -113,6 +113,9 @@ class Sek_api_base extends CI_Controller
             'email' => (string) $user['email'],
             'display_name' => (string) $user['display_name'],
             'email_verified' => !empty($user['email_verified_at']),
+            'identity_status' => isset($user['identity_status']) ? (string) $user['identity_status'] : 'none',
+            'identity_verified' => isset($user['identity_status']) && (string) $user['identity_status'] === 'verified',
+            'identity_verified_at' => isset($user['identity_verified_at']) ? $this->utc($user['identity_verified_at']) : NULL,
             'created_at' => $this->utc($user['created_at']),
         );
     }
@@ -133,7 +136,8 @@ class Sek_api_base extends CI_Controller
             'is_online' => $this->account_is_online($account),
             'is_active' => $this->account_is_active($account),
             'active_until' => isset($account['active_until']) ? $this->utc($account['active_until']) : NULL,
-            'verified' => !empty($account['verified_at']),
+            'verified' => !empty($account['verified_at'])
+                || (isset($account['identity_status']) && (string) $account['identity_status'] === 'verified'),
             'status' => isset($account['status']) ? (string) $account['status'] : 'active',
             'created_at' => $this->utc(isset($account['created_at']) ? $account['created_at'] : NULL),
             'updated_at' => $this->utc(isset($account['updated_at']) ? $account['updated_at'] : NULL),

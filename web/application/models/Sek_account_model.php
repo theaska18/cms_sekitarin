@@ -25,9 +25,10 @@ class Sek_account_model extends CI_Model
         return $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, '
                 . '(SELECT MAX(l.updated_at) FROM sek_account_location l WHERE l.account_id = a.account_id) AS location_updated_at, '
                 . '(SELECT p.updated_at FROM sek_account_presence p WHERE p.account_id = a.account_id) AS presence_updated_at, '
-                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at, ')
+                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at, u.identity_status, ')
             ->from('sek_account a')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
             ->where('a.account_id', (int) $account_id)
             ->limit(1)
             ->get()
@@ -39,9 +40,10 @@ class Sek_account_model extends CI_Model
         return $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, '
                 . '(SELECT MAX(l.updated_at) FROM sek_account_location l WHERE l.account_id = a.account_id) AS location_updated_at, '
                 . '(SELECT p.updated_at FROM sek_account_presence p WHERE p.account_id = a.account_id) AS presence_updated_at, '
-                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at, ')
+                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at, u.identity_status, ')
             ->from('sek_account a')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
             ->where('a.user_id', (int) $user_id)
             ->where('a.type_code', 'personal')
             ->where('a.status', 'active')
@@ -55,10 +57,11 @@ class Sek_account_model extends CI_Model
         return $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, m.role, '
                 . '(SELECT MAX(l.updated_at) FROM sek_account_location l WHERE l.account_id = a.account_id) AS location_updated_at, '
                 . '(SELECT p.updated_at FROM sek_account_presence p WHERE p.account_id = a.account_id) AS presence_updated_at, '
-                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at, ')
+                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at, u.identity_status, ')
             ->from('sek_account a')
             ->join('sek_account_member m', 'm.account_id = a.account_id AND m.status = "active"', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
             ->where('m.user_id', (int) $user_id)
             ->where('a.status !=', 'archived')
             ->order_by('a.type_code = "personal"', 'DESC', FALSE)
@@ -110,9 +113,10 @@ class Sek_account_model extends CI_Model
         $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, '
                 . '(SELECT MAX(l.updated_at) FROM sek_account_location l WHERE l.account_id = a.account_id) AS location_updated_at, '
                 . '(SELECT p.updated_at FROM sek_account_presence p WHERE p.account_id = a.account_id) AS presence_updated_at, '
-                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at')
+                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at, u.identity_status')
             ->from('sek_account a')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
             ->where('a.handle', $this->normalize_handle($handle));
         if ($scope !== NULL) {
             $this->db->where('a.handle_scope', (string) $scope);
@@ -128,9 +132,10 @@ class Sek_account_model extends CI_Model
         return $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, '
                 . '(SELECT MAX(l.updated_at) FROM sek_account_location l WHERE l.account_id = a.account_id) AS location_updated_at, '
                 . '(SELECT p.updated_at FROM sek_account_presence p WHERE p.account_id = a.account_id) AS presence_updated_at, '
-                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at')
+                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at, u.identity_status')
             ->from('sek_account a')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
             ->where('a.handle', $this->normalize_handle($handle))
             ->where('a.status', 'active')
             ->order_by('a.type_code = "personal"', 'DESC', FALSE)
@@ -388,12 +393,13 @@ class Sek_account_model extends CI_Model
     {
         $like = $this->db->escape_like_str((string) $query);
         $blocked = $this->blocked_account_ids($viewer_account_id);
-        $this->db->select('a.*, t.label_id, t.label_en, '
+        $this->db->select('a.*, t.label_id, t.label_en, u.identity_status, '
                 . '(SELECT MAX(l.updated_at) FROM sek_account_location l WHERE l.account_id = a.account_id) AS location_updated_at, '
                 . '(SELECT p.updated_at FROM sek_account_presence p WHERE p.account_id = a.account_id) AS presence_updated_at, '
-                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at')
+                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at, u.identity_status')
             ->from('sek_account a')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
             ->where('a.status', 'active')
             ->group_start()
                 ->like('a.handle', $like, 'both', FALSE)
@@ -465,11 +471,12 @@ class Sek_account_model extends CI_Model
         $base = array((float) $lng, (float) $lat);
 
         $place_sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, a.avatar_media_id, '
-            . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.service_radius_m, t.label_id, t.label_en, '
+            . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.service_radius_m, t.label_id, t.label_en, u.identity_status, '
             . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng, '
             . sprintf($distance_sql, 'l') . ' AS distance_m, "place" AS source, NULL AS last_seen_at '
             . 'FROM sek_account a '
             . 'INNER JOIN sek_account_type t ON t.type_code = a.type_code '
+            . 'INNER JOIN sek_user u ON u.user_id = a.user_id '
             . 'INNER JOIN sek_account_location l ON l.account_id = a.account_id '
             . 'WHERE a.status = "active" AND a.type_code <> "personal" '
             . 'AND ' . sprintf($distance_sql, 'l') . ' <= ?';
@@ -489,11 +496,12 @@ class Sek_account_model extends CI_Model
         $params[] = (int) $limit;
 
         $presence_sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, a.avatar_media_id, '
-            . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.service_radius_m, t.label_id, t.label_en, '
+            . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.service_radius_m, t.label_id, t.label_en, u.identity_status, '
             . 'ST_X(p.location) AS lat, ST_Y(p.location) AS lng, '
             . sprintf($distance_sql, 'p') . ' AS distance_m, "live" AS source, p.updated_at AS last_seen_at '
             . 'FROM sek_account a '
             . 'INNER JOIN sek_account_type t ON t.type_code = a.type_code '
+            . 'INNER JOIN sek_user u ON u.user_id = a.user_id '
             . 'INNER JOIN sek_account_presence p ON p.account_id = a.account_id '
             . 'WHERE a.status = "active" AND t.allows_presence = 1 AND p.is_online = 1 '
             . 'AND p.updated_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE) '

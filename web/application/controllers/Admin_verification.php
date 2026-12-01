@@ -1,0 +1,256 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+require_once APPPATH . 'controllers/Admin.php';
+
+/**
+ * Manual identity verification review.
+ *
+ * One approved identity (per `sek_user`) verifies every account owned by that
+ * user, including business accounts created later, because the badge is derived
+ * from the owner's identity status.
+ */
+class Admin_verification extends Admin
+{
+    private $per_page = 20;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->load->model('sek_identity_model');
+    }
+
+    private function require_verification_access($access = '')
+    {
+        if (!$this->has_admin_menu_code('sek_verification')
+            || ($access !== '' && !$this->has_admin_access_code($access))) {
+            $this->output->set_status_header(403);
+            $this->render_admin('admin/user/access_denied', 'sek_verification_heading', '/admin/application/verification', array());
+            return FALSE;
+        }
+        return TRUE;
+    }
+
+    private function ready()
+    {
+        return $this->db->table_exists('sek_verification')
+            && $this->db->table_exists('sek_identity');
+    }
+
+    public function verification_index()
+    {
+        if (!$this->require_verification_access()) {
+            return;
+        }
+        $status = (string) $this->input->get('status', TRUE);
+        if (!in_array($status, array('pending', 'approved', 'rejected'), TRUE)) {
+            $status = '';
+        }
+        $search = trim((string) $this->input->get('search', TRUE));
+        if (mb_strlen($search) > 120) {
+            $search = mb_substr($search, 0, 120);
+        }
+        $page = max(1, (int) $this->input->get('page', TRUE));
+        $ready = $this->ready();
+        $total = $ready ? $this->sek_identity_model->count_admin($status, $search) : 0;
+        $page_count = max(1, (int) ceil($total / $this->per_page));
+        $page = min($page, $page_count);
+        $rows = $ready
+            ? $this->sek_identity_model->list_admin($status, $search, $this->per_page, ($page - 1) * $this->per_page)
+            : array();
+        $flash = $this->session->flashdata('admin_verification_status');
+        $this->render_admin('admin/verification/index', 'sek_verification_heading', '/admin/application/verification', array(
+            'verification_rows' => $rows,
+            'verification_status' => $status,
+            'verification_search' => $search,
+            'verification_page' => $page,
+            'verification_page_count' => $page_count,
+            'verification_total' => $total,
+            'verification_counts' => $ready
+                ? $this->sek_identity_model->counts_by_status()
+                : array('pending' => 0, 'approved' => 0, 'rejected' => 0),
+            'verification_ready' => $ready,
+            'verification_status_key' => is_string($flash) ? $flash : '',
+            'verification_can_review' => $this->has_admin_access_code('sek_verification_update'),
+            'verification_can_revoke' => $this->has_admin_access_code('sek_verification_revoke'),
+        ));
+    }
+
+    public function verification_detail($verification_id = 0)
+    {
+        if (!$this->require_verification_access()) {
+            return;
+        }
+        $verification = $this->sek_identity_model->find((int) $verification_id);
+        if (!is_array($verification)) {
+            show_404();
+            return;
+        }
+        $this->sek_identity_model->event(
+            (int) $verification_id,
+            isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL,
+            'viewed'
+        );
+        $flash = $this->session->flashdata('admin_verification_status');
+        $this->render_admin('admin/verification/detail', 'sek_verification_heading', '/admin/application/verification', array(
+            'verification' => $verification,
+            'verification_accounts' => $this->sek_identity_model->accounts_for_user((int) $verification['user_id']),
+            'verification_events' => $this->sek_identity_model->events((int) $verification_id),
+            'verification_identity' => $this->sek_identity_model->identity_for_user((int) $verification['user_id']),
+            'verification_status_key' => is_string($flash) ? $flash : '',
+            'verification_can_review' => $this->has_admin_access_code('sek_verification_update'),
+            'verification_can_revoke' => $this->has_admin_access_code('sek_verification_revoke'),
+        ));
+    }
+
+    /** Stream a private KTP/selfie image to a reviewer (never public). */
+    public function verification_media($verification_id = 0, $kind = 'ktp')
+    {
+        if (!$this->require_verification_access()) {
+            return;
+        }
+        $verification = $this->sek_identity_model->find((int) $verification_id);
+        if (!is_array($verification)) {
+            show_404();
+            return;
+        }
+        $kind = $kind === 'selfie' ? 'selfie' : 'ktp';
+        $path = (string) $verification[$kind . '_path'];
+        $mime = (string) $verification[$kind . '_mime'];
+        $root = realpath(FCPATH . 'data/sekitar-media');
+        $file = realpath(FCPATH . $path);
+        if ($path === '' || $file === FALSE || $root === FALSE || strpos($file, $root) !== 0
+            || !is_file($file)) {
+            show_404();
+            return;
+        }
+        if ($mime === '') {
+            $mime = 'application/octet-stream';
+        }
+        $this->output->set_header('Cache-Control: no-store, private, max-age=0')
+            ->set_header('Pragma: no-cache')
+            ->set_header('X-Content-Type-Options: nosniff')
+            ->set_content_type($mime)
+            ->set_output(file_get_contents($file));
+    }
+
+    public function verification_approve($verification_id = 0)
+    {
+        if (!$this->require_verification_access('sek_verification_update') || !$this->require_post()) {
+            return;
+        }
+        $admin_id = isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL;
+        $result = $this->sek_identity_model->approve((int) $verification_id, $admin_id);
+        $this->finish($result, 'approved', (int) $verification_id);
+    }
+
+    public function verification_reject($verification_id = 0)
+    {
+        if (!$this->require_verification_access('sek_verification_update') || !$this->require_post()) {
+            return;
+        }
+        $code = trim((string) $this->input->post('reject_code', TRUE));
+        $reason = trim((string) $this->input->post('reject_reason', TRUE));
+        if ($code === '') {
+            $code = 'other';
+        }
+        if ($reason === '') {
+            $reason = $this->reason_label($code);
+        }
+        $admin_id = isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL;
+        $result = $this->sek_identity_model->reject((int) $verification_id, $admin_id, $code, $reason);
+        $this->finish($result, 'rejected', (int) $verification_id);
+    }
+
+    public function verification_revoke($verification_id = 0)
+    {
+        if (!$this->require_verification_access('sek_verification_revoke') || !$this->require_post()) {
+            return;
+        }
+        $verification = $this->sek_identity_model->find((int) $verification_id);
+        if (!is_array($verification)) {
+            $this->set_status('error');
+            redirect('/admin/application/verification');
+            return;
+        }
+        $reason = trim((string) $this->input->post('reject_reason', TRUE));
+        $admin_id = isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL;
+        $result = $this->sek_identity_model->revoke((int) $verification['user_id'], $admin_id, $reason);
+        if ($result === TRUE) {
+            $this->db->where('verification_id', (int) $verification_id)
+                ->update('sek_verification', array('status' => 'rejected', 'updated_at' => gmdate('Y-m-d H:i:s')));
+            $this->notify(
+                (int) $verification['user_id'],
+                'Verifikasi identitas dicabut',
+                $reason !== '' ? $reason : 'Verifikasi identitas Anda dicabut. Hubungi dukungan bila perlu.',
+                array('status' => 'revoked')
+            );
+            $this->set_status('revoked');
+        } else {
+            $this->set_status($result === 'not_verified' ? 'error' : 'error');
+        }
+        redirect('/admin/application/verification');
+    }
+
+    private function finish($result, $ok_status, $verification_id)
+    {
+        if ($result === TRUE) {
+            $verification = $this->sek_identity_model->find((int) $verification_id);
+            if (is_array($verification)) {
+                if ($ok_status === 'approved') {
+                    $this->notify(
+                        (int) $verification['user_id'],
+                        'Identitas terverifikasi',
+                        'Identitas Anda telah diverifikasi. Semua akun Anda kini berbadge hijau.',
+                        array('status' => 'verified')
+                    );
+                } else {
+                    $reason = (string) $verification['reject_reason'];
+                    $this->notify(
+                        (int) $verification['user_id'],
+                        'Verifikasi identitas ditolak',
+                        $reason !== '' ? $reason : 'Pengajuan verifikasi ditolak. Periksa kembali data Anda.',
+                        array('status' => 'rejected', 'reason' => $reason)
+                    );
+                }
+            }
+            $this->set_status($ok_status);
+            redirect('/admin/application/verification/' . (int) $verification_id);
+            return;
+        }
+        $this->set_status($result === 'nik_taken' ? 'nik_taken' : 'error');
+        redirect('/admin/application/verification/' . (int) $verification_id);
+    }
+
+    private function notify($user_id, $title, $body, $data)
+    {
+        $this->load->library('sek_notifier');
+        $this->sek_notifier->notify_user($user_id, 'identity_verification', $title, $body, $data);
+    }
+
+    private function reason_label($code)
+    {
+        $labels = array(
+            'blurry' => 'Foto tidak jelas. Silakan unggah ulang foto e-KTP dan selfie yang lebih terang.',
+            'mismatch' => 'NIK dan nama tidak cocok dengan e-KTP.',
+            'not_owner' => 'Foto selfie tidak menunjukkan pemilik e-KTP.',
+            'duplicate' => 'NIK ini sudah terdaftar pada akun lain.',
+            'other' => 'Pengajuan verifikasi ditolak.',
+        );
+        return isset($labels[$code]) ? $labels[$code] : $labels['other'];
+    }
+
+    private function require_post()
+    {
+        if (strtoupper((string) $this->input->method(TRUE)) !== 'POST') {
+            $this->output->set_status_header(405);
+            return FALSE;
+        }
+        return TRUE;
+    }
+
+    private function set_status($status)
+    {
+        $this->session->set_flashdata('admin_verification_status', (string) $status);
+    }
+}

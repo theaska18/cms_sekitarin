@@ -641,6 +641,8 @@ class Sek_conversations extends Sek_api_base
                         'type_label' => (string) $account['label_id'],
                         'is_active' => $this->account_business_available($account),
                         'is_online' => $this->account_is_online($account),
+                        'verified' => !empty($account['verified_at'])
+                            || (isset($account['identity_status']) && (string) $account['identity_status'] === 'verified'),
                     );
                 }
             }
@@ -727,6 +729,8 @@ class Sek_conversations extends Sek_api_base
             'type_label' => isset($account['label_id']) ? (string) $account['label_id'] : NULL,
             'is_active' => $this->account_business_available($account),
             'is_online' => $this->account_is_online($account),
+            'verified' => !empty($account['verified_at'])
+                || (isset($account['identity_status']) && (string) $account['identity_status'] === 'verified'),
         );
     }
 

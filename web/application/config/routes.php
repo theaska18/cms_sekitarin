@@ -32,6 +32,7 @@ $route['api/v1/auth/email/resend'] = 'api/v1/sek_auth/resend_verification';
 $route['api/v1/auth/password/forgot'] = 'api/v1/sek_auth/forgot_password';
 $route['api/v1/auth/password/reset'] = 'api/v1/sek_auth/reset_password';
 $route['api/v1/me'] = 'api/v1/sek_me/index';
+$route['api/v1/me/verification'] = 'api/v1/sek_verification/index';
 $route['api/v1/me/consents/(:any)'] = 'api/v1/sek_me/consent/$1';
 $route['api/v1/me/consents'] = 'api/v1/sek_me/consents';
 $route['api/v1/me/devices/(:num)'] = 'api/v1/sek_me/delete_device/$1';
@@ -151,6 +152,13 @@ $route['admin/finance/(:any)/lookup/(:any)'] = 'admin_finance/lookup/$1/$2';
 $route['admin/finance/(:any)/data'] = 'admin_finance/data/$1';
 $route['admin/finance/(:any)/new'] = 'admin_finance/new_record/$1';
 $route['admin/finance/(:any)'] = 'admin_finance/index/$1';
+
+// Sekitar identity verification (manual review in the CMS).
+$route['admin/application/verification/(:num)/media/(:any)'] = 'admin_verification/verification_media/$1/$2';
+$route['admin/application/verification/(:num)/approve'] = 'admin_verification/verification_approve/$1';
+$route['admin/application/verification/(:num)/reject'] = 'admin_verification/verification_reject/$1';
+$route['admin/application/verification/(:num)/revoke'] = 'admin_verification/verification_revoke/$1';
+$route['admin/application/verification/(:num)'] = 'admin_verification/verification_detail/$1';
 
 /*
  * Generic menu/action routing. The group segment is deliberately opaque;
