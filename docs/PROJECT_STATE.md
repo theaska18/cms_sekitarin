@@ -189,6 +189,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.128+144` (2026-12-01): multibahasa 16 locale
+  (`id, en, ms, th, es, zh, ar, ja, ko, hi, vi, de, fr, pt, nl, fil`) dengan
+  `flutter_localizations` + gen-l10n, `LocaleController` (Ikuti sistem /
+  pilih bahasa, fallback Inggris), menu Setelan → Bahasa, dan tes paritas ARB.
 - Rilis Flutter `0.12.127+143` (2026-11-30): marker memakai
   `MarkerLayer(rotate: true)` sehingga ikon/badge/nama tetap tegak saat peta
   diputar (navigasi heading-up).
