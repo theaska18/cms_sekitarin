@@ -94,7 +94,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <div class="relative mx-auto w-full max-w-[340px]">
                 <div class="absolute inset-6 -z-10 rounded-[3rem] bg-emerald-400/25 blur-3xl" aria-hidden="true"></div>
                 <div class="relative mx-auto w-[286px] overflow-hidden rounded-[2.5rem] border-[9px] border-slate-800 bg-slate-950 phone-shell">
-                    <img src="/assets/app/map.png?v=2" alt="Tampilan peta Sekitarin" class="w-full object-cover object-top" style="height:600px">
+                    <img src="/assets/app/map.png?v=3" alt="Tampilan peta Sekitarin" class="w-full object-cover object-top" style="height:600px">
                 </div>
                 <div class="absolute -left-4 top-16 hidden rounded-2xl border border-emerald-400/25 bg-[#071a16]/95 px-3 py-2 text-xs shadow-xl backdrop-blur sm:block">
                     <p class="font-semibold text-white">Badge hijau</p>
@@ -128,12 +128,12 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
         <div class="max-w-2xl">
             <p class="text-xs font-bold uppercase tracking-[.2em] text-emerald-300">Tampilan aplikasi</p>
             <h2 class="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Sekilas di dalam Sekitarin.</h2>
-            <p class="mt-3 text-sm leading-6 text-slate-400 sm:text-base">Peta usaha di sekitar, posting jualan radius 2 km, dan verifikasi identitas dengan badge hijau.</p>
+            <p class="mt-3 text-sm leading-6 text-slate-400 sm:text-base">Peta dengan pencarian &amp; filter, posting jualan radius 2 km, promo, rating, dan verifikasi identitas dengan badge hijau.</p>
         </div>
         <div class="mt-10 grid gap-6 sm:grid-cols-3">
             <article class="soft-card rounded-3xl border border-white/10 p-4 transition hover:border-emerald-400/25">
                 <div class="overflow-hidden rounded-[1.6rem] border-4 border-slate-800 bg-slate-950">
-                    <img src="/assets/app/map.png?v=2" alt="Peta UMKM di Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
+                    <img src="/assets/app/map.png?v=3" alt="Peta UMKM di Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
                 </div>
                 <div class="mt-4 flex items-center justify-between gap-2">
                     <h3 class="text-sm font-bold text-white">Temukan usaha di peta</h3>
@@ -192,6 +192,9 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                     array('<path stroke-linecap="round" stroke-linejoin="round" d="M4 9h16l-1-4H5L4 9Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M5 9v11h14V9M10 20v-5h4v5"/>', 'Akun bisnis', 'Warung, restoran, driver, kurir, dan jasa tampil di peta.'),
                     array('<path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 3v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6l8-3Z"/><path stroke-linecap="round" stroke-linejoin="round" d="m9 12 2 2 4-4"/>', 'Verifikasi identitas', 'Satu NIK untuk satu orang, badge hijau untuk kepercayaan.'),
                     array('<rect x="5" y="10" width="14" height="10" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 10V7a4 4 0 0 1 8 0v3"/>', 'Privasi terkendali', 'Kontrol lokasi, consent, dan data identitas Anda.'),
+                    array('<path stroke-linecap="round" stroke-linejoin="round" d="m12 3 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3Z"/>', 'Rating & ulasan', 'Pembeli melihat bintang dan ulasan sebelum datang ke usaha.'),
+                    array('<path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H9l-5 4V5Z"/><path stroke-linecap="round" d="M8 9h8M8 12h5"/>', 'Promo & galeri', 'Posting promo dengan badge khusus dan galeri foto usaha.'),
+                    array('<path stroke-linecap="round" stroke-linejoin="round" d="M6 4h12v16l-6-4-6 4V4Z"/>', 'Simpan & bagikan', 'Simpan post favorit dan bagikan ke teman atau keluarga.'),
                 ) as $feature): ?>
                     <article class="rounded-2xl border border-white/10 bg-[#071a16] p-5 transition hover:border-emerald-400/30 hover:bg-[#08201b]">
                         <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300" aria-hidden="true">
@@ -217,6 +220,8 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                         array('Posting jualan gratis', 'Bagikan menu, promo, atau stok tanpa biaya iklan.'),
                         array('Radius 2 km', 'Postingan dilihat pengguna di sekitar, bukan audiens acak.'),
                         array('Langsung terhubung', 'Pembeli bisa chat atau menelepon sebelum datang.'),
+                        array('Rating & ulasan', 'Ulasan bintang membangun kepercayaan pembeli.'),
+                        array('Menu, jam buka, galeri', 'Profil usaha lengkap sebelum pembeli memutuskan datang.'),
                         array('Cocok dengan kebiasaan kita', 'Masyarakat Indonesia suka jajan dan mencari yang dekat.'),
                     ) as $benefit): ?>
                         <li class="flex gap-3"><span class="mt-0.5 font-bold text-emerald-300">✓</span><span><strong class="text-white"><?php echo $benefit[0]; ?>.</strong> <?php echo $benefit[1]; ?></span></li>
@@ -227,7 +232,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <div class="relative">
                 <div class="absolute -inset-4 -z-10 rounded-[2rem] bg-emerald-400/10 blur-2xl" aria-hidden="true"></div>
                 <div class="overflow-hidden rounded-3xl border border-white/10 bg-[#071a16] p-3">
-                    <img src="/assets/app/map.png?v=2" alt="Peta UMKM di sekitar pengguna" class="w-full rounded-2xl object-cover object-top" style="aspect-ratio:9/12">
+                    <img src="/assets/app/map.png?v=3" alt="Peta UMKM di sekitar pengguna" class="w-full rounded-2xl object-cover object-top" style="aspect-ratio:9/12">
                     <div class="mt-3 flex items-center justify-between rounded-xl bg-white/[.04] px-4 py-3">
                         <div><p class="text-sm font-bold text-white">3 UMKM di sekitar</p><p class="text-xs text-slate-400">Warung, kopi, dan kurir</p></div>
                         <span class="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-bold text-emerald-300">2 km</span>
