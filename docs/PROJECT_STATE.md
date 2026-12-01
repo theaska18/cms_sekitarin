@@ -189,6 +189,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.138+154` (2026-12-01): badge terverifikasi di
+  feed (centang hijau di kanan nama akun personal, badge kanan-bawah avatar
+  bisnis berwarna hijau) dan marker peta memakai ikon hijau tanpa centang.
+  Payload post menyertakan `verified` (dari identitas pemilik).
 - Rilis Flutter `0.12.137+153` (2026-12-01): hardening privasi verifikasi:
   NIK dienkripsi AES-256-GCM (`nik_enc`), consent `identity` tercatat dengan
   versi kebijakan + device, penarikan consent menghapus foto/NIK/identitas

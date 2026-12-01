@@ -640,6 +640,8 @@ class Sek_posts extends Sek_api_base
                 'handle' => (string) $post['handle'],
                 'display_name' => (string) $post['display_name'],
                 'avatar_media_id' => $post['avatar_media_id'] !== NULL ? (int) $post['avatar_media_id'] : NULL,
+                'verified' => !empty($post['verified_at'])
+                    || (isset($post['identity_status']) && (string) $post['identity_status'] === 'verified'),
             ),
             'created_at' => $this->utc($post['created_at']),
             'updated_at' => $this->utc($post['updated_at']),
