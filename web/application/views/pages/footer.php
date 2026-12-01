@@ -3,10 +3,11 @@
         <a class="footer-link font-semibold tracking-wide text-white" href="/"><?php echo html_escape($web_name); ?></a>
         <nav aria-label="Footer navigation">
             <ul class="flex flex-wrap gap-x-6 gap-y-3">
-                <li><a class="footer-link" href="/">Home</a></li>
-                <li><a class="footer-link" href="/features">Features</a></li>
-                <li><a class="footer-link" href="/about">About</a></li>
-                <li><a class="footer-link" href="/contact">Contact</a></li>
+                <li><a class="footer-link" href="/">Beranda</a></li>
+                <li><a class="footer-link" href="/#fitur">Fitur</a></li>
+                <li><a class="footer-link" href="/#kelebihan">Kelebihan</a></li>
+                <li><a class="footer-link" href="/privacy">Kebijakan privasi</a></li>
+                <li><a class="footer-link" href="/contact">Kontak</a></li>
                 <li><a class="footer-link" href="<?php echo $admin_user !== NULL ? '/admin' : '/login'; ?>"><?php echo $admin_user !== NULL ? html_escape($admin_user['display_name']) : 'Login'; ?></a></li>
             </ul>
         </nav>

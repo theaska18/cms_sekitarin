@@ -1,14 +1,15 @@
 <?php
 $nav_items = array(
-    array('label' => 'Home', 'url' => '/', 'page' => 'home'),
-    array('label' => 'Features', 'url' => '/features', 'page' => 'features'),
-    array('label' => 'About', 'url' => '/about', 'page' => 'about'),
-    array('label' => 'Contact', 'url' => '/contact', 'page' => 'contact'),
+    array('label' => 'Beranda', 'url' => '/', 'page' => 'home'),
+    array('label' => 'Fitur', 'url' => '/#fitur', 'page' => 'features'),
+    array('label' => 'Kelebihan', 'url' => '/#kelebihan', 'page' => 'about'),
+    array('label' => 'Privasi', 'url' => '/privacy', 'page' => 'privacy'),
+    array('label' => 'Kontak', 'url' => '/contact', 'page' => 'contact'),
     array('label' => $admin_user !== NULL ? $admin_user['display_name'] : 'Login', 'url' => $admin_user !== NULL ? '/admin' : '/login', 'page' => $admin_user !== NULL ? 'admin' : 'login'),
 );
 ?>
 <!doctype html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -27,7 +28,7 @@ $nav_items = array(
 <header class="site-header sticky top-0 z-50 border-b border-white/10">
     <div class="site-header__inner mx-auto flex max-w-7xl items-center justify-between px-5 py-3 sm:px-8">
         <a href="/" class="site-brand flex items-center gap-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-cyanbright" aria-label="<?php echo html_escape($web_name); ?> home">
-            <img src="/assets/logo_box.png" alt="" class="h-11 w-11 object-contain">
+            <img src="/assets/brand_app_icon.png" alt="" class="h-11 w-11 object-contain">
             <span class="text-lg font-bold tracking-tight text-white sm:text-xl"><?php echo html_escape($web_name); ?></span>
         </a>
         <button id="menu-toggle" type="button" class="menu-toggle inline-flex items-center justify-center rounded-lg border border-white/15 p-2 text-slate-200 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyanbright md:hidden" aria-label="Toggle navigation" aria-controls="primary-navigation" aria-expanded="false">

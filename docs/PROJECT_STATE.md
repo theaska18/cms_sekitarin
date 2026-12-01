@@ -189,6 +189,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.141+157` (2026-12-01): verifikasi identitas jadi item
+  pertama di Setelan; nama akun personal terkunci setelah terverifikasi
+  (API `identity_locked` 403); landing page CMS dirombak untuk Sekitarin
+  (hero, fitur, kelebihan, CTA unduh APK, brand `web_name=Sekitarin`, ikon app).
 - Rilis Flutter `0.12.140+156` (2026-12-01): layar tetap menyala saat
   panggilan video (`FLAG_KEEP_SCREEN_ON`); panggilan suara memakai sensor
   proximity hanya di earpiece dan tetap menyala saat speaker aktif.

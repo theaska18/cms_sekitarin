@@ -236,6 +236,19 @@ class Sek_me extends Sek_api_base
         $fields = array();
         if (array_key_exists('display_name', $body)) {
             $name = trim((string) $body['display_name']);
+            $current = $this->sek_user_model->find($this->api_auth->user_id());
+            $verified = is_array($current)
+                && isset($current['identity_status'])
+                && (string) $current['identity_status'] === 'verified';
+            if ($verified && is_array($current)
+                && $name !== trim((string) $current['display_name'])) {
+                $this->api_response->error(
+                    'identity_locked',
+                    'Nama tidak dapat diubah karena identitas sudah terverifikasi.',
+                    403
+                );
+                return;
+            }
             if ($name === '' || mb_strlen($name) > 80) {
                 $this->api_response->error('validation_error', 'display_name tidak valid.', 422, array('display_name' => '1–80 karakter.'));
                 return;

@@ -403,6 +403,21 @@ class Sek_accounts extends Sek_api_base
             return;
         }
 
+        if ((string) $account['type_code'] === 'personal'
+            && array_key_exists('display_name', $body)
+            && trim((string) $body['display_name']) !== trim((string) $account['display_name'])) {
+            $owner = $this->sek_user_model->find((int) $account['user_id']);
+            if (is_array($owner) && isset($owner['identity_status'])
+                && (string) $owner['identity_status'] === 'verified') {
+                $this->api_response->error(
+                    'identity_locked',
+                    'Nama tidak dapat diubah karena identitas sudah terverifikasi.',
+                    403
+                );
+                return;
+            }
+        }
+
         $fields = array();
         foreach (array('display_name' => 120, 'bio' => 500, 'address' => 255, 'phone' => 32) as $key => $max) {
             if (!array_key_exists($key, $body)) {
