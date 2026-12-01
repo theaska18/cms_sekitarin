@@ -261,3 +261,5 @@ $lang['sek_verification_unverified'] = 'Belum terverifikasi';
 $lang['sek_verification_show_nik'] = 'Tampilkan NIK lengkap';
 $lang['sek_verification_hide_nik'] = 'Sembunyikan NIK';
 $lang['sek_verification_viewed'] = 'Dibuka oleh :name';
+$lang['sek_verification_nik_purged'] = 'NIK lengkap sudah dihapus setelah masa retensi.';
+$lang['sek_verification_documents_purged'] = 'Dokumen telah dihapus';

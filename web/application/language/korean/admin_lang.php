@@ -262,3 +262,5 @@ $lang['sek_verification_unverified'] = 'Not verified';
 $lang['sek_verification_show_nik'] = 'Show full NIK';
 $lang['sek_verification_hide_nik'] = 'Hide NIK';
 $lang['sek_verification_viewed'] = 'Opened by :name';
+$lang['sek_verification_nik_purged'] = 'Full NIK has been deleted after retention.';
+$lang['sek_verification_documents_purged'] = 'Documents were deleted';

@@ -49,6 +49,11 @@ class Pages extends CI_Controller
         return FALSE;
     }
 
+    public function privacy()
+    {
+        $this->render_page('privacy', 'Privacy Policy');
+    }
+
     public function login()
     {
         header('Location: /login', TRUE, 303);

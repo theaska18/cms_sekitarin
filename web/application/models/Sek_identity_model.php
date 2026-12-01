@@ -13,6 +13,10 @@ class Sek_identity_model extends CI_Model
 {
     const COOLDOWN_SECONDS = 86400;
     const MAX_ATTEMPTS = 3;
+    const POLICY_VERSION = '2026-12-01';
+    const RETAIN_APPROVED_DAYS = 90;
+    const RETAIN_REJECTED_DAYS = 30;
+    const RETAIN_PENDING_DAYS = 180;
 
     public function nik_hash($nik)
     {
@@ -35,6 +39,66 @@ class Sek_identity_model extends CI_Model
     public function valid_nik($nik)
     {
         return (bool) preg_match('/^\d{16}$/', (string) $nik);
+    }
+
+    private function crypto_key()
+    {
+        $key = (string) config_item('encryption_key');
+        if ($key === '') {
+            $key = 'sekitarin-identity';
+        }
+        return hash('sha256', $key, TRUE);
+    }
+
+    /** AES-256-GCM, stored as base64(iv | tag | ciphertext). */
+    public function encrypt_nik($nik)
+    {
+        $iv = random_bytes(12);
+        $tag = '';
+        $cipher = openssl_encrypt(
+            (string) $nik,
+            'aes-256-gcm',
+            $this->crypto_key(),
+            OPENSSL_RAW_DATA,
+            $iv,
+            $tag
+        );
+        if ($cipher === FALSE) {
+            return NULL;
+        }
+        return base64_encode($iv . $tag . $cipher);
+    }
+
+    public function decrypt_nik($encoded)
+    {
+        $raw = base64_decode((string) $encoded, TRUE);
+        if ($raw === FALSE || strlen($raw) < 29) {
+            return NULL;
+        }
+        $iv = substr($raw, 0, 12);
+        $tag = substr($raw, 12, 16);
+        $cipher = substr($raw, 28);
+        $plain = openssl_decrypt(
+            $cipher,
+            'aes-256-gcm',
+            $this->crypto_key(),
+            OPENSSL_RAW_DATA,
+            $iv,
+            $tag
+        );
+        return $plain === FALSE ? NULL : $plain;
+    }
+
+    /** Full NIK for an authorised reviewer (never returned by the mobile API). */
+    public function full_nik($verification)
+    {
+        if (!is_array($verification)) {
+            return NULL;
+        }
+        if (!empty($verification['nik_enc'])) {
+            return $this->decrypt_nik($verification['nik_enc']);
+        }
+        return !empty($verification['nik']) ? (string) $verification['nik'] : NULL;
     }
 
     public function identity_for_user($user_id)
@@ -144,7 +208,8 @@ class Sek_identity_model extends CI_Model
         $this->db->insert('sek_verification', array(
             'user_id' => $user_id,
             'status' => 'pending',
-            'nik' => $nik,
+            'nik' => NULL,
+            'nik_enc' => $this->encrypt_nik($nik),
             'nik_hash' => $nik_hash,
             'nik_masked' => $this->mask_nik($nik),
             'full_name' => $full_name,
@@ -159,6 +224,19 @@ class Sek_identity_model extends CI_Model
         ));
         $verification_id = (int) $this->db->insert_id();
         $this->event($verification_id, NULL, 'submitted', 'Pengajuan dikirim pengguna.');
+        $policy = trim((string) ($data['policy_version'] ?? ''));
+        if ($policy === '') {
+            $policy = self::POLICY_VERSION;
+        }
+        $this->db->insert('sek_consent', array(
+            'user_id' => $user_id,
+            'scope' => 'identity',
+            'granted' => 1,
+            'policy_version' => mb_substr($policy, 0, 20),
+            'device_id' => !empty($data['device_id']) ? (int) $data['device_id'] : NULL,
+            'granted_at' => $now,
+            'created_at' => $now,
+        ));
         $this->db->where('user_id', $user_id)->update('sek_user', array(
             'identity_status' => 'pending',
             'updated_at' => $now,
@@ -324,6 +402,161 @@ class Sek_identity_model extends CI_Model
             'notes' => $notes !== '' ? mb_substr((string) $notes, 0, 255) : NULL,
             'created_at' => gmdate('Y-m-d H:i:s'),
         ));
+    }
+
+    /**
+     * Delete KTP/selfie files and media rows older than the retention window,
+     * keeping the hash, status and audit trail.
+     */
+    public function purge_documents()
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $rows = $this->db->select('verification_id, ktp_media_id, selfie_media_id, status')
+            ->from('sek_verification')
+            ->where('documents_purged_at IS NULL', NULL, FALSE)
+            ->where('(ktp_media_id IS NOT NULL OR selfie_media_id IS NOT NULL)', NULL, FALSE)
+            ->where('('
+                . "(status = 'approved' AND reviewed_at <= UTC_TIMESTAMP() - INTERVAL " . (int) self::RETAIN_APPROVED_DAYS . " DAY)"
+                . " OR (status = 'rejected' AND reviewed_at <= UTC_TIMESTAMP() - INTERVAL " . (int) self::RETAIN_REJECTED_DAYS . " DAY)"
+                . " OR (status = 'pending' AND submitted_at <= UTC_TIMESTAMP() - INTERVAL " . (int) self::RETAIN_PENDING_DAYS . " DAY)"
+                . ')', NULL, FALSE)
+            ->get()
+            ->result_array();
+        $purged = 0;
+        foreach ($rows as $row) {
+            $this->db->trans_start();
+            $media_ids = array();
+            foreach (array('ktp_media_id', 'selfie_media_id') as $column) {
+                if (!empty($row[$column])) {
+                    $media_ids[] = (int) $row[$column];
+                }
+            }
+            if ($media_ids) {
+                $media_rows = $this->db->where_in('media_id', $media_ids)
+                    ->get('sek_media')
+                    ->result_array();
+                foreach ($media_rows as $media) {
+                    $this->delete_media_file((string) $media['path']);
+                    $this->db->where('media_id', (int) $media['media_id'])->delete('sek_media');
+                }
+            }
+            $this->db->where('verification_id', (int) $row['verification_id'])
+                ->update('sek_verification', array(
+                    'ktp_media_id' => NULL,
+                    'selfie_media_id' => NULL,
+                    'nik_enc' => NULL,
+                    'nik' => NULL,
+                    'documents_purged_at' => $now,
+                    'updated_at' => $now,
+                ));
+            $this->event((int) $row['verification_id'], NULL, 'purged', 'Dokumen dihapus otomatis (retensi).');
+            $this->db->trans_complete();
+            if ($this->db->trans_status()) {
+                $purged++;
+            }
+        }
+        return $purged;
+    }
+
+    /** Purge one submission immediately (revoke / manual erase). */
+    public function purge_one($verification_id)
+    {
+        $row = $this->db->select('verification_id, ktp_media_id, selfie_media_id')
+            ->where('verification_id', (int) $verification_id)
+            ->limit(1)
+            ->get('sek_verification')
+            ->row_array();
+        if (!is_array($row)) {
+            return FALSE;
+        }
+        $media_ids = array();
+        if (!empty($row['ktp_media_id'])) {
+            $media_ids[] = (int) $row['ktp_media_id'];
+        }
+        if (!empty($row['selfie_media_id'])) {
+            $media_ids[] = (int) $row['selfie_media_id'];
+        }
+        if ($media_ids) {
+            foreach ($this->db->where_in('media_id', $media_ids)->get('sek_media')->result_array() as $media) {
+                $this->delete_media_file((string) $media['path']);
+                $this->db->where('media_id', (int) $media['media_id'])->delete('sek_media');
+            }
+        }
+        $this->db->where('verification_id', (int) $verification_id)->update('sek_verification', array(
+            'ktp_media_id' => NULL,
+            'selfie_media_id' => NULL,
+            'nik_enc' => NULL,
+            'nik' => NULL,
+            'documents_purged_at' => gmdate('Y-m-d H:i:s'),
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        $this->event((int) $verification_id, NULL, 'purged', 'Dokumen dihapus manual.');
+        return TRUE;
+    }
+
+    private function delete_media_file($path)
+    {
+        $root = realpath(FCPATH . 'data/sekitar-media');
+        $file = realpath(FCPATH . $path);
+        if ($root !== FALSE && $file !== FALSE && strpos($file, $root . DIRECTORY_SEPARATOR) === 0 && is_file($file)) {
+            @unlink($file);
+        }
+    }
+
+    /** Withdraw consent: remove the identity, documents and badge. */
+    public function withdraw($user_id, $device_id = NULL, $policy_version = '')
+    {
+        $user_id = (int) $user_id;
+        $last = $this->latest_for_user($user_id);
+        $this->db->trans_start();
+        $this->db->where('user_id', $user_id)->delete('sek_identity');
+        $this->db->where('user_id', $user_id)->update('sek_user', array(
+            'identity_status' => 'none',
+            'identity_verified_at' => NULL,
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        $this->db->where('user_id', $user_id)->update('sek_account', array(
+            'verified_at' => NULL,
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        if (is_array($last)) {
+            $media_ids = array();
+            if (!empty($last['ktp_media_id'])) {
+                $media_ids[] = (int) $last['ktp_media_id'];
+            }
+            if (!empty($last['selfie_media_id'])) {
+                $media_ids[] = (int) $last['selfie_media_id'];
+            }
+            if ($media_ids) {
+                foreach ($this->db->where_in('media_id', $media_ids)->get('sek_media')->result_array() as $media) {
+                    $this->delete_media_file((string) $media['path']);
+                    $this->db->where('media_id', (int) $media['media_id'])->delete('sek_media');
+                }
+            }
+            $this->db->where('verification_id', (int) $last['verification_id'])->update('sek_verification', array(
+                'status' => 'rejected',
+                'ktp_media_id' => NULL,
+                'selfie_media_id' => NULL,
+                'nik_enc' => NULL,
+                'nik' => NULL,
+                'reject_code' => 'consent_withdrawn',
+                'reject_reason' => 'Pengguna menarik persetujuan dan meminta penghapusan data.',
+                'documents_purged_at' => gmdate('Y-m-d H:i:s'),
+                'updated_at' => gmdate('Y-m-d H:i:s'),
+            ));
+            $this->event((int) $last['verification_id'], NULL, 'revoked', 'Consent ditarik pengguna.');
+        }
+        $this->db->insert('sek_consent', array(
+            'user_id' => $user_id,
+            'scope' => 'identity',
+            'granted' => 0,
+            'policy_version' => $policy_version !== '' ? mb_substr($policy_version, 0, 20) : self::POLICY_VERSION,
+            'device_id' => $device_id !== NULL ? (int) $device_id : NULL,
+            'revoked_at' => gmdate('Y-m-d H:i:s'),
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        $this->db->trans_complete();
+        return $this->db->trans_status() ? TRUE : 'server_error';
     }
 
     public function events($verification_id)

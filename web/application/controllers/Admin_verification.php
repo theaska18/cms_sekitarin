@@ -52,6 +52,9 @@ class Admin_verification extends Admin
         }
         $page = max(1, (int) $this->input->get('page', TRUE));
         $ready = $this->ready();
+        if ($ready) {
+            $this->sek_identity_model->purge_documents();
+        }
         $total = $ready ? $this->sek_identity_model->count_admin($status, $search) : 0;
         $page_count = max(1, (int) ceil($total / $this->per_page));
         $page = min($page, $page_count);
@@ -97,6 +100,7 @@ class Admin_verification extends Admin
             'verification_accounts' => $this->sek_identity_model->accounts_for_user((int) $verification['user_id']),
             'verification_events' => $this->sek_identity_model->events((int) $verification_id),
             'verification_identity' => $this->sek_identity_model->identity_for_user((int) $verification['user_id']),
+            'verification_full_nik' => $this->sek_identity_model->full_nik($verification),
             'verification_status_key' => is_string($flash) ? $flash : '',
             'verification_can_review' => $this->has_admin_access_code('sek_verification_update'),
             'verification_can_revoke' => $this->has_admin_access_code('sek_verification_revoke'),
@@ -115,6 +119,12 @@ class Admin_verification extends Admin
             return;
         }
         $kind = $kind === 'selfie' ? 'selfie' : 'ktp';
+        $this->sek_identity_model->event(
+            (int) $verification_id,
+            isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL,
+            'media_viewed',
+            'Dokumen ' . $kind . ' dibuka.'
+        );
         $path = (string) $verification[$kind . '_path'];
         $mime = (string) $verification[$kind . '_mime'];
         $root = realpath(FCPATH . 'data/sekitar-media');
@@ -177,6 +187,7 @@ class Admin_verification extends Admin
         $admin_id = isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL;
         $result = $this->sek_identity_model->revoke((int) $verification['user_id'], $admin_id, $reason);
         if ($result === TRUE) {
+            $this->sek_identity_model->purge_one((int) $verification_id);
             $this->db->where('verification_id', (int) $verification_id)
                 ->update('sek_verification', array('status' => 'rejected', 'updated_at' => gmdate('Y-m-d H:i:s')));
             $this->notify(

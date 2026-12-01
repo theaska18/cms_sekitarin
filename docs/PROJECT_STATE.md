@@ -189,6 +189,12 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.137+153` (2026-12-01): hardening privasi verifikasi:
+  NIK dienkripsi AES-256-GCM (`nik_enc`), consent `identity` tercatat dengan
+  versi kebijakan + device, penarikan consent menghapus foto/NIK/identitas
+  dan badge, retensi otomatis (90/30/180 hari) lewat `sek_maintenance purge`
+  (cron host 03:00), audit `media_viewed`, halaman publik `/privacy`, dan
+  dokumen `docs/PRIVACY.md` (RoPA, retensi, breach 3x24 jam, DPIA, MFA).
 - Rilis Flutter `0.12.136+152` (2026-12-01): verifikasi identitas manual
   (e-KTP + selfie memegang e-KTP) lewat menu CMS "Verifikasi Identitas".
   Satu `sek_identity` per `sek_user` dengan `nik_hash` unik (1 NIK = 1 user);

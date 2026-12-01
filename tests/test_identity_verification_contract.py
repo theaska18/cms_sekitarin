@@ -58,6 +58,50 @@ class IdentityVerificationContractTests(unittest.TestCase):
         self.assertIn("consent", api)
         self.assertIn("Persetujuan pemrosesan data wajib dicentang.", api)
         self.assertIn("me/verification", (APP / "config/routes.php").read_text())
+        self.assertIn("policy_version", api)
+
+    def test_nik_is_encrypted_and_never_exposed_in_plaintext(self):
+        model = (APP / "models/Sek_identity_model.php").read_text()
+        self.assertIn("aes-256-gcm", model)
+        self.assertIn("'nik' => NULL", model)
+        self.assertIn("nik_enc", model)
+        api = (APP / "controllers/api/v1/Sek_verification.php").read_text()
+        self.assertNotIn("'nik_masked' => $last['nik']", api)
+
+    def test_consent_is_recorded_with_policy_version_and_device(self):
+        model = (APP / "models/Sek_identity_model.php").read_text()
+        self.assertIn("'scope' => 'identity'", model)
+        self.assertIn("'granted' => 1", model)
+        self.assertIn("'device_id'", model)
+        self.assertIn("'granted' => 0", model)
+
+    def test_documents_are_purged_within_the_retention_window(self):
+        model = (APP / "models/Sek_identity_model.php").read_text()
+        self.assertIn("RETAIN_APPROVED_DAYS", model)
+        self.assertIn("RETAIN_REJECTED_DAYS", model)
+        self.assertIn("RETAIN_PENDING_DAYS", model)
+        self.assertIn("purge_documents", model)
+        maintenance = (APP / "controllers/Sek_maintenance.php").read_text()
+        self.assertIn("purge", maintenance)
+        self.assertIn("PHP_SAPI !== 'cli'", maintenance)
+
+    def test_withdrawal_removes_identity_documents_and_badge(self):
+        api = (APP / "controllers/api/v1/Sek_verification.php").read_text()
+        self.assertIn("DELETE", api)
+        self.assertIn("withdraw", api)
+        model = (APP / "models/Sek_identity_model.php").read_text()
+        self.assertIn("public function withdraw", model)
+        self.assertIn("delete('sek_identity')", model)
+
+    def test_media_views_are_audited(self):
+        controller = (APP / "controllers/Admin_verification.php").read_text()
+        self.assertIn("'media_viewed'", controller)
+
+    def test_privacy_policy_page_is_public(self):
+        pages = (APP / "controllers/Pages.php").read_text()
+        self.assertIn("function privacy", pages)
+        self.assertTrue((APP / "views/pages/privacy.php").exists())
+        self.assertIn("$route['privacy']", (APP / "config/routes.php").read_text())
 
 
 if __name__ == "__main__":

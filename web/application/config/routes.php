@@ -12,6 +12,7 @@ $route['default_controller'] = 'welcome';
 $route['features'] = 'pages/features';
 $route['about'] = 'pages/about';
 $route['contact'] = 'pages/contact';
+$route['privacy'] = 'pages/privacy';
 $route['login'] = 'auth/index';
 $route['logout'] = 'auth/logout';
 $route['api/update/check'] = 'update_api/check';

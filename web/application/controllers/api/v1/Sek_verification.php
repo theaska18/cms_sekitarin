@@ -20,14 +20,19 @@ class Sek_verification extends Sek_api_base
 
     public function index()
     {
-        if (!$this->require_method(array('GET', 'POST'))) {
+        if (!$this->require_method(array('GET', 'POST', 'DELETE'))) {
             return;
         }
         if (!$this->require_auth()) {
             return;
         }
-        if (strtoupper((string) $this->input->method(TRUE)) === 'POST') {
+        $method = strtoupper((string) $this->input->method(TRUE));
+        if ($method === 'POST') {
             $this->store();
+            return;
+        }
+        if ($method === 'DELETE') {
+            $this->withdraw();
             return;
         }
         $this->api_response->ok($this->status_payload($this->api_auth->user_id()));
@@ -49,7 +54,10 @@ class Sek_verification extends Sek_api_base
             return;
         }
         $user_id = (int) $this->api_auth->user_id();
+        $device = $this->api_auth->device();
         $result = $this->sek_identity_model->submit($user_id, array(
+            'device_id' => is_array($device) ? (int) $device['device_id'] : NULL,
+            'policy_version' => $body['policy_version'] ?? $this->sek_identity_model::POLICY_VERSION,
             'nik' => $body['nik'] ?? '',
             'full_name' => $body['full_name'] ?? '',
             'birth_date' => $body['birth_date'] ?? NULL,
@@ -73,6 +81,34 @@ class Sek_verification extends Sek_api_base
             'status' => 'pending',
             'verification' => $this->status_payload($user_id),
         ), 201);
+    }
+
+    private function withdraw()
+    {
+        $user_id = (int) $this->api_auth->user_id();
+        $body = $this->body();
+        $policy = is_array($body) && isset($body['policy_version'])
+            ? (string) $body['policy_version']
+            : trim((string) $this->input->get('policy_version', TRUE));
+        $device = $this->api_auth->device();
+        $result = $this->sek_identity_model->withdraw(
+            $user_id,
+            is_array($device) ? (int) $device['device_id'] : NULL,
+            $policy
+        );
+        if ($result !== TRUE) {
+            $this->api_response->error('server_error', 'Penghapusan data gagal. Coba lagi.', 500);
+            return;
+        }
+        $this->load->library('sek_notifier');
+        $this->sek_notifier->notify_user(
+            $user_id,
+            'identity_verification',
+            'Data verifikasi dihapus',
+            'Persetujuan ditarik dan data verifikasi Anda telah dihapus.',
+            array('status' => 'withdrawn')
+        );
+        $this->api_response->ok(array('status' => 'withdrawn') + $this->status_payload($user_id));
     }
 
     private function submission_error($code)
@@ -121,6 +157,7 @@ class Sek_verification extends Sek_api_base
             'attempts' => $attempts,
             'max_attempts' => 3,
             'cooldown_seconds' => $cooldown,
+            'policy_version' => $this->sek_identity_model::POLICY_VERSION,
             'last_submission' => NULL,
         );
         if (is_array($last)) {

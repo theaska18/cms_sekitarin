@@ -23,6 +23,7 @@ $status_messages = array(
 );
 $status = (string) $v['status'];
 $identity_verified = !empty($verification_identity);
+$nik_full = isset($verification_full_nik) ? $verification_full_nik : NULL;
 $reasons = array(
     'blurry' => $t('sek_verification_reason_blurry', 'Photos are unclear'),
     'mismatch' => $t('sek_verification_reason_mismatch', 'NIK and name do not match'),
@@ -56,12 +57,19 @@ $reasons = array(
             <h2 class="text-lg font-semibold text-slate-900"><?= html_escape($t('sek_verification_identity', 'Identity')) ?></h2>
             <dl class="mt-4 grid grid-cols-1 gap-3 text-sm">
                 <div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_full_name', 'Name on e-KTP')) ?></dt><dd class="font-medium text-slate-900"><?= html_escape((string) $v['full_name']) ?></dd></div>
-                <div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_nik', 'NIK')) ?></dt><dd class="font-mono"><span id="nik-masked"><?= html_escape((string) $v['nik_masked']) ?></span><span id="nik-full" class="hidden"><?= html_escape((string) $v['nik']) ?></span></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_nik', 'NIK')) ?></dt><dd class="font-mono"><span id="nik-masked"><?= html_escape((string) $v['nik_masked']) ?></span><span id="nik-full" class="hidden"><?= html_escape($nik_full !== NULL && $nik_full !== '' ? (string) $nik_full : '-') ?></span></dd></div>
                 <div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_submitted', 'Submitted')) ?></dt><dd class="font-medium text-slate-900"><?= html_escape((string) $v['submitted_at']) ?> UTC</dd></div>
                 <div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_attempts', 'Attempt')) ?></dt><dd class="font-medium text-slate-900"><?= (int) $v['attempts'] ?></dd></div>
                 <?php if (!empty($v['reviewed_at'])): ?><div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_history', 'History')) ?></dt><dd class="font-medium text-slate-900"><?= html_escape((string) $v['reviewed_at']) ?> UTC</dd></div><?php endif; ?>
             </dl>
-            <button type="button" id="nik-toggle" class="mt-4 text-sm font-semibold text-slate-900 underline"><?= html_escape($t('sek_verification_show_nik', 'Show full NIK')) ?></button>
+            <?php if ($nik_full !== NULL && $nik_full !== ''): ?>
+                <button type="button" id="nik-toggle" class="mt-4 text-sm font-semibold text-slate-900 underline"><?= html_escape($t('sek_verification_show_nik', 'Show full NIK')) ?></button>
+            <?php else: ?>
+                <p class="mt-4 text-xs text-slate-500"><?= html_escape($t('sek_verification_nik_purged', 'Full NIK has been deleted after retention.')) ?></p>
+            <?php endif; ?>
+            <?php if (!empty($v['documents_purged_at'])): ?>
+                <p class="mt-1 text-xs text-amber-700"><?= html_escape($t('sek_verification_documents_purged', 'Documents were deleted on')) ?> <?= html_escape((string) $v['documents_purged_at']) ?> UTC.</p>
+            <?php endif; ?>
             <?php if (!empty($v['note'])): ?>
                 <div class="mt-5 rounded-lg bg-slate-50 p-3 text-sm"><div class="text-xs font-semibold uppercase text-slate-500"><?= html_escape($t('sek_verification_user_note', 'User note')) ?></div><p class="mt-1 text-slate-800"><?= html_escape((string) $v['note']) ?></p></div>
             <?php endif; ?>
@@ -89,11 +97,19 @@ $reasons = array(
         <div class="mt-4 grid gap-5 sm:grid-cols-2">
             <figure>
                 <figcaption class="mb-2 text-sm font-medium text-slate-600"><?= html_escape($t('sek_verification_ktp', 'e-KTP photo')) ?></figcaption>
-                <a href="<?= html_escape($current_path . '/' . (int) $v['verification_id'] . '/media/ktp') ?>" target="_blank" rel="noopener"><img class="max-h-72 w-full rounded-lg border border-slate-200 object-contain" src="<?= html_escape($current_path . '/' . (int) $v['verification_id'] . '/media/ktp') ?>" alt="e-KTP"></a>
+                <?php if (!empty($v['ktp_path'])): ?>
+                    <a href="<?= html_escape($current_path . '/' . (int) $v['verification_id'] . '/media/ktp') ?>" target="_blank" rel="noopener"><img class="max-h-72 w-full rounded-lg border border-slate-200 object-contain" src="<?= html_escape($current_path . '/' . (int) $v['verification_id'] . '/media/ktp') ?>" alt="e-KTP"></a>
+                <?php else: ?>
+                    <p class="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500"><?= html_escape($t('sek_verification_documents_purged', 'Documents deleted.')) ?></p>
+                <?php endif; ?>
             </figure>
             <figure>
                 <figcaption class="mb-2 text-sm font-medium text-slate-600"><?= html_escape($t('sek_verification_selfie', 'Selfie holding e-KTP')) ?></figcaption>
-                <a href="<?= html_escape($current_path . '/' . (int) $v['verification_id'] . '/media/selfie') ?>" target="_blank" rel="noopener"><img class="max-h-72 w-full rounded-lg border border-slate-200 object-contain" src="<?= html_escape($current_path . '/' . (int) $v['verification_id'] . '/media/selfie') ?>" alt="Selfie"></a>
+                <?php if (!empty($v['selfie_path'])): ?>
+                    <a href="<?= html_escape($current_path . '/' . (int) $v['verification_id'] . '/media/selfie') ?>" target="_blank" rel="noopener"><img class="max-h-72 w-full rounded-lg border border-slate-200 object-contain" src="<?= html_escape($current_path . '/' . (int) $v['verification_id'] . '/media/selfie') ?>" alt="Selfie"></a>
+                <?php else: ?>
+                    <p class="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500"><?= html_escape($t('sek_verification_documents_purged', 'Documents deleted.')) ?></p>
+                <?php endif; ?>
             </figure>
         </div>
     </section>
