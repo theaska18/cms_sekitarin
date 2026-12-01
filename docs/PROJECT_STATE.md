@@ -189,6 +189,12 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.130+146` (2026-12-01): SEMUA layar dilokalkan ke
+  16 bahasa (chat 111 kunci, profil 71, pesanan 58, panggilan 55, peta/rute 51,
+  feed 37, kontak 29, auth 28, home/setelan/notifikasi 20) plus helper bersama
+  (status pesanan, waktu relatif, bulan, jarak, mata uang) dan nama jenis
+  bisnis via `businessTypeName()`; total ±456 kunci di tabel `UiText`.
+  Backend (pesan error API/push) masih Indonesia — fase berikutnya.
 - Rilis Flutter `0.12.129+145` (2026-12-01): halaman Setelan sepenuhnya
   multibahasa (bagian, update, notifikasi, lokasi, usaha, pesanan, badge akun,
   dialog keluar) + judul Profil/Setelan; 27 kunci baru di 16 bahasa.
