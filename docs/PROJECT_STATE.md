@@ -189,6 +189,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Landing page Sekitarin (2026-12-01): tambah bagian **Untuk UMKM &
+  pengusaha kecil** — jualan dari mana saja, tampil di peta, posting jualan
+  gratis terlihat dalam radius 2 km, cocok dengan kebiasaan masyarakat
+  Indonesia yang suka jajan.
 - Rilis Flutter `0.12.141+157` (2026-12-01): verifikasi identitas jadi item
   pertama di Setelan; nama akun personal terkunci setelah terverifikasi
   (API `identity_locked` 403); landing page CMS dirombak untuk Sekitarin

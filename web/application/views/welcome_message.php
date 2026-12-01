@@ -18,7 +18,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#062c26">
     <title>Sekitarin — Kenali sekitar Anda, percaya orang di sekitar Anda</title>
-    <meta name="description" content="Sekitarin menghubungkan chat, panggilan, peta, dan bisnis lokal dalam satu aplikasi. Satu orang satu akun, terverifikasi, dengan badge hijau untuk membangun kepercayaan.">
+    <meta name="description" content="Sekitarin membantu UMKM dan pengusaha kecil berjualan dari mana saja: tampil di peta, posting jualan gratis yang dilihat pengguna dalam radius 2 km, plus chat dan panggilan. Satu orang satu akun, terverifikasi.">
     <meta property="og:title" content="Sekitarin — Aplikasi sekitar Anda">
     <meta property="og:description" content="Chat, panggilan, peta, dan bisnis lokal. Satu orang satu akun, terverifikasi.">
     <meta property="og:type" content="website">
@@ -47,6 +47,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <ul class="flex flex-col gap-1 md:flex-row md:items-center md:gap-7">
                 <li><a class="rounded-lg px-2 py-2 text-sm font-medium text-emerald-300" href="/">Beranda</a></li>
                 <li><a class="rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:text-white" href="#fitur">Fitur</a></li>
+                <li><a class="rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:text-white" href="#umkm">Untuk UMKM</a></li>
                 <li><a class="rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:text-white" href="#kelebihan">Kelebihan</a></li>
                 <li><a class="rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:text-white" href="#unduh">Unduh</a></li>
                 <li><a class="rounded-full bg-emerald-500 px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-400" href="<?php echo $admin_user !== NULL ? '/admin' : '/login'; ?>"><?php echo $admin_user !== NULL ? 'Buka CMS' : 'Masuk CMS'; ?></a></li>
@@ -65,14 +66,14 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                     <span class="h-2 w-2 rounded-full bg-emerald-400"></span> Aplikasi warga sekitar
                 </div>
                 <h1 class="max-w-3xl text-4xl font-bold leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl">Kenali sekitar Anda.<br><span class="bg-gradient-to-r from-emerald-300 via-teal-300 to-sky-300 bg-clip-text text-transparent">Percaya orang di sekitar Anda.</span></h1>
-                <p class="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg">Sekitarin menyatukan chat, panggilan suara &amp; video, peta, dan bisnis lokal dalam satu aplikasi. Satu orang satu akun, dengan badge hijau untuk kepercayaan.</p>
+                <p class="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg">Sekitarin menyatukan chat, panggilan suara &amp; video, peta, dan bisnis lokal dalam satu aplikasi. <strong class="text-white">UMKM dan pengusaha kecil bisa berjualan dari mana saja</strong> — tampil di peta dan posting jualan gratis yang dilihat orang dalam radius 2 km.</p>
                 <div class="mt-9 flex flex-col gap-3 sm:flex-row">
                     <a href="/api/v1/app/download" class="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-500 px-6 py-3 font-semibold text-emerald-950 sekitarin-glow transition hover:-translate-y-0.5 hover:bg-emerald-400">
                         Unduh aplikasi <?php if ($app_version !== ''): ?><span class="text-xs font-bold opacity-70">v<?php echo html_escape($app_version); ?></span><?php endif; ?>
                     </a>
                     <a href="#fitur" class="inline-flex items-center justify-center rounded-full border border-white/15 px-6 py-3 font-semibold text-slate-200 transition hover:border-white/30 hover:bg-white/5">Lihat fitur</a>
                 </div>
-                <p class="mt-6 text-sm text-slate-400">Gratis untuk pengguna. Verifikasi identitas opsional untuk badge hijau.</p>
+                <p class="mt-6 text-sm text-slate-400">Gratis untuk pengguna dan UMKM. Verifikasi identitas opsional untuk badge hijau.</p>
             </div>
             <div class="relative mx-auto w-full max-w-md">
                 <div class="absolute inset-8 -z-10 rounded-[3rem] bg-emerald-400/20 blur-2xl"></div>
@@ -111,7 +112,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             $features = array(
                 array('💬', 'Chat &amp; panggilan', 'Pesan teks, foto, file, panggilan suara, dan video dengan pengguna terverifikasi.'),
                 array('🗺️', 'Peta &amp; rute', 'Lihat bisnis aktif di sekitar, jarak, dan langsung buka rute menuju lokasi.'),
-                array('📍', 'Post sekitar', 'Bagikan momen dan temukan postingan dari orang serta bisnis di sekitar Anda.'),
+                array('📍', 'Post sekitar 2 km', 'UMKM posting jualan, pengguna sekitar melihatnya dalam radius 2 km — promosi gratis tanpa biaya iklan.'),
                 array('🏪', 'Akun bisnis', 'Warung, restoran, driver, kurir, dan jasa tampil di peta dengan jenis usahanya.'),
                 array('✅', 'Verifikasi identitas', 'Satu NIK untuk satu orang. Badge hijau menandakan akun yang sudah diverifikasi.'),
                 array('🔒', 'Privasi terkendali', 'Kontrol lokasi, consent, dan data identitas. Dokumen verifikasi bersifat privat.'),
@@ -123,6 +124,45 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                     <p class="mt-2 text-sm leading-6 text-slate-400"><?php echo $feature[2]; ?></p>
                 </article>
             <?php endforeach; ?>
+        </div>
+    </section>
+
+    <section id="umkm" class="scroll-mt-24 border-y border-emerald-400/15 bg-emerald-500/[.04]">
+        <div class="mx-auto grid max-w-7xl gap-12 px-5 py-16 sm:px-8 sm:py-24 lg:grid-cols-[1fr_.9fr] lg:items-center">
+            <div>
+                <p class="text-sm font-semibold uppercase tracking-[.2em] text-emerald-300">Untuk UMKM &amp; pengusaha kecil</p>
+                <h2 class="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Jualan dari mana saja. Ditemukan orang di sekitar.</h2>
+                <p class="mt-4 text-slate-300">Warung, pedagang keliling, katering rumahan, jasa servis, hingga toko online kecil — semua bisa memakai Sekitarin untuk menjangkau pembeli yang benar-benar berada di dekat mereka.</p>
+                <ul class="mt-8 space-y-4 text-sm text-slate-300">
+                    <li class="flex gap-3"><span class="mt-0.5 text-emerald-300">📍</span><span><strong class="text-white">Tampil di peta.</strong> Calon pembeli melihat usaha Anda beserta jenis usaha dan jaraknya.</span></li>
+                    <li class="flex gap-3"><span class="mt-0.5 text-emerald-300">📣</span><span><strong class="text-white">Posting jualan gratis.</strong> Bagikan menu, promo, atau stok terbaru tanpa biaya iklan.</span></li>
+                    <li class="flex gap-3"><span class="mt-0.5 text-emerald-300">📏</span><span><strong class="text-white">Radius 2 km.</strong> Postingan Anda dilihat pengguna di sekitar — bukan audiens acak yang jauh.</span></li>
+                    <li class="flex gap-3"><span class="mt-0.5 text-emerald-300">💬</span><span><strong class="text-white">Langsung terhubung.</strong> Pembeli bisa chat atau menelepon sebelum datang.</span></li>
+                    <li class="flex gap-3"><span class="mt-0.5 text-emerald-300">🇮🇩</span><span><strong class="text-white">Cocok dengan kebiasaan kita.</strong> Masyarakat Indonesia suka jajan dan mencari yang dekat — Sekitarin mempertemukan keduanya.</span></li>
+                </ul>
+                <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+                    <a href="/api/v1/app/download" class="inline-flex items-center justify-center rounded-full bg-emerald-500 px-6 py-3 font-semibold text-emerald-950 transition hover:bg-emerald-400">Mulai jualan gratis</a>
+                    <a href="#fitur" class="inline-flex items-center justify-center rounded-full border border-white/15 px-6 py-3 font-semibold text-slate-200 transition hover:bg-white/5">Lihat cara kerjanya</a>
+                </div>
+            </div>
+            <div class="rounded-3xl border border-emerald-400/20 bg-slate-950/60 p-5 shadow-2xl">
+                <div class="rounded-2xl bg-white/[.04] p-4">
+                    <div class="flex items-center gap-3">
+                        <span class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-emerald-400/15 text-lg">🏪</span>
+                        <div><p class="text-sm font-semibold text-white">Warung Bu Siti</p><p class="text-xs text-emerald-300">Warung · 450 m dari Anda</p></div>
+                        <span class="ml-auto rounded-full bg-emerald-400/15 px-2 py-1 text-[10px] font-bold text-emerald-300">VERIFIED</span>
+                    </div>
+                    <div class="mt-4 rounded-xl bg-slate-900 p-4">
+                        <p class="text-sm text-slate-200">“Siang! Nasi uduk + ayam geprek cuma Rp15.000. Buka sampai jam 21.00, bisa pesan antar sekitar sini.”</p>
+                        <div class="mt-3 flex items-center justify-between text-xs text-slate-500"><span>📍 Dilihat pengguna dalam 2 km</span><span>Baru saja</span></div>
+                    </div>
+                    <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
+                        <div class="rounded-lg bg-white/[.04] p-3"><p class="font-semibold text-white">Gratis</p><p class="text-slate-400">Posting jualan</p></div>
+                        <div class="rounded-lg bg-white/[.04] p-3"><p class="font-semibold text-white">2 km</p><p class="text-slate-400">Jangkauan sekitar</p></div>
+                    </div>
+                </div>
+                <p class="mt-3 text-center text-xs text-slate-500">Ilustrasi: promosi UMKM yang dilihat calon pembeli di sekitar.</p>
+            </div>
         </div>
     </section>
 
