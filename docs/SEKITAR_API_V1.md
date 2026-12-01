@@ -372,6 +372,18 @@ anggota; hanya owner yang dapat menambah/menghapus anggota lain. Saat membuat
 grup, klien boleh mengirim `member_user_ids` atau `member_account_ids` (akun
 usaha diselesaikan ke pemiliknya oleh server).
 
+### Menghapus percakapan
+
+- `DELETE /conversations/{id}` untuk chat **direct** hanya menyembunyikan
+  percakapan dari daftar pengguna (`left_at`) dan mengosongkan riwayat
+  (`cleared_before_message_id`). Pesan baru dari lawan chat **mengaktifkan
+  kembali** keanggotaan otomatis, sehingga percakapan muncul lagi dengan
+  pesan baru dan notifikasi tetap terkirim. Saat itu server juga mengirim
+  event WebSocket `conversation.revived` (`payload.conversation_id`) ke
+  pengguna tersebut agar daftar chat langsung memuat ulang.
+- Untuk **grup**, DELETE berarti keluar permanen (`left_at`); pesan grup
+  berikutnya tidak memunculkan kembali grup tersebut.
+
 ### Pesan
 
 | Method | Path | Keterangan |

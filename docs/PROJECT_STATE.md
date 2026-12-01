@@ -208,6 +208,14 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   **negara perangkat** (locale sistem, bukan bahasa aplikasi) untuk
   mengutamakan hasil lokal; hasil negara lain hanya muncul bila tidak ada
   hasil lokal. Parameter `country` (ISO alpha-2) ikut di cache key.
+- Rilis Flutter `0.12.167+183` (2026-12-01): label menu "Hapus pesan"
+  pada chat diganti **Hapus percakapan**. Untuk chat direct, menghapus
+  percakapan hanya menyembunyikannya (riwayat dikosongkan); pesan baru dari
+  lawan chat otomatis mengaktifkan kembali keanggotaan
+  (`reactivate_direct_members`), memunculkan percakapan di daftar, dan
+  mengirim event `conversation.revived` agar daftar chat langsung memuat
+  ulang. Grup tetap keluar permanen. Ruang chat juga memakai polling
+  pengaman tiap 20 detik meski WebSocket terhubung.
 - Rilis Flutter `0.12.160+176` (2026-12-01): peta bisa mencari **alamat**
   (autocomplete Photon/OSM lewat backend, cache `sek_geocode_cache`) dan
   menyimpan **titik favorit per pengguna** (`sek_favorite_place`). Mode

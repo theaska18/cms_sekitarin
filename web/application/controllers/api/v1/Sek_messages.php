@@ -225,6 +225,27 @@ class Sek_messages extends Sek_api_base
         $payload_out = $this->message_payload($message, array(), $this->api_auth->user_id());
         $this->sek_realtime->publish($conversation_id, 'message.created', $payload_out);
 
+        // A direct chat the other side deleted must come back with this
+        // message (groups keep their leave semantics).
+        $conversation_row = $this->sek_chat_model->find($conversation_id);
+        if (is_array($conversation_row)
+            && (string) $conversation_row['type'] === 'direct') {
+            $revived = $this->sek_chat_model->left_member_ids($conversation_id);
+            if ($revived) {
+                $this->sek_chat_model->reactivate_direct_members($conversation_id);
+                // Tell the recipient's open chat list to reload and subscribe
+                // again; otherwise the revived conversation only appears on
+                // the next periodic refresh.
+                foreach ($revived as $revived_user_id) {
+                    $this->sek_realtime->publish_user(
+                        $revived_user_id,
+                        'conversation.revived',
+                        array('conversation_id' => (int) $conversation_id)
+                    );
+                }
+            }
+        }
+
         $recipients = array();
         foreach ($this->sek_chat_model->members($conversation_id) as $member) {
             if ((int) $member['user_id'] === (int) $this->api_auth->user_id()) {

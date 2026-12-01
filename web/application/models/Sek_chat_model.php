@@ -159,6 +159,33 @@ class Sek_chat_model extends CI_Model
             ->update('sek_conversation_member', array('left_at' => gmdate('Y-m-d H:i:s')));
     }
 
+    /**
+     * A deleted direct chat is only hidden for that user. Incoming messages
+     * bring the conversation back so the recipient still gets messages and
+     * notifications (unlike groups, where leaving is permanent).
+     */
+    public function reactivate_direct_members($conversation_id)
+    {
+        return $this->db->where('conversation_id', (int) $conversation_id)
+            ->where('left_at IS NOT NULL', NULL, FALSE)
+            ->update('sek_conversation_member', array('left_at' => NULL));
+    }
+
+    /** Users whose direct chat is still hidden (left) for this conversation. */
+    public function left_member_ids($conversation_id)
+    {
+        $rows = $this->db->select('user_id')
+            ->where('conversation_id', (int) $conversation_id)
+            ->where('left_at IS NOT NULL', NULL, FALSE)
+            ->get('sek_conversation_member')
+            ->result_array();
+        $ids = array();
+        foreach ($rows as $row) {
+            $ids[] = (int) $row['user_id'];
+        }
+        return $ids;
+    }
+
     public function list_conversations($user_id, $limit = 50)
     {
         // All conversations for the user are shown in one list; the account

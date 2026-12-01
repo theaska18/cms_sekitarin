@@ -45,6 +45,17 @@ class Sek_conversations extends Sek_api_base
             return;
         }
         if (strtoupper((string) $this->input->method(TRUE)) === 'DELETE') {
+            $is_direct = (string) $conversation['type'] === 'direct';
+            if ($is_direct) {
+                // Deleting a direct chat only hides it for this user and keeps
+                // the history cleared; an incoming message reopens it.
+                $last_id = $this->sek_chat_model->max_message_id((int) $conversation_id);
+                $this->sek_chat_model->clear_history(
+                    (int) $conversation_id,
+                    $this->api_auth->user_id(),
+                    $last_id
+                );
+            }
             $this->sek_chat_model->leave((int) $conversation_id, $this->api_auth->user_id());
             $this->api_response->ok(array('status' => 'left'));
             return;
