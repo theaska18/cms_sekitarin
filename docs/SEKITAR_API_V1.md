@@ -266,6 +266,49 @@ realtime. Jika akun punya keduanya, hasil `live` yang dipakai. `is_own=true`
 menandai akun usaha milik pengguna yang sedang login (untuk label “Akunmu” di
 peta).
 
+## Geocoding dan titik favorit
+
+| Method | Path | Keterangan |
+| --- | --- | --- |
+| GET | `/geocode/search` | `?q=...&lat&lng` pencarian alamat autocomplete. Minimal 3 karakter, maksimal 6 hasil. |
+| GET | `/geocode/reverse` | `?lat=&lng=` alamat terdekat. |
+| GET | `/me/favorite-places` | Daftar titik favorit milik pengguna. |
+| POST | `/me/favorite-places` | Body `{name, address?, lat, lng}`. Nama wajib, maks 80 karakter. |
+| DELETE | `/me/favorite-places/{id}` | Hapus favorit milik pengguna. |
+
+Aturan:
+
+- Geocoding memakai **Photon** (`photon.komoot.io`, berbasis OpenStreetMap)
+  tanpa API key, diproksi oleh backend dengan User-Agent
+  `Sekitarin/1.0 (https://sekitarin.ckamal.com)`.
+- Hasil disimpan di `sek_geocode_cache` (kunci SHA-256 dari query/koordinat,
+  TTL 7 hari). `reverse` memakai koordinat dibulatkan 4 desimal (±11 m) agar
+  cache efektif.
+- Response membawa `cached: true|false`; provider/atribusi tidak diekspos ke
+  klien. Atribusi “© OpenStreetMap contributors” tetap ditampilkan di peta.
+- Favorit disimpan **per pengguna** (`sek_favorite_place.user_id`), bukan per
+  akun aktif, sehingga akun personal dan bisnis dalam satu user memakai daftar
+  yang sama.
+- Bila alamat tidak ditemukan, aplikasi menawarkan pemilihan titik manual
+  (crosshair) — koordinat selalu bisa dipakai sebagai tujuan rute.
+
+Contoh `GET /geocode/search?q=monas`:
+
+```json
+{
+  "data": [
+    {
+      "name": "Monas Park",
+      "address": "Monas Park, Gambir, Jakarta, Java, 10110, Indonesia",
+      "lat": -6.1766537,
+      "lng": 106.8265303,
+      "type": "park"
+    }
+  ],
+  "cached": false
+}
+```
+
 ## Kontak
 
 | Method | Path | Keterangan |

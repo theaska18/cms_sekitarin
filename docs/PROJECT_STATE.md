@@ -200,6 +200,15 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   pengusaha kecil** — jualan dari mana saja, tampil di peta, posting jualan
   gratis terlihat dalam radius 2 km, cocok dengan kebiasaan masyarakat
   Indonesia yang suka jajan.
+- Rilis Flutter `0.12.160+176` (2026-12-01): peta bisa mencari **alamat**
+  (autocomplete Photon/OSM lewat backend, cache `sek_geocode_cache`) dan
+  menyimpan **titik favorit per pengguna** (`sek_favorite_place`). Mode
+  **Pilih tujuan** memakai crosshair presisi + reverse geocode, tekan lama
+  peta menaruh pin merah, dan titik itu bisa langsung dirutekan (dengan
+  konfirmasi bila sudah ada rute aktif). Migrasi
+  `20261201000700_sekitar_geocode_favorites.sql`; endpoint
+  `GET /geocode/search`, `GET /geocode/reverse`,
+  `GET|POST /me/favorite-places`, `DELETE /me/favorite-places/{id}`.
 - Rilis Flutter `0.12.145+161` s/d `0.12.147+163` (2026-12-01): log
   telepon dirapikan — filter Semua/Tidak dijawab/Panggilan masuk/keluar,
   label arah yang jelas, badge terverifikasi, pencarian nama, hapus per
