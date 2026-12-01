@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.131+147` (2026-12-01): marker peta diperkecil
+  setengah, berwarna biru (abu saat nonaktif), badge lebih kecil, dan nama
+  bisnis di kiri/kanan ikon sesuai ruang layar.
 - Rilis Flutter `0.12.130+146` (2026-12-01): SEMUA layar dilokalkan ke
   16 bahasa (chat 111 kunci, profil 71, pesanan 58, panggilan 55, peta/rute 51,
   feed 37, kontak 29, auth 28, home/setelan/notifikasi 20) plus helper bersama
