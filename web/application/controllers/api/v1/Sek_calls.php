@@ -709,6 +709,8 @@ class Sek_calls extends Sek_api_base
             'is_active' => $this->account_is_active($account),
             'type_code' => (string) $account['type_code'],
             'type_label' => isset($account['label_id']) ? (string) $account['label_id'] : NULL,
+            'verified' => !empty($account['verified_at'])
+                || (isset($account['identity_status']) && (string) $account['identity_status'] === 'verified'),
         );
     }
 
