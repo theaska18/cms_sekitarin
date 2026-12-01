@@ -189,6 +189,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-11-29): radius dibatasi maksimal 2 km dan fallback
   `recent_public` di luar radius dihapus; feed hanya berisi akun sendiri,
   kontak tersimpan, dan akun dalam radius 2 km.
+- Rilis Flutter `0.12.129+145` (2026-12-01): halaman Setelan sepenuhnya
+  multibahasa (bagian, update, notifikasi, lokasi, usaha, pesanan, badge akun,
+  dialog keluar) + judul Profil/Setelan; 27 kunci baru di 16 bahasa.
 - Rilis Flutter `0.12.128+144` (2026-12-01): multibahasa 16 locale
   (`id, en, ms, th, es, zh, ar, ja, ko, hi, vi, de, fr, pt, nl, fil`) dengan
   `flutter_localizations` + gen-l10n, `LocaleController` (Ikuti sistem /
