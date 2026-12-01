@@ -49,6 +49,11 @@ class Sek_call_model extends CI_Model
         if ($before_id > 0) {
             $this->db->where('call_id <', (int) $before_id);
         }
+        $this->db->where(
+            'call_id NOT IN (SELECT call_id FROM sek_call_hidden WHERE user_id = ' . (int) $user_id . ')',
+            NULL,
+            FALSE
+        );
         return $this->db->order_by('call_id', 'DESC')
             ->limit(max(1, min(100, (int) $limit)) + 1)
             ->get('sek_call')
@@ -68,6 +73,28 @@ class Sek_call_model extends CI_Model
             ->limit(1)
             ->get('sek_call')
             ->row_array();
+    }
+
+    public function hide($call_id, $user_id)
+    {
+        $this->db->replace('sek_call_hidden', array(
+            'call_id' => (int) $call_id,
+            'user_id' => (int) $user_id,
+            'hidden_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        return TRUE;
+    }
+
+    public function hide_all($user_id)
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->query(
+            'INSERT IGNORE INTO sek_call_hidden (call_id, user_id, hidden_at) '
+            . 'SELECT call_id, ?, ? FROM sek_call '
+            . 'WHERE scope = "direct" AND (caller_user_id = ? OR callee_user_id = ?)',
+            array((int) $user_id, $now, (int) $user_id, (int) $user_id)
+        );
+        return TRUE;
     }
 
     public function update($call_id, $fields)

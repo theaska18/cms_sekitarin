@@ -1,787 +1,184 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
-require_once __DIR__ . '/Sek_api_base.php';
+/*
+| -------------------------------------------------------------------------
+| URI ROUTING
+| -------------------------------------------------------------------------
+| This file lets you re-map URI requests to specific controller functions.
+| -------------------------------------------------------------------------
+*/
+$route['default_controller'] = 'welcome';
+$route['features'] = 'pages/features';
+$route['about'] = 'pages/about';
+$route['contact'] = 'pages/contact';
+$route['privacy'] = 'pages/privacy';
+$route['login'] = 'auth/index';
+$route['logout'] = 'auth/logout';
+$route['api/update/check'] = 'update_api/check';
+$route['api/update/package/(:any)'] = 'update_api/package/$1';
 
-/**
- * Voice/video calls.
- *
- * Direct calls ring the callee (WebSocket + push, CallKit-friendly).
- * Group calls never ring: they only expose an "active call" marker on the
- * group conversation so members can join it from the chat.
+// Sekitar mobile API v1.
+$route['api/v1/app/latest'] = 'api/v1/sek_app/latest';
+$route['api/v1/app/download'] = 'api/v1/sek_app/download';
+$route['api/v1/auth/register'] = 'api/v1/sek_auth/register';
+$route['api/v1/auth/login'] = 'api/v1/sek_auth/login';
+$route['api/v1/auth/refresh'] = 'api/v1/sek_auth/refresh';
+$route['api/v1/auth/logout'] = 'api/v1/sek_auth/logout';
+$route['api/v1/auth/switch'] = 'api/v1/sek_auth/switch_account';
+$route['api/v1/auth/forget-device'] = 'api/v1/sek_auth/forget_device';
+$route['api/v1/auth/login-key'] = 'api/v1/sek_auth/login_key';
+$route['api/v1/auth/email/verify'] = 'api/v1/sek_auth/verify_email';
+$route['api/v1/auth/email/resend'] = 'api/v1/sek_auth/resend_verification';
+$route['api/v1/auth/password/forgot'] = 'api/v1/sek_auth/forgot_password';
+$route['api/v1/auth/password/reset'] = 'api/v1/sek_auth/reset_password';
+$route['api/v1/me'] = 'api/v1/sek_me/index';
+$route['api/v1/me/verification'] = 'api/v1/sek_verification/index';
+$route['api/v1/me/consents/(:any)'] = 'api/v1/sek_me/consent/$1';
+$route['api/v1/me/consents'] = 'api/v1/sek_me/consents';
+$route['api/v1/me/devices/(:num)'] = 'api/v1/sek_me/delete_device/$1';
+$route['api/v1/me/devices'] = 'api/v1/sek_me/devices';
+$route['api/v1/me/push-token'] = 'api/v1/sek_me/push_token';
+$route['api/v1/me/call-debug'] = 'api/v1/sek_me/call_debug';
+$route['api/v1/notifications/read-chat'] = 'api/v1/sek_notifications/read_chat';
+$route['api/v1/notifications/read-all'] = 'api/v1/sek_notifications/read_all';
+$route['api/v1/notifications/(:num)/read'] = 'api/v1/sek_notifications/read/$1';
+$route['api/v1/notifications'] = 'api/v1/sek_notifications/index';
+$route['api/v1/account-types'] = 'api/v1/sek_account_types/index';
+$route['api/v1/media'] = 'api/v1/sek_media/index';
+$route['api/v1/media/(:num)'] = 'api/v1/sek_media/show/$1';
+$route['api/v1/contacts'] = 'api/v1/sek_contacts/index';
+$route['api/v1/contacts/(:num)'] = 'api/v1/sek_contacts/show/$1';
+$route['api/v1/blocks'] = 'api/v1/sek_blocks/index';
+$route['api/v1/blocks/(:num)'] = 'api/v1/sek_blocks/show/$1';
+$route['api/v1/reports'] = 'api/v1/sek_reports/index';
+$route['api/v1/conversations/(:num)/messages'] = 'api/v1/sek_messages/index/$1';
+$route['api/v1/conversations/(:num)/read'] = 'api/v1/sek_conversations/read/$1';
+$route['api/v1/conversations/(:num)/delivered'] = 'api/v1/sek_conversations/delivered/$1';
+$route['api/v1/conversations/(:num)/typing'] = 'api/v1/sek_conversations/typing/$1';
+$route['api/v1/conversations/(:num)/clear'] = 'api/v1/sek_conversations/clear/$1';
+$route['api/v1/conversations/(:num)/call'] = 'api/v1/sek_calls/group/$1';
+$route['api/v1/conversations/(:num)/pin'] = 'api/v1/sek_conversations/pin/$1';
+$route['api/v1/conversations/(:num)/mute'] = 'api/v1/sek_conversations/mute/$1';
+$route['api/v1/conversations/(:num)/members/(:num)'] = 'api/v1/sek_conversations/remove_member/$1/$2';
+$route['api/v1/conversations/(:num)/members'] = 'api/v1/sek_conversations/members/$1';
+$route['api/v1/conversations/(:num)/live-location'] = 'api/v1/sek_conversations/live_location/$1';
+$route['api/v1/conversations/(:num)'] = 'api/v1/sek_conversations/show/$1';
+$route['api/v1/conversations'] = 'api/v1/sek_conversations/index';
+$route['api/v1/messages/(:num)/reaction'] = 'api/v1/sek_messages/reaction/$1';
+$route['api/v1/messages/(:num)'] = 'api/v1/sek_messages/show/$1';
+$route['api/v1/calls/(:num)/answer'] = 'api/v1/sek_calls/answer/$1';
+$route['api/v1/calls/(:num)/heartbeat'] = 'api/v1/sek_calls/heartbeat/$1';
+$route['api/v1/calls/(:num)/ringing'] = 'api/v1/sek_calls/ringing/$1';
+$route['api/v1/calls/(:num)/decline'] = 'api/v1/sek_calls/decline/$1';
+$route['api/v1/calls/(:num)/end'] = 'api/v1/sek_calls/end/$1';
+$route['api/v1/calls/(:num)/join'] = 'api/v1/sek_calls/join/$1';
+$route['api/v1/calls/(:num)/leave'] = 'api/v1/sek_calls/leave/$1';
+$route['api/v1/calls/clear'] = 'api/v1/sek_calls/clear';
+$route['api/v1/calls/(:num)'] = 'api/v1/sek_calls/show/$1';
+$route['api/v1/calls'] = 'api/v1/sek_calls/index';
+$route['api/v1/accounts/handle-available'] = 'api/v1/sek_accounts/handle_available';
+$route['api/v1/accounts/lookup'] = 'api/v1/sek_accounts/lookup';
+$route['api/v1/nearby'] = 'api/v1/sek_places/nearby';
+$route['api/v1/feed'] = 'api/v1/sek_posts/feed';
+$route['api/v1/posts/(:num)/like'] = 'api/v1/sek_posts/like/$1';
+$route['api/v1/posts/(:num)/comments'] = 'api/v1/sek_posts/comments/$1';
+$route['api/v1/posts/(:num)/report'] = 'api/v1/sek_posts/report/$1';
+$route['api/v1/posts/(:num)'] = 'api/v1/sek_posts/show/$1';
+$route['api/v1/posts'] = 'api/v1/sek_posts/index';
+$route['api/v1/comments/(:num)'] = 'api/v1/sek_posts/delete_comment/$1';
+$route['api/v1/comments/(:num)/like'] = 'api/v1/sek_posts/like_comment/$1';
+$route['api/v1/accounts/(:num)/posts'] = 'api/v1/sek_posts/profile/$1';
+$route['api/v1/accounts/(:num)/services'] = 'api/v1/sek_services/index/$1';
+$route['api/v1/services/(:num)'] = 'api/v1/sek_services/show/$1';
+$route['api/v1/orders/(:num)/accept'] = 'api/v1/sek_orders/accept/$1';
+$route['api/v1/orders/(:num)/progress'] = 'api/v1/sek_orders/progress/$1';
+$route['api/v1/orders/(:num)/deliver'] = 'api/v1/sek_orders/deliver/$1';
+$route['api/v1/orders/(:num)/complete'] = 'api/v1/sek_orders/complete/$1';
+$route['api/v1/orders/(:num)/cancel'] = 'api/v1/sek_orders/cancel/$1';
+$route['api/v1/orders/(:num)/payment'] = 'api/v1/sek_orders/payment/$1';
+$route['api/v1/orders/(:num)'] = 'api/v1/sek_orders/show/$1';
+$route['api/v1/orders'] = 'api/v1/sek_orders/index';
+$route['api/v1/accounts/search'] = 'api/v1/sek_accounts/search';
+$route['api/v1/accounts/(:num)/location'] = 'api/v1/sek_places/location/$1';
+$route['api/v1/accounts/(:num)/presence'] = 'api/v1/sek_places/presence/$1';
+$route['api/v1/accounts/(:num)/hours'] = 'api/v1/sek_accounts/hours/$1';
+$route['api/v1/accounts/(:num)/members'] = 'api/v1/sek_members/index/$1';
+$route['api/v1/accounts/(:num)/members/(:num)'] = 'api/v1/sek_members/show/$1/$2';
+$route['api/v1/accounts/(:num)/activate'] = 'api/v1/sek_accounts/activate/$1';
+$route['api/v1/accounts/(:num)'] = 'api/v1/sek_accounts/show/$1';
+$route['api/v1/accounts'] = 'api/v1/sek_accounts/index';
+$route['admin'] = 'admin/index';
+$route['admin/csrf-token'] = 'admin/csrf_token';
+$route['admin/notifications'] = 'admin_notifications/index';
+$route['admin/notifications/mark-viewed'] = 'admin_notifications/mark_viewed';
+$route['admin/notifications/feed'] = 'admin_notifications/feed';
+$route['admin/notifications/delete'] = 'admin_notifications/delete';
+$route['admin/notifications/(:num)'] = 'admin_notifications/index/$1';
+$route['admin/setting'] = 'admin/setting';
+$route['admin/profile'] = 'admin/profile';
+$route['admin/settings'] = 'admin/placeholder/admin/settings';
+$route['admin/system/sequence/menu-lookup'] = 'admin_sequence/sequence_menu_lookup';
+$route['admin/hr/hierarchy/action'] = 'admin_hierarchy/action';
+$route['admin/hr/hierarchy/csrf_token'] = 'admin_hierarchy/hierarchy_csrf_token';
+$route['api/finance/sales-invoices'] = 'finance_api/sales_invoices';
+$route['api/finance/sales-invoices/(:num)'] = 'finance_api/sales_invoices/$1';
+$route['api/finance/purchase-bills'] = 'finance_api/purchase_bills';
+$route['api/finance/purchase-bills/(:num)'] = 'finance_api/purchase_bills/$1';
+$route['admin/finance/sales_invoice_inbox'] = 'admin_finance_integration/sales_invoice_index';
+$route['admin/finance/sales_invoice_inbox/data'] = 'admin_finance_integration/sales_invoice_data';
+$route['admin/finance/sales_invoice_inbox/draft/(:num)'] = 'admin_finance_integration/sales_invoice_draft/$1';
+$route['admin/finance/purchase_bill_inbox'] = 'admin_finance_integration/purchase_bill_index';
+$route['admin/finance/purchase_bill_inbox/data'] = 'admin_finance_integration/purchase_bill_data';
+$route['admin/finance/purchase_bill_inbox/draft/(:num)'] = 'admin_finance_integration/purchase_bill_draft/$1';
+$route['admin/finance/tax_configuration/export'] = 'admin_finance/tax_export';
+$route['admin/finance/tax_configuration/import'] = 'admin_finance/tax_import';
+$route['admin/finance/customers/template'] = 'admin_finance/customers_template';
+$route['admin/finance/customers/import'] = 'admin_finance/customers_import';
+$route['admin/finance/suppliers/template'] = 'admin_finance/suppliers_template';
+$route['admin/finance/suppliers/import'] = 'admin_finance/suppliers_import';
+$route['admin/finance/categories/export'] = 'admin_finance/category_export';
+$route['admin/finance/categories/import'] = 'admin_finance/category_import';
+$route['admin/finance/fiscal_year/generate'] = 'admin_finance/fiscal_year_generate';
+$route['admin/finance/cancel_request'] = 'admin_finance/cancel_request';
+$route['admin/finance/revise_request'] = 'admin_finance/revise_request';
+$route['admin/finance/delete_draft/(:any)/(:num)'] = 'admin_finance/delete_draft/$1/$2';
+$route['admin/finance/chart_of_accounts/export'] = 'admin_finance/chart_of_accounts_export';
+$route['admin/finance/chart_of_accounts/import'] = 'admin_finance/chart_of_accounts_import';
+$route['admin/finance/(:any)/export'] = 'admin_finance/report_export/$1';
+$route['admin/finance/(:any)/view/(:num)'] = 'admin_finance/view/$1/$2';
+$route['admin/finance/(:any)/edit/(:num)'] = 'admin_finance/edit/$1/$2';
+$route['admin/finance/(:any)/post/(:num)'] = 'admin_finance/post/$1/$2';
+$route['admin/finance/(:any)/submit_approval/(:num)'] = 'admin_finance/submit_approval/$1/$2';
+$route['admin/finance/(:any)/lookup/(:any)'] = 'admin_finance/lookup/$1/$2';
+$route['admin/finance/(:any)/data'] = 'admin_finance/data/$1';
+$route['admin/finance/(:any)/new'] = 'admin_finance/new_record/$1';
+$route['admin/finance/(:any)'] = 'admin_finance/index/$1';
+
+// Sekitar identity verification (manual review in the CMS).
+$route['admin/application/verification/(:num)/media/(:any)'] = 'admin_verification/verification_media/$1/$2';
+$route['admin/application/verification/(:num)/approve'] = 'admin_verification/verification_approve/$1';
+$route['admin/application/verification/(:num)/reject'] = 'admin_verification/verification_reject/$1';
+$route['admin/application/verification/(:num)/revoke'] = 'admin_verification/verification_revoke/$1';
+$route['admin/application/verification/(:num)'] = 'admin_verification/verification_detail/$1';
+
+/*
+ * Generic menu/action routing. The group segment is deliberately opaque;
+ * adding an item to a menu manifest does not require a router entry.
+ * The menu slug selects Admin_{slug}; deeper segments select
+ * {slug}_{action}, with trailing URL segments passed as parameters.
  */
-class Sek_calls extends Sek_api_base
-{
-    public function __construct()
-    {
-        parent::__construct();
-        $this->load->library('sek_jitsi');
-        $this->load->model('sek_call_model');
-    }
+$route['admin/(:any)/user/employees'] = 'admin_user/employee_lookup';
+$route['admin/(:any)/user/roles/(:num)'] = 'admin_user/role_options/$2';
+$route['admin/(:any)/tenant/menu/(:any)'] = 'admin_tenant/tenant_menu/$2';
+$route['admin/(:any)/tenant/menu/data/(:any)'] = 'admin_tenant/tenant_menu_data/$2';
+$route['admin/(:any)/tenant/menu/toggle/(:any)'] = 'admin_tenant/tenant_menu_toggle/$2';
+$route['admin/(:any)/role/menu/(:any)/(:num)/data'] = 'admin_role/role_menu_data/$2/$3';
+$route['admin/(:any)/role/menu/(:any)/(:num)/toggle'] = 'admin_role/role_menu_toggle/$2/$3';
+$route['admin/(:any)/(:any)/(:any)/(:any)/(:any)'] = 'admin_$2/$2_$3/$4/$5';
+$route['admin/(:any)/(:any)/(:any)/(:any)'] = 'admin_$2/$2_$3/$4';
+$route['admin/(:any)/(:any)/(:any)'] = 'admin_$2/$2_$3';
+$route['admin/(:any)/(:any)'] = 'admin_$2/$2_index';
 
-    public function index()
-    {
-        if (!$this->require_method(array('GET', 'POST'))) {
-            return;
-        }
-        if (!$this->require_auth()) {
-            return;
-        }
-        if (strtoupper((string) $this->input->method(TRUE)) === 'POST') {
-            $this->start_direct();
-            return;
-        }
-        $limit = (int) $this->input->get('limit', TRUE);
-        $limit = $limit > 0 ? min(100, $limit) : 50;
-        $before = (int) $this->input->get('before_id', TRUE);
-        $this->sek_call_model->expire_stale();
-        $this->sek_call_model->expire_abandoned();
-        $rows = $this->sek_call_model->list_for_user(
-            $this->api_auth->user_id(),
-            $before,
-            $limit
-        );
-        $has_more = count($rows) > $limit;
-        if ($has_more) {
-            $rows = array_slice($rows, 0, $limit);
-        }
-        $data = array();
-        foreach ($rows as $row) {
-            $data[] = $this->call_payload($row, $this->api_auth->user_id());
-        }
-        $this->api_response->ok(array('data' => $data, 'has_more' => $has_more));
-    }
-
-    public function show($call_id = 0)
-    {
-        if (!$this->require_method('GET')) {
-            return;
-        }
-        if (!$this->require_auth()) {
-            return;
-        }
-        $call = $this->sek_call_model->for_user((int) $call_id, $this->api_auth->user_id());
-        if (!is_array($call)) {
-            $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
-            return;
-        }
-        $this->sek_call_model->expire_abandoned();
-        $call = $this->sek_call_model->find((int) $call_id);
-        if ((string) $call['status'] === 'ringing'
-            && strtotime((string) $call['created_at']) + Sek_call_model::RING_TIMEOUT < time()) {
-            $this->sek_call_model->update((int) $call_id, array(
-                'status' => 'missed',
-                'ended_at' => gmdate('Y-m-d H:i:s'),
-            ));
-            $call = $this->sek_call_model->find((int) $call_id);
-        }
-        $payload = array(
-            'call' => $this->call_payload($call, $this->api_auth->user_id()),
-        );
-        if ((string) $call['status'] === 'answered') {
-            $payload['jitsi'] = $this->jitsi_payload($call, $this->api_auth->user_id());
-        }
-        $this->api_response->ok($payload);
-    }
-
-    public function heartbeat($call_id = 0)
-    {
-        if (!$this->require_method('POST')) {
-            return;
-        }
-        if (!$this->require_auth()) {
-            return;
-        }
-        $call = $this->sek_call_model->for_user((int) $call_id, $this->api_auth->user_id());
-        if (!is_array($call)) {
-            $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
-            return;
-        }
-        if (in_array((string) $call['status'], array('ringing', 'answered'), TRUE)) {
-            $this->sek_call_model->touch((int) $call_id);
-        }
-        $this->api_response->ok(array(
-            'call_id' => (int) $call_id,
-            'status' => (string) $call['status'],
-        ));
-    }
-
-    public function answer($call_id = 0)
-    {
-        if (!$this->require_method('POST')) {
-            return;
-        }
-        if (!$this->require_auth()) {
-            return;
-        }
-        $call = $this->sek_call_model->find((int) $call_id);
-        if (!is_array($call) || (string) $call['scope'] !== 'direct') {
-            $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
-            return;
-        }
-        if ((int) $call['callee_user_id'] !== (int) $this->api_auth->user_id()) {
-            $this->api_response->error('forbidden', 'Hanya penerima yang dapat menjawab.', 403);
-            return;
-        }
-        if ((string) $call['status'] !== 'ringing') {
-            $this->api_response->error('unprocessable', 'Panggilan ini tidak lagi berdering.', 422);
-            return;
-        }
-        if (strtotime((string) $call['created_at']) + Sek_call_model::RING_TIMEOUT < time()) {
-            $this->sek_call_model->update((int) $call_id, array(
-                'status' => 'missed',
-                'ended_at' => gmdate('Y-m-d H:i:s'),
-            ));
-            $this->api_response->error('call_expired', 'Panggilan sudah berakhir.', 410);
-            return;
-        }
-        $this->sek_call_model->update((int) $call_id, array(
-            'status' => 'answered',
-            'answered_at' => gmdate('Y-m-d H:i:s'),
-            'last_activity_at' => gmdate('Y-m-d H:i:s'),
-        ));
-        $call = $this->sek_call_model->find((int) $call_id);
-        $payload = $this->call_payload($call, (int) $call['caller_user_id']);
-        $this->sek_realtime->publish_user(
-            (int) $call['caller_user_id'],
-            'call.answered',
-            $payload
-        );
-        $this->api_response->ok(array(
-            'call' => $this->call_payload($call, $this->api_auth->user_id()),
-            'jitsi' => $this->jitsi_payload($call, $this->api_auth->user_id()),
-        ));
-    }
-
-    public function decline($call_id = 0)
-    {
-        if (!$this->require_method('POST')) {
-            return;
-        }
-        if (!$this->require_auth()) {
-            return;
-        }
-        $call = $this->sek_call_model->find((int) $call_id);
-        if (!is_array($call)) {
-            $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
-            return;
-        }
-        $user_id = (int) $this->api_auth->user_id();
-        if ((string) $call['scope'] === 'direct'
-            && (int) $call['callee_user_id'] !== $user_id) {
-            $this->api_response->error('forbidden', 'Hanya penerima yang dapat menolak.', 403);
-            return;
-        }
-        if ((string) $call['status'] !== 'ringing') {
-            $this->api_response->error('unprocessable', 'Panggilan ini tidak lagi berdering.', 422);
-            return;
-        }
-        $this->sek_call_model->update((int) $call_id, array(
-            'status' => 'declined',
-            'ended_at' => gmdate('Y-m-d H:i:s'),
-        ));
-        $call = $this->sek_call_model->find((int) $call_id);
-        $this->sek_realtime->publish_user(
-            (int) $call['caller_user_id'],
-            'call.ended',
-            $this->call_payload($call, (int) $call['caller_user_id'])
-        );
-        $this->api_response->ok(array(
-            'status' => 'declined',
-            'call' => $this->call_payload($call, $user_id),
-        ));
-    }
-
-    /**
-     * Callee device ack: the incoming call UI is ringing. Lets the caller show
-     * "Berdering" instead of "Memanggil".
-     */
-    public function ringing($call_id = 0)
-    {
-        if (!$this->require_method('POST')) {
-            return;
-        }
-        $call = $this->sek_call_model->find((int) $call_id);
-        if (!is_array($call)) {
-            $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
-            return;
-        }
-        $body = $this->body();
-        $ring_token = is_array($body) && isset($body['ring_token'])
-            ? trim((string) $body['ring_token']) : '';
-        $allowed = $ring_token !== ''
-            && !empty($call['ring_token'])
-            && hash_equals((string) $call['ring_token'], $ring_token);
-        if (!$allowed) {
-            $user = $this->api_auth->authenticate(FALSE);
-            $allowed = is_array($user)
-                && (int) $call['callee_user_id'] === (int) $this->api_auth->user_id();
-        }
-        if (!$allowed) {
-            $this->api_response->error('unauthenticated', 'Token akses diperlukan.', 401);
-            return;
-        }
-        if ((string) $call['status'] === 'ringing' && empty($call['delivered_at'])) {
-            $now = gmdate('Y-m-d H:i:s');
-            $this->sek_call_model->update((int) $call_id, array('delivered_at' => $now));
-            $call['delivered_at'] = $now;
-        }
-        $this->sek_realtime->publish_user(
-            (int) $call['caller_user_id'],
-            'call.ringing',
-            $this->call_payload($call, (int) $call['caller_user_id'])
-        );
-        $this->api_response->ok(array('status' => 'ringing'));
-    }
-
-    public function end($call_id = 0)
-    {
-        if (!$this->require_method('POST')) {
-            return;
-        }
-        if (!$this->require_auth()) {
-            return;
-        }
-        $call = $this->sek_call_model->find((int) $call_id);
-        if (!is_array($call)) {
-            $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
-            return;
-        }
-        $user_id = (int) $this->api_auth->user_id();
-        if ((string) $call['scope'] === 'group') {
-            $this->end_group_call($call, $user_id);
-            return;
-        }
-        if ((int) $call['caller_user_id'] !== $user_id && (int) $call['callee_user_id'] !== $user_id) {
-            $this->api_response->error('forbidden', 'Anda bukan peserta panggilan ini.', 403);
-            return;
-        }
-        if (in_array((string) $call['status'], array('ended', 'missed', 'canceled', 'declined'), TRUE)) {
-            $this->api_response->ok(array(
-                'status' => (string) $call['status'],
-                'call' => $this->call_payload($call, $user_id),
-            ));
-            return;
-        }
-        $was_ringing = (string) $call['status'] === 'ringing';
-        $is_caller = (int) $call['caller_user_id'] === $user_id;
-        $status = 'ended';
-        if ($was_ringing) {
-            $status = $is_caller ? 'canceled' : 'declined';
-        }
-        $fields = array(
-            'status' => $status,
-            'ended_at' => gmdate('Y-m-d H:i:s'),
-        );
-        if (!$was_ringing && !empty($call['answered_at'])) {
-            $fields['duration_seconds'] = max(
-                0,
-                strtotime((string) $fields['ended_at']) - strtotime((string) $call['answered_at'])
-            );
-        }
-        $this->sek_call_model->update((int) $call_id, $fields);
-        $call = $this->sek_call_model->find((int) $call_id);
-        $other_user_id = $is_caller ? (int) $call['callee_user_id'] : (int) $call['caller_user_id'];
-        $this->sek_realtime->publish_user(
-            $other_user_id,
-            'call.ended',
-            $this->call_payload($call, $other_user_id)
-        );
-        $this->sek_notifier->push_users(
-            array($other_user_id),
-            $was_ringing ? 'Panggilan tak terjawab' : 'Panggilan berakhir',
-            $this->peer_display_name($call, $other_user_id),
-            array(
-                'call_event' => 'cancel',
-                'call_id' => (int) $call_id,
-                'conversation_id' => $call['conversation_id'] !== NULL ? (int) $call['conversation_id'] : 0,
-            )
-        );
-        if ($was_ringing && $is_caller) {
-            $this->notify_missed($call);
-        }
-        $this->api_response->ok(array(
-            'status' => $status,
-            'call' => $this->call_payload($call, $user_id),
-        ));
-    }
-
-    // ----- Group calls -----------------------------------------------------
-
-    public function group($conversation_id = 0)
-    {
-        if (!$this->require_method(array('GET', 'POST'))) {
-            return;
-        }
-        if (!$this->require_auth()) {
-            return;
-        }
-        $conversation = $this->group_conversation((int) $conversation_id);
-        if ($conversation === NULL) {
-            return;
-        }
-        if (strtoupper((string) $this->input->method(TRUE)) === 'GET') {
-            $active = $this->sek_call_model->active_group_call((int) $conversation_id);
-            $this->api_response->ok(array(
-                'active_call' => is_array($active)
-                    ? $this->group_call_payload($active, $this->api_auth->user_id())
-                    : NULL,
-            ));
-            return;
-        }
-
-        $body = $this->body();
-        if ($body === NULL) {
-            return;
-        }
-        $kind = isset($body['kind']) ? strtolower(trim((string) $body['kind'])) : 'voice';
-        $kind = $kind === 'video' ? 'video' : 'voice';
-        $active = $this->sek_call_model->active_group_call((int) $conversation_id);
-        if (!is_array($active)) {
-            $call_id = $this->sek_call_model->create(array(
-                'scope' => 'group',
-                'caller_user_id' => $this->api_auth->user_id(),
-                'caller_account_id' => $this->viewer_account_id(),
-                'conversation_id' => (int) $conversation_id,
-                'room' => $this->sek_jitsi->room_name(),
-                'kind' => $kind,
-                'status' => 'active',
-            ));
-            $active = $this->sek_call_model->find($call_id);
-            $this->sek_realtime->publish(
-                (int) $conversation_id,
-                'call.started',
-                $this->group_call_payload($active, $this->api_auth->user_id())
-            );
-        }
-        $this->sek_call_model->join_participant(
-            (int) $active['call_id'],
-            $this->api_auth->user_id(),
-            $this->viewer_account_id()
-        );
-        $this->publish_group_state($active);
-        $active = $this->sek_call_model->find((int) $active['call_id']);
-        $this->api_response->json(array(
-            'active_call' => $this->group_call_payload($active, $this->api_auth->user_id()),
-            'jitsi' => $this->jitsi_payload($active, $this->api_auth->user_id()),
-        ), is_array($active) ? 200 : 404);
-    }
-
-    public function join($call_id = 0)
-    {
-        if (!$this->require_method('POST')) {
-            return;
-        }
-        if (!$this->require_auth()) {
-            return;
-        }
-        $call = $this->sek_call_model->find((int) $call_id);
-        if (!is_array($call) || (string) $call['scope'] !== 'group') {
-            $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
-            return;
-        }
-        if ((string) $call['status'] !== 'active') {
-            $this->api_response->error('unprocessable', 'Panggilan grup sudah berakhir.', 422);
-            return;
-        }
-        $conversation = $this->group_conversation((int) $call['conversation_id']);
-        if ($conversation === NULL) {
-            return;
-        }
-        $this->sek_call_model->join_participant(
-            (int) $call_id,
-            $this->api_auth->user_id(),
-            $this->viewer_account_id()
-        );
-        $this->publish_group_state($call);
-        $this->api_response->ok(array(
-            'active_call' => $this->group_call_payload($call, $this->api_auth->user_id()),
-            'jitsi' => $this->jitsi_payload($call, $this->api_auth->user_id()),
-        ));
-    }
-
-    public function leave($call_id = 0)
-    {
-        if (!$this->require_method('POST')) {
-            return;
-        }
-        if (!$this->require_auth()) {
-            return;
-        }
-        $call = $this->sek_call_model->find((int) $call_id);
-        if (!is_array($call) || (string) $call['scope'] !== 'group') {
-            $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
-            return;
-        }
-        $conversation = $this->group_conversation((int) $call['conversation_id']);
-        if ($conversation === NULL) {
-            return;
-        }
-        $this->sek_call_model->leave_participant((int) $call_id, $this->api_auth->user_id());
-        if ($this->sek_call_model->active_participant_count((int) $call_id) === 0
-            && (string) $call['status'] === 'active') {
-            $this->sek_call_model->update((int) $call_id, array(
-                'status' => 'ended',
-                'ended_at' => gmdate('Y-m-d H:i:s'),
-            ));
-            $call = $this->sek_call_model->find((int) $call_id);
-            $this->sek_realtime->publish(
-                (int) $call['conversation_id'],
-                'call.ended',
-                array('conversation_id' => (int) $call['conversation_id'], 'active_call' => NULL)
-            );
-        } else {
-            $this->publish_group_state($call);
-        }
-        $this->api_response->ok(array('status' => 'left'));
-    }
-
-    private function end_group_call($call, $user_id)
-    {
-        $conversation_id = (int) $call['conversation_id'];
-        $membership = $this->sek_chat_model->membership($conversation_id, $user_id);
-        if (!is_array($membership)) {
-            $this->api_response->error('forbidden', 'Anda bukan anggota grup ini.', 403);
-            return;
-        }
-        $is_starter = (int) $call['caller_user_id'] === $user_id;
-        $is_owner = (string) $membership['role'] === 'owner';
-        if (!$is_starter && !$is_owner) {
-            $this->api_response->error('forbidden', 'Hanya pembuat panggilan atau owner grup yang dapat mengakhirinya.', 403);
-            return;
-        }
-        $this->db->where('call_id', (int) $call['call_id'])
-            ->where('left_at IS NULL', NULL, FALSE)
-            ->update('sek_call_participant', array('left_at' => gmdate('Y-m-d H:i:s')));
-        $this->sek_call_model->update((int) $call['call_id'], array(
-            'status' => 'ended',
-            'ended_at' => gmdate('Y-m-d H:i:s'),
-        ));
-        $this->sek_realtime->publish(
-            $conversation_id,
-            'call.ended',
-            array('conversation_id' => $conversation_id, 'active_call' => NULL)
-        );
-        $this->api_response->ok(array('status' => 'ended'));
-    }
-
-    private function publish_group_state($call)
-    {
-        $this->sek_realtime->publish(
-            (int) $call['conversation_id'],
-            'call.updated',
-            $this->group_call_payload($call, $this->api_auth->user_id())
-        );
-    }
-
-    // ----- Direct call creation -------------------------------------------
-
-    private function start_direct()
-    {
-        if (!$this->sek_jitsi->configured()) {
-            $this->api_response->error(
-                'calls_unavailable',
-                'Layanan panggilan belum dikonfigurasi.',
-                503
-            );
-            return;
-        }
-        $body = $this->body();
-        if ($body === NULL) {
-            return;
-        }
-        $callee_account_id = isset($body['account_id']) ? (int) $body['account_id'] : 0;
-        if ($callee_account_id <= 0) {
-            $this->api_response->error('validation_error', 'account_id wajib.', 422, array('account_id' => 'Wajib diisi.'));
-            return;
-        }
-        $kind = isset($body['kind']) ? strtolower(trim((string) $body['kind'])) : 'voice';
-        $kind = $kind === 'video' ? 'video' : 'voice';
-        $callee = $this->sek_account_model->find($callee_account_id);
-        if (!is_array($callee) || (string) $callee['status'] !== 'active') {
-            $this->api_response->error('not_found', 'Akun tujuan tidak ditemukan.', 404);
-            return;
-        }
-        $user_id = (int) $this->api_auth->user_id();
-        if ((int) $callee['user_id'] === $user_id) {
-            $this->api_response->error('validation_error', 'Tidak dapat menelepon diri sendiri.', 422);
-            return;
-        }
-        $caller_account_id = $this->viewer_account_id();
-        $caller_account = $caller_account_id !== NULL
-            ? $this->sek_account_model->find((int) $caller_account_id)
-            : NULL;
-        if (!is_array($caller_account)) {
-            $caller_account_id = $this->active_account_id();
-            $caller_account = $caller_account_id !== NULL
-                ? $this->sek_account_model->find((int) $caller_account_id)
-                : NULL;
-        }
-        if (!is_array($caller_account)) {
-            $this->api_response->error('unprocessable', 'Akun aktif tidak ditemukan.', 422);
-            return;
-        }
-        if ($this->sek_account_model->blocked_between(
-            (int) $caller_account['account_id'],
-            $callee_account_id
-        )) {
-            $this->api_response->error('forbidden', 'Panggilan tidak diizinkan.', 403);
-            return;
-        }
-        if (!$this->may_call($user_id, $callee, $callee_account_id)) {
-            $this->api_response->error(
-                'forbidden',
-                'Simpan kontak atau mulai percakapan terlebih dahulu.',
-                403
-            );
-            return;
-        }
-        $this->sek_call_model->expire_stale();
-        $this->sek_call_model->expire_abandoned();
-        if ($this->sek_call_model->active_for_user((int) $callee['user_id'])) {
-            $this->api_response->error('busy', 'Penerima sedang dalam panggilan lain.', 409);
-            return;
-        }
-        if ($this->sek_call_model->active_for_user($user_id)) {
-            $this->api_response->error('busy', 'Anda masih dalam panggilan lain.', 409);
-            return;
-        }
-        if ($this->sek_call_model->recent_by_caller($user_id, 60) >= 5) {
-            $this->api_response->error('rate_limited', 'Terlalu banyak panggilan. Coba lagi nanti.', 429);
-            return;
-        }
-
-        $conversation_id = isset($body['conversation_id']) ? (int) $body['conversation_id'] : 0;
-        if ($conversation_id <= 0) {
-            $direct = $this->sek_chat_model->find_direct_accounts(
-                (int) $caller_account['account_id'],
-                $callee_account_id
-            );
-            if (is_array($direct)) {
-                $conversation_id = (int) $direct['conversation_id'];
-            }
-        }
-        $call_id = $this->sek_call_model->create(array(
-            'scope' => 'direct',
-            'caller_user_id' => $user_id,
-            'caller_account_id' => (int) $caller_account['account_id'],
-            'callee_user_id' => (int) $callee['user_id'],
-            'callee_account_id' => $callee_account_id,
-            'conversation_id' => $conversation_id > 0 ? $conversation_id : NULL,
-            'room' => $this->sek_jitsi->room_name(),
-            'ring_token' => bin2hex(random_bytes(16)),
-            'kind' => $kind,
-        ));
-        $call = $this->sek_call_model->find($call_id);
-        $caller_payload = $this->call_payload($call, $user_id);
-
-        $this->sek_realtime->publish_user(
-            (int) $callee['user_id'],
-            'call.incoming',
-            $this->call_payload($call, (int) $callee['user_id'])
-        );
-        $callee_token = $this->sek_jitsi->token($call['room'], $this->jitsi_user($callee, $call));
-        $this->sek_notifier->push_users(
-            array((int) $callee['user_id']),
-            $kind === 'video' ? 'Panggilan video masuk' : 'Panggilan suara masuk',
-            (string) $caller_account['display_name'],
-            array(
-                'call_event' => 'incoming',
-                'call_id' => (int) $call_id,
-                'conversation_id' => $conversation_id,
-                'kind' => $kind,
-                'room' => (string) $call['room'],
-                'server_url' => $this->sek_jitsi->server_url(),
-                'token' => (string) $callee_token,
-                'caller_user_id' => $user_id,
-                'caller_account_id' => (int) $caller_account['account_id'],
-                'caller_name' => (string) $caller_account['display_name'],
-                'caller_handle' => isset($caller_account['handle']) ? (string) $caller_account['handle'] : '',
-                'caller_avatar_media_id' => $caller_account['avatar_media_id'] !== NULL
-                    ? (int) $caller_account['avatar_media_id'] : 0,
-                'caller_type_code' => (string) $caller_account['type_code'],
-                'ring_token' => (string) $call['ring_token'],
-                'expires_at' => gmdate('Y-m-d H:i:s', time() + Sek_call_model::RING_TIMEOUT),
-                'channel' => 'sekitar_call',
-            )
-        );
-
-        $this->api_response->json(array(
-            'call' => $caller_payload,
-            'jitsi' => $this->jitsi_payload($call, $user_id),
-        ), 201);
-    }
-
-    // ----- Helpers --------------------------------------------------------
-
-    private function may_call($user_id, $callee, $callee_account_id)
-    {
-        if (is_array($this->sek_social_model->contact_exists($user_id, $callee_account_id))) {
-            return TRUE;
-        }
-        foreach ($this->sek_account_model->list_for_user($user_id) as $account) {
-            if (is_array($this->sek_chat_model->find_direct_accounts(
-                (int) $account['account_id'],
-                (int) $callee_account_id
-            ))) {
-                return TRUE;
-            }
-        }
-        return FALSE;
-    }
-
-    private function group_conversation($conversation_id)
-    {
-        $conversation = $this->sek_chat_model->find((int) $conversation_id);
-        if (!is_array($conversation)
-            || (string) $conversation['type'] !== 'group'
-            || !is_array($this->sek_chat_model->membership((int) $conversation_id, $this->api_auth->user_id()))) {
-            $this->api_response->error('not_found', 'Grup tidak ditemukan.', 404);
-            return NULL;
-        }
-        return $conversation;
-    }
-
-    private function jitsi_user($account, $call)
-    {
-        $avatar = '';
-        if (isset($account['avatar_media_id']) && $account['avatar_media_id'] !== NULL) {
-            $avatar = rtrim(base_url(), '/') . '/api/v1/media/' . (int) $account['avatar_media_id'];
-        }
-        return array(
-            'user_id' => (string) $account['user_id'],
-            'display_name' => (string) $account['display_name'],
-            'email' => '',
-            'avatar_url' => $avatar,
-            'moderator' => TRUE,
-        );
-    }
-
-    private function jitsi_payload($call, $user_id)
-    {
-        if ((string) $call['scope'] === 'group') {
-            $account = $this->sek_account_model->find($this->viewer_account_id());
-        } else {
-            $account = (int) $call['caller_user_id'] === (int) $user_id
-                ? $this->account_for_call($call, 'caller')
-                : $this->account_for_call($call, 'callee');
-        }
-        if (!is_array($account)) {
-            $account = $this->sek_account_model->find($this->viewer_account_id());
-        }
-        return array(
-            'server_url' => $this->sek_jitsi->server_url(),
-            'room' => (string) $call['room'],
-            'token' => (string) $this->sek_jitsi->token((string) $call['room'], $this->jitsi_user($account, $call)),
-            'kind' => (string) $call['kind'],
-        );
-    }
-
-    private function account_for_call($call, $side)
-    {
-        $account_id = $side === 'caller' ? $call['caller_account_id'] : $call['callee_account_id'];
-        if ($account_id !== NULL) {
-            $account = $this->sek_account_model->find((int) $account_id);
-            if (is_array($account)) {
-                return $account;
-            }
-        }
-        $user_id = $side === 'caller' ? $call['caller_user_id'] : $call['callee_user_id'];
-        if ($user_id !== NULL) {
-            return $this->sek_account_model->personal_for_user((int) $user_id);
-        }
-        return NULL;
-    }
-
-    private function account_summary($account)
-    {
-        if (!is_array($account)) {
-            return NULL;
-        }
-        return array(
-            'user_id' => (int) $account['user_id'],
-            'account_id' => (int) $account['account_id'],
-            'display_name' => (string) $account['display_name'],
-            'handle' => $account['handle'],
-            'avatar_media_id' => $account['avatar_media_id'] !== NULL
-                ? (int) $account['avatar_media_id'] : NULL,
-            'is_online' => $this->account_is_online($account),
-            'is_active' => $this->account_is_active($account),
-            'type_code' => (string) $account['type_code'],
-            'type_label' => isset($account['label_id']) ? (string) $account['label_id'] : NULL,
-            'verified' => !empty($account['verified_at'])
-                || (isset($account['identity_status']) && (string) $account['identity_status'] === 'verified'),
-        );
-    }
-
-    private function call_payload($call, $viewer_user_id)
-    {
-        $viewer_user_id = (int) $viewer_user_id;
-        $caller = $this->account_summary($this->account_for_call($call, 'caller'));
-        $callee = $this->account_summary($this->account_for_call($call, 'callee'));
-        $direction = (int) $call['caller_user_id'] === $viewer_user_id ? 'outgoing' : 'incoming';
-        $peer = $direction === 'outgoing' ? $callee : $caller;
-        return array(
-            'call_id' => (int) $call['call_id'],
-            'scope' => (string) $call['scope'],
-            'kind' => (string) $call['kind'],
-            'status' => (string) $call['status'],
-            'direction' => $direction,
-            'room' => (string) $call['room'],
-            'server_url' => $this->sek_jitsi->server_url(),
-            'conversation_id' => $call['conversation_id'] !== NULL ? (int) $call['conversation_id'] : NULL,
-            'caller' => $caller,
-            'callee' => $callee,
-            'peer' => $peer,
-            'created_at' => $this->utc($call['created_at']),
-            'answered_at' => $this->utc($call['answered_at']),
-            'delivered_at' => isset($call['delivered_at']) ? $this->utc($call['delivered_at']) : NULL,
-            'ring_token' => isset($call['ring_token']) ? (string) $call['ring_token'] : NULL,
-            'ended_at' => $this->utc($call['ended_at']),
-            'duration_seconds' => (int) $call['duration_seconds'],
-            'ring_timeout' => Sek_call_model::RING_TIMEOUT,
-        );
-    }
-
-    private function group_call_payload($call, $viewer_user_id)
-    {
-        return array(
-            'call_id' => (int) $call['call_id'],
-            'conversation_id' => (int) $call['conversation_id'],
-            'kind' => (string) $call['kind'],
-            'status' => (string) $call['status'],
-            'room' => (string) $call['room'],
-            'server_url' => $this->sek_jitsi->server_url(),
-            'started_at' => $this->utc($call['created_at']),
-            'participant_count' => $this->sek_call_model->active_participant_count((int) $call['call_id']),
-            'joined' => $this->sek_call_model->is_participant((int) $call['call_id'], (int) $viewer_user_id),
-        );
-    }
-
-    private function peer_display_name($call, $viewer_user_id)
-    {
-        $account = (int) $call['caller_user_id'] === (int) $viewer_user_id
-            ? $this->account_for_call($call, 'callee')
-            : $this->account_for_call($call, 'caller');
-        return is_array($account) ? (string) $account['display_name'] : 'Panggilan';
-    }
-
-    private function notify_missed($call)
-    {
-        if (empty($call['callee_user_id'])) {
-            return;
-        }
-        $caller = $this->account_for_call($call, 'caller');
-        $name = is_array($caller) ? (string) $caller['display_name'] : 'Seseorang';
-        $this->sek_notifier->notify_user(
-            (int) $call['callee_user_id'],
-            'call_missed',
-            'Panggilan tak terjawab',
-            $name,
-            array(
-                'call_id' => (int) $call['call_id'],
-                'conversation_id' => $call['conversation_id'] !== NULL ? (int) $call['conversation_id'] : 0,
-            )
-        );
-    }
-}
+$route['404_override'] = '';
+$route['translate_uri_dashes'] = FALSE;
