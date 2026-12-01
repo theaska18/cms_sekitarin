@@ -252,6 +252,18 @@ The Flutter client checks `GET /api/v1/app/latest` and downloads
 - Never commit the APK or manifest; they are deployment artifacts under
   `web/data/`.
 
+## Landing-page screenshots
+
+When an app UI change affects the public landing page (`/`), retake the real
+Android screenshots and update the landing content:
+- The phone status bar must be clean: only the clock and the signal/Wi-Fi/
+  battery cluster. Remove the notification/message, fake-GPS, Google, and
+  warning icons near the clock.
+- Replace `web/assets/app/*.png` and bump the `?v=` query so Cloudflare and
+  browsers fetch the new image.
+- Update the landing copy, version, and Tailwind build (`npm run build:css`) to
+  match the release.
+
 ## Time zone rule (absolute)
 
 - **Storage time zone is fixed to UTC.** Do not configure a separate storage
