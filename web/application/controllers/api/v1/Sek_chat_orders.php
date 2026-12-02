@@ -129,6 +129,7 @@ class Sek_chat_orders extends Sek_api_base
                 'order_id' => $order_id,
                 'conversation_id' => (int) $conversation_id,
                 'driver_account_id' => $driver_id,
+                'order_label' => (string) ($order['end_label'] ?: 'Tujuan'),
                 'kind' => 'chat_order',
             )
         );
