@@ -223,6 +223,12 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   keamanan (HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy,
   nosniff) ditambahkan di `web/.htaccess` + `a2enmod headers`, dan login CMS
   dibatasi 5 percobaan / 15 menit per IP+username (`sek_rate_limit`).
+- Rilis Flutter `0.12.178+194` (2026-12-02): filter mengambang diberi
+  jarak 6 px ke list agar tidak terlalu mepet; navigasi rute mendapat
+  **panduan suara** (`flutter_tts`, Bahasa Indonesia) yang membacakan
+  manuver saat berubah dan mendekati 200 m / 80 m / 30 m, berhenti saat
+  rute dihentikan atau halaman ditutup. Termasuk perbaikan fokus langsung
+  saat Mulai (0.12.176–177) dan tinggi filter terukur.
 - Rilis Flutter `0.12.174+190` (2026-12-02): jarak di bawah filter chat
   dirapatkan, panel filter Post & Log Telepon dibuat transparan sehingga
   list terlihat di belakangnya, dan posisi peta saat navigasi kembali ke
