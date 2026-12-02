@@ -283,6 +283,8 @@ Aturan:
   mengambil 30 kandidat lalu **mengutamakan hasil dari negara tersebut**;
   hasil negara lain hanya ditampilkan bila tidak ada hasil lokal (mis. cari
   “Eiffel”). Tanpa hasil lokal, pencarian tetap berfungsi seperti biasa.
+  Bila `lat`/`lng` dikirim, hasil dalam negara tersebut diurutkan **paling
+  dekat lebih dulu** (jarak great-circle).
 - Geocoding memakai **Photon** (`photon.komoot.io`, berbasis OpenStreetMap)
   tanpa API key, diproksi oleh backend dengan User-Agent
   `Sekitarin/1.0 (https://sekitarin.ckamal.com)`.

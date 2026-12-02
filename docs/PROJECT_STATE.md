@@ -223,6 +223,14 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   keamanan (HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy,
   nosniff) ditambahkan di `web/.htaccess` + `a2enmod headers`, dan login CMS
   dibatasi 5 percobaan / 15 menit per IP+username (`sek_rate_limit`).
+- Rilis Flutter `0.12.173+189` (2026-12-02): filter pencarian chat, call
+  log, dan peta memakai komponen yang sama (`AppSearchField`, radius 22,
+  font 13). Filter di chat/feed/call log kini mengambang transparan dan list
+  tetap terlihat di belakangnya. "Hapus semua" call log pindah ke ikon di
+  header. Pencarian alamat berjalan tiap ketikan (debounce 300 ms) dan
+  diurutkan **paling dekat** di server. Directions: geser peta tidak lagi
+  snap-back (auto-follow berhenti sampai tombol pusatkan ditekan) dan posisi
+  pengguna digeser ±25% dari bawah agar jalan di depan terlihat.
 - Rilis Flutter `0.12.160+176` (2026-12-01): peta bisa mencari **alamat**
   (autocomplete Photon/OSM lewat backend, cache `sek_geocode_cache`) dan
   menyimpan **titik favorit per pengguna** (`sek_favorite_place`). Mode

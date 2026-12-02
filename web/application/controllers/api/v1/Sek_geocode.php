@@ -50,7 +50,7 @@ class Sek_geocode extends Sek_api_base
             $this->api_response->error('upstream_error', 'Pencarian alamat tidak tersedia.', 502);
             return;
         }
-        $data = $this->rank_country($this->normalize($json), $country, 6);
+        $data = $this->rank_country($this->normalize($json), $country, 6, $lat, $lng);
         $this->cache_put($key, $data, 86400 * 7);
         $this->api_response->ok(array('data' => $data, 'cached' => FALSE));
     }
@@ -138,7 +138,7 @@ class Sek_geocode extends Sek_api_base
      * Put results from the device's country first, keep the rest as a fallback
      * and cap the list. Order inside each group follows Photon relevance/bias.
      */
-    private function rank_country($rows, $country, $limit)
+    private function rank_country($rows, $country, $limit, $lat = NULL, $lng = NULL)
     {
         if (!is_array($rows)) {
             return array();
@@ -155,12 +155,30 @@ class Sek_geocode extends Sek_api_base
                 $foreign[] = $row;
             }
         }
-        if ($local) {
-            return array_slice($local, 0, $limit);
+        $pool = $local ? $local : $foreign;
+        if ($this->valid_lat($lat) && $this->valid_lng($lng)) {
+            $bias_lat = (float) $lat;
+            $bias_lng = (float) $lng;
+            usort($pool, function ($a, $b) use ($bias_lat, $bias_lng) {
+                return $this->distance_m($bias_lat, $bias_lng, $a)
+                    <=> $this->distance_m($bias_lat, $bias_lng, $b);
+            });
         }
-        return array_slice($foreign, 0, $limit);
+        return array_slice($pool, 0, $limit);
     }
 
+
+    /** Approximate great-circle distance in metres (nearest-first ranking). */
+    private function distance_m($lat, $lng, $row)
+    {
+        $earth = 6371000;
+        $d_lat = deg2rad((float) $row['lat'] - $lat);
+        $d_lng = deg2rad((float) $row['lng'] - $lng);
+        $a = sin($d_lat / 2) * sin($d_lat / 2)
+            + cos(deg2rad($lat)) * cos(deg2rad((float) $row['lat']))
+            * sin($d_lng / 2) * sin($d_lng / 2);
+        return $earth * 2 * atan2(sqrt($a), sqrt(1 - $a));
+    }
     private function cache_get($key)
     {
         $row = $this->db->where('cache_key', $key)
