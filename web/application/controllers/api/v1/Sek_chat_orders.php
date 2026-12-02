@@ -536,11 +536,26 @@ class Sek_chat_orders extends Sek_api_base
     private function publish($order)
     {
         if (!is_array($order)) return;
+        $payload = $this->payload($order);
         $this->sek_realtime->publish(
             (int) $order['conversation_id'],
             'chat_order.updated',
-            $this->payload($order)
+            $payload
         );
+        $this->sek_realtime->publish_user(
+            (int) $order['requester_user_id'],
+            'chat_order.updated',
+            $payload
+        );
+        $driver = $this->sek_account_model->find((int) $order['driver_account_id']);
+        if (is_array($driver)
+            && (int) $driver['user_id'] !== (int) $order['requester_user_id']) {
+            $this->sek_realtime->publish_user(
+                (int) $driver['user_id'],
+                'chat_order.updated',
+                $payload
+            );
+        }
     }
 
     private function find_visible($order_id)
