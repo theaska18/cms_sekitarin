@@ -540,6 +540,25 @@ class Sek_account_model extends CI_Model
     }
 
     /** Account id => nearest distance for accounts inside the radius. */
+    /** Driver accounts currently holding an active chat order. */
+    public function busy_order_account_ids($account_ids)
+    {
+        $ids = array_values(array_filter(array_map('intval', (array) $account_ids)));
+        if (!$ids) {
+            return array();
+        }
+        $rows = $this->db->select('driver_account_id')
+            ->where_in('driver_account_id', $ids)
+            ->where_in('status', array('mengirim', 'terkirim', 'ditawar', 'disetujui', 'batal_diminta'))
+            ->group_by('driver_account_id')
+            ->get('sek_chat_order')->result_array();
+        $busy = array();
+        foreach ($rows as $row) {
+            $busy[(int) $row['driver_account_id']] = TRUE;
+        }
+        return $busy;
+    }
+
     public function nearby_account_distances($lat, $lng, $radius_m, $limit = 500)
     {
         $rows = $this->db->query(

@@ -226,6 +226,14 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-12-02): jarak `distance_m` untuk post di sekitar
   tidak lagi dibulatkan menjadi 0 saat dua akun berada di titik yang sama
   (minimum 1 m), sehingga badge "Sekitar" kembali menampilkan angka.
+- Fitur **order lewat chat (tahap 2)** (2026-12-02): pemesan dapat
+  memberi **rating 1–5 + ulasan** setelah order selesai
+  (`POST /chat-orders/{id}/rate`, juga memperbarui `sek_review`), kartu
+  order tetap tampil di chat sebagai riwayat. Endpoint
+  `GET /me/chat-orders?role=driver|requester` untuk riwayat di tab Bisnis.
+  Payload akun/kontak/peta menyertakan `order_busy` sehingga avatar dan
+  marker driver berwarna merah selama order aktif. Migrasi
+  `20261202000400_sekitar_chat_order_rating.sql`.
 - Fitur **order lewat chat (tahap 1)** (2026-12-02): ikon bisnis di kotak
   tulis chat membuka menu bisnis; driver (`driver_*`/`courier`) punya menu
   **Order** dengan peta titik awal/tujuan, rute OSRM driving, dan harga awal

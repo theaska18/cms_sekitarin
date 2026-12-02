@@ -189,6 +189,7 @@ class Sek_places extends Sek_api_base
                 'active_until' => isset($row['active_until']) ? $this->utc($row['active_until']) : NULL,
                 'location_mode' => isset($row['location_mode']) ? (string) $row['location_mode'] : 'fixed',
                 'source' => (string) $row['source'],
+                'order_busy' => isset($this->sek_account_model->busy_order_account_ids(array((int) $row['account_id']))[(int) $row['account_id']]),
                 'verified' => !empty($row['verified_at'])
                     || (isset($row['identity_status']) && (string) $row['identity_status'] === 'verified'),
                 'last_seen_at' => $this->utc($row['last_seen_at']),

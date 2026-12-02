@@ -283,6 +283,8 @@ class Sek_accounts extends Sek_api_base
             }
         }
         $payload = $this->account_payload($account, $private);
+        $busy = $this->sek_account_model->busy_order_account_ids(array((int) $account_id));
+        $payload['order_busy'] = isset($busy[(int) $account_id]);
         if ($private || $account['type_code'] !== 'personal') {
             $location = $this->sek_account_model->location($account_id);
             if (is_array($location)) {

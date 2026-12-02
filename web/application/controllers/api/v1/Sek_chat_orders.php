@@ -30,7 +30,6 @@ class Sek_chat_orders extends Sek_api_base
             return;
         }
         $row = $this->db->where('conversation_id', $conversation_id)
-            ->where_in('status', $this->active_statuses)
             ->order_by('order_id', 'DESC')->limit(1)
             ->get('sek_chat_order')->row_array();
         $this->api_response->ok(array(
@@ -48,6 +47,55 @@ class Sek_chat_orders extends Sek_api_base
             return;
         }
         $this->api_response->ok(array('order' => $this->payload($order)));
+    }
+
+    /** Order history for the signed-in user (driver or requester). */
+    public function mine()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $role = strtolower(trim((string) $this->input->get('role', TRUE)));
+        $limit = (int) $this->input->get('limit', TRUE);
+        if ($limit <= 0) {
+            $limit = 50;
+        }
+        $limit = min(100, $limit);
+        $params = array();
+        $where = '';
+        if ($role === 'requester') {
+            $where = 'WHERE o.requester_user_id = ?';
+            $params[] = (int) $this->api_auth->user_id();
+        } else {
+            $ids = array();
+            foreach ($this->sek_account_model->list_for_user($this->api_auth->user_id()) as $account) {
+                $ids[] = (int) $account['account_id'];
+            }
+            if (!$ids) {
+                $this->api_response->ok(array('data' => array()));
+                return;
+            }
+            $where = 'WHERE o.driver_account_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+            $params = $ids;
+        }
+        $sql = 'SELECT o.*, ra.display_name AS requester_name, ra.handle AS requester_handle, '
+            . 'da.display_name AS driver_name, da.handle AS driver_handle, da.type_code AS driver_type '
+            . 'FROM sek_chat_order o '
+            . 'LEFT JOIN sek_account ra ON ra.account_id = o.requester_account_id '
+            . 'LEFT JOIN sek_account da ON da.account_id = o.driver_account_id '
+            . $where . ' ORDER BY o.order_id DESC LIMIT ' . (int) $limit;
+        $rows = $this->db->query($sql, $params)->result_array();
+        $data = array();
+        foreach ($rows as $row) {
+            $payload = $this->payload($row);
+            $payload['requester_name'] = (string) ($row['requester_name'] ?? '');
+            $payload['requester_handle'] = $row['requester_handle'] ?? NULL;
+            $payload['driver_name'] = (string) ($row['driver_name'] ?? '');
+            $payload['driver_handle'] = $row['driver_handle'] ?? NULL;
+            $payload['driver_type'] = (string) ($row['driver_type'] ?? '');
+            $data[] = $payload;
+        }
+        $this->api_response->ok(array('data' => $data));
     }
 
     private function create_order($conversation_id, $account)
@@ -323,6 +371,71 @@ class Sek_chat_orders extends Sek_api_base
         $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
     }
 
+    /** Requester rates the driver after completion; also updates the review. */
+    public function rate($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (!$this->is_requester($order)) {
+            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat menilai.', 403);
+            return;
+        }
+        if ((string) $order['status'] !== 'selesai') {
+            $this->api_response->error('unprocessable', 'Order belum selesai.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $rating = (int) ($body['rating'] ?? 0);
+        if ($rating < 1 || $rating > 5) {
+            $this->api_response->error('validation_error', 'Rating harus 1–5.', 422);
+            return;
+        }
+        $text = isset($body['body']) ? trim((string) $body['body']) : '';
+        if (mb_strlen($text) > 500) {
+            $this->api_response->error('validation_error', 'Ulasan maksimal 500 karakter.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('order_id', (int) $order['order_id'])->update('sek_chat_order', array(
+            'rating' => $rating,
+            'rating_body' => $text === '' ? NULL : $text,
+            'rated_at' => $now,
+            'updated_at' => $now,
+        ));
+        $driver = $this->sek_account_model->find((int) $order['driver_account_id']);
+        if (is_array($driver)) {
+            $this->load->model('sek_review_model');
+            $existing = $this->sek_review_model->mine((int) $driver['account_id'], (int) $this->api_auth->user_id());
+            if (is_array($existing)) {
+                $this->db->where('review_id', (int) $existing['review_id'])->update('sek_review', array(
+                    'rating' => $rating,
+                    'body' => $text === '' ? NULL : $text,
+                    'updated_at' => $now,
+                ));
+            } else {
+                $this->db->insert('sek_review', array(
+                    'account_id' => (int) $driver['account_id'],
+                    'user_id' => (int) $this->api_auth->user_id(),
+                    'rating' => $rating,
+                    'body' => $text === '' ? NULL : $text,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ));
+            }
+        }
+        $fresh = $this->find((int) $order['order_id']);
+        $this->publish($fresh);
+        $this->api_response->ok(array('order' => $this->payload($fresh)));
+    }
+
     private function cancel_action($order_id, $driver_only)
     {
         if (!$this->require_method('POST') || !$this->require_auth()) {
@@ -439,6 +552,9 @@ class Sek_chat_orders extends Sek_api_base
             'updated_at' => $this->utc($order['updated_at']),
             'accepted_at' => $this->utc($order['accepted_at']),
             'finished_at' => $this->utc($order['finished_at']),
+            'rating' => $order['rating'] !== NULL ? (int) $order['rating'] : NULL,
+            'rating_body' => $order['rating_body'] !== NULL ? (string) $order['rating_body'] : NULL,
+            'rated_at' => $this->utc($order['rated_at']),
         );
     }
 }
