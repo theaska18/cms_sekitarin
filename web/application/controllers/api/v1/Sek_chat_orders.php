@@ -342,6 +342,7 @@ class Sek_chat_orders extends Sek_api_base
         }
         $this->update_order($order, array(
             'status' => 'disetujui',
+            'trip_phase' => 'pickup',
             'accepted_at' => gmdate('Y-m-d H:i:s'),
         ));
         $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
@@ -505,6 +506,43 @@ class Sek_chat_orders extends Sek_api_base
         $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
+    /** Driver announces the current trip phase (pickup / delivering). */
+    public function phase($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (!$this->is_driver($order)) {
+            $this->api_response->error('forbidden', 'Hanya driver yang dapat mengubah status perjalanan.', 403);
+            return;
+        }
+        if ((string) $order['status'] !== 'disetujui') {
+            $this->api_response->error('unprocessable', 'Order belum disetujui.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $phase = strtolower(trim((string) ($body['phase'] ?? '')));
+        if (!in_array($phase, array('pickup', 'delivering'), TRUE)) {
+            $this->api_response->error('validation_error', 'Fase perjalanan tidak valid.', 422);
+            return;
+        }
+        if ((string) $order['trip_phase'] === $phase) {
+            $this->api_response->ok(array('order' => $this->payload($order)));
+            return;
+        }
+        $this->update_order($order, array('trip_phase' => $phase));
+        $fresh = $this->find((int) $order['order_id']);
+        $this->publish($fresh);
+        $this->api_response->ok(array('order' => $this->payload($fresh)));
+    }
+
     private function cancel_action($order_id, $driver_only)
     {
         if (!$this->require_method('POST') || !$this->require_auth()) {
@@ -612,6 +650,8 @@ class Sek_chat_orders extends Sek_api_base
             'order_id' => (int) $order['order_id'],
             'conversation_id' => (int) $order['conversation_id'],
             'status' => (string) $order['status'],
+            'trip_phase' => isset($order['trip_phase']) && $order['trip_phase'] !== NULL
+                ? (string) $order['trip_phase'] : NULL,
             'requester_account_id' => (int) $order['requester_account_id'],
             'driver_account_id' => (int) $order['driver_account_id'],
             'start' => array(

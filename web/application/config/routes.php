@@ -96,6 +96,7 @@ $route['api/v1/conversations/(:num)/chat-orders'] = 'api/v1/sek_chat_orders/inde
 $route['api/v1/chat-orders/(:num)/offer'] = 'api/v1/sek_chat_orders/offer/$1';
 $route['api/v1/chat-orders/(:num)/counter'] = 'api/v1/sek_chat_orders/counter/$1';
 $route['api/v1/chat-orders/(:num)/accept'] = 'api/v1/sek_chat_orders/accept/$1';
+$route['api/v1/chat-orders/(:num)/phase'] = 'api/v1/sek_chat_orders/phase/$1';
 $route['api/v1/chat-orders/(:num)/request-cancel'] = 'api/v1/sek_chat_orders/request_cancel/$1';
 $route['api/v1/chat-orders/(:num)/approve-cancel'] = 'api/v1/sek_chat_orders/approve_cancel/$1';
 $route['api/v1/chat-orders/(:num)/reject-cancel'] = 'api/v1/sek_chat_orders/reject_cancel/$1';
