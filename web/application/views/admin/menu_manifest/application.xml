@@ -49,6 +49,19 @@
         <access code="sek_verification_revoke" name="Revoke verification" />
     </menu>
 
+    <menu code="sek_reports"
+          name="Account reports"
+          label_key="admin_sek_reports"
+          icon="flag"
+          route="/admin/application/reports"
+          module_key="sek_reports"
+          module_description_key="sek_reports_description"
+          module_focus_key="sek_reports_focus"
+          sort_order="5"
+          status="active">
+        <access code="sek_reports_update" name="Block or reactivate account" />
+    </menu>
+
     <menu code="app_user"
           name="User"
           label_key="admin_user"

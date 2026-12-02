@@ -159,6 +159,12 @@ $route['admin/finance/(:any)/new'] = 'admin_finance/new_record/$1';
 $route['admin/finance/(:any)'] = 'admin_finance/index/$1';
 
 // Sekitar identity verification (manual review in the CMS).
+// Sekitar account reports (review, block, reactivate).
+$route['admin/application/reports/(:num)/block'] = 'admin_reports/reports_block/$1';
+$route['admin/application/reports/(:num)/activate'] = 'admin_reports/reports_activate/$1';
+$route['admin/application/reports/(:num)/resolve'] = 'admin_reports/reports_resolve/$1';
+$route['admin/application/reports/(:num)'] = 'admin_reports/reports_detail/$1';
+$route['admin/application/reports'] = 'admin_reports/reports_index';
 $route['admin/application/verification/(:num)/media/(:any)'] = 'admin_verification/verification_media/$1/$2';
 $route['admin/application/verification/(:num)/approve'] = 'admin_verification/verification_approve/$1';
 $route['admin/application/verification/(:num)/reject'] = 'admin_verification/verification_reject/$1';

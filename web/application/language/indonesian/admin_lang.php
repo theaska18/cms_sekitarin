@@ -263,3 +263,7 @@ $lang['sek_verification_hide_nik'] = 'Sembunyikan NIK';
 $lang['sek_verification_viewed'] = 'Dibuka oleh :name';
 $lang['sek_verification_nik_purged'] = 'NIK lengkap sudah dihapus setelah masa retensi.';
 $lang['sek_verification_documents_purged'] = 'Dokumen telah dihapus';
+
+$lang['admin_sek_reports'] = 'Laporan akun';
+$lang['sek_reports_description'] = 'Akun yang dilaporkan dari aplikasi, dikelompokkan per akun beserta jumlah laporannya.';
+$lang['sek_reports_focus'] = 'Laporan, akun diblokir, dan aktivasi kembali.';

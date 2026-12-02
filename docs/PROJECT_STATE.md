@@ -226,6 +226,15 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-12-02): jarak `distance_m` untuk post di sekitar
   tidak lagi dibulatkan menjadi 0 saat dua akun berada di titik yang sama
   (minimum 1 m), sehingga badge "Sekitar" kembali menampilkan angka.
+- Fitur **laporan akun** (2026-12-02): aplikasi bisa melaporkan akun dari
+  menu chat atau profil (alasan: spam, pelecehan, penipuan, tidak pantas,
+  lainnya) lewat `POST /reports`. CMS mendapat menu **Laporan akun**
+  (`/admin/application/reports`) berisi daftar akun terlaporkan dengan
+  jumlah laporan terbuka/total, detail laporan, tombol **Blokir**
+  (men-suspend pemilik + mencabut semua sesi perangkat) dan **Aktifkan
+  kembali**, serta **Tandai selesai**. API menolak akun non-aktif
+  (`account_inactive` 403). Migrasi
+  `20261202000100_sekitar_account_reports.sql`.
 - Rilis Flutter `0.12.181+197` (2026-12-02): badge "Sekitar" di sisi
   kanan kartu post dihapus karena jarak sudah tampil di baris meta di bawah
   nama ("438 m dari kamu"); backend kini juga memakai jarak minimum 1 m

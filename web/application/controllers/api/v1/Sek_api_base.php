@@ -72,9 +72,17 @@ class Sek_api_base extends CI_Controller
         $account = $this->sek_account_model->find((int) $raw);
         $user_id = $this->api_auth->user_id();
         if (!is_array($account) || $user_id === NULL
-            || $this->sek_account_model->member_role((int) $account['account_id'], $user_id) === NULL
-            || (string) $account['status'] === 'archived') {
+            || $this->sek_account_model->member_role((int) $account['account_id'], $user_id) === NULL) {
             $this->api_response->error('forbidden', 'Anda tidak memiliki akses ke akun ini.', 403);
+            return NULL;
+        }
+        // Accounts blocked from the CMS (suspended) or archived cannot act.
+        if ((string) $account['status'] !== 'active') {
+            $this->api_response->error(
+                'account_inactive',
+                'Akun ini sedang diblokir. Hubungi admin.',
+                403
+            );
             return NULL;
         }
         return $account;

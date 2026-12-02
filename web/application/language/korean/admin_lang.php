@@ -264,3 +264,7 @@ $lang['sek_verification_hide_nik'] = 'Hide NIK';
 $lang['sek_verification_viewed'] = 'Opened by :name';
 $lang['sek_verification_nik_purged'] = 'Full NIK has been deleted after retention.';
 $lang['sek_verification_documents_purged'] = 'Documents were deleted';
+
+$lang['admin_sek_reports'] = 'Account reports';
+$lang['sek_reports_description'] = 'Accounts reported from the app, grouped by account with the number of reports.';
+$lang['sek_reports_focus'] = 'Reports, blocked accounts, and reactivation.';
