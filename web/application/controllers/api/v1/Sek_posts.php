@@ -593,7 +593,9 @@ class Sek_posts extends Sek_api_base
             foreach ($this->sek_account_model->nearby_account_distances($lat, $lng, $radius, 500) as $account_id => $distance) {
                 $account_id = (int) $account_id;
                 $ids[] = $account_id;
-                $meters = (int) round($distance);
+                // Rounding could produce 0 when both accounts share a point;
+                // the app only shows a distance for values above zero.
+                $meters = max(1, (int) round($distance));
                 if (!isset($meta[$account_id])) {
                     $meta[$account_id] = array(
                         'feed_source' => 'nearby',

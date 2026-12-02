@@ -223,6 +223,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   keamanan (HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy,
   nosniff) ditambahkan di `web/.htaccess` + `a2enmod headers`, dan login CMS
   dibatasi 5 percobaan / 15 menit per IP+username (`sek_rate_limit`).
+- Perbaikan feed (2026-12-02): jarak `distance_m` untuk post di sekitar
+  tidak lagi dibulatkan menjadi 0 saat dua akun berada di titik yang sama
+  (minimum 1 m), sehingga badge "Sekitar" kembali menampilkan angka.
 - Rilis Flutter `0.12.180+196` (2026-12-02): mode cari fokus — saat kolom
   filter/pencarian difokuskan, header dan menu bawah disembunyikan (body
   memakai safe area atas) sehingga hanya kolom, chip, dan hasil yang tampil;
