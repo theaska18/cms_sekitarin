@@ -57,6 +57,59 @@ class Sek_reviews extends Sek_api_base
         ));
     }
 
+
+    /** Paged reviews for every business account owned by the signed-in user. */
+    public function mine_business()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $ids = array();
+        foreach ($this->sek_account_model->list_for_user($this->api_auth->user_id()) as $account) {
+            if ((string) $account['type_code'] !== 'personal') {
+                $ids[] = (int) $account['account_id'];
+            }
+        }
+        if (!$ids) {
+            $this->api_response->ok(array(
+                'summary' => array('count' => 0, 'average' => 0.0),
+                'data' => array(),
+                'has_more' => FALSE,
+            ));
+            return;
+        }
+        $limit = (int) $this->input->get('limit', TRUE);
+        $limit = $limit > 0 ? min(50, $limit) : 20;
+        $before = (int) $this->input->get('before_id', TRUE);
+        $rows = $this->sek_review_model->list_for_accounts($ids, $before, $limit + 1);
+        $has_more = count($rows) > $limit;
+        if ($has_more) {
+            $rows = array_slice($rows, 0, $limit);
+        }
+        $data = array();
+        foreach ($rows as $row) {
+            $data[] = array(
+                'review_id' => (int) $row['review_id'],
+                'account_id' => (int) $row['account_id'],
+                'account_name' => (string) ($row['account_name'] ?? ''),
+                'order_id' => $row['order_id'] !== NULL ? (int) $row['order_id'] : NULL,
+                'user_id' => (int) $row['user_id'],
+                'display_name' => (string) $row['display_name'],
+                'rating' => (int) $row['rating'],
+                'body' => $row['body'] !== NULL ? (string) $row['body'] : NULL,
+                'reply_body' => $row['reply_body'] !== NULL ? (string) $row['reply_body'] : NULL,
+                'replied_at' => $this->utc($row['replied_at']),
+                'created_at' => $this->utc($row['created_at']),
+                'updated_at' => $this->utc($row['updated_at']),
+            );
+        }
+        $this->api_response->ok(array(
+            'summary' => $this->sek_review_model->summary_for_accounts($ids),
+            'data' => $data,
+            'has_more' => $has_more,
+        ));
+    }
+
     /** Owner/manager replies to a review (empty body clears the reply). */
     public function reply($review_id = 0)
     {

@@ -72,10 +72,11 @@ class Sek_chat_orders extends Sek_api_base
             $limit = 50;
         }
         $limit = min(100, $limit);
+        $before = (int) $this->input->get('before_id', TRUE);
         $params = array();
-        $where = '';
+        $conditions = array();
         if ($role === 'requester') {
-            $where = 'WHERE o.requester_user_id = ?';
+            $conditions[] = 'o.requester_user_id = ?';
             $params[] = (int) $this->api_auth->user_id();
         } else {
             $ids = array();
@@ -83,12 +84,17 @@ class Sek_chat_orders extends Sek_api_base
                 $ids[] = (int) $account['account_id'];
             }
             if (!$ids) {
-                $this->api_response->ok(array('data' => array()));
+                $this->api_response->ok(array('data' => array(), 'has_more' => FALSE));
                 return;
             }
-            $where = 'WHERE o.driver_account_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+            $conditions[] = 'o.driver_account_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
             $params = $ids;
         }
+        if ($before > 0) {
+            $conditions[] = 'o.order_id < ?';
+            $params[] = $before;
+        }
+        $where = 'WHERE ' . implode(' AND ', $conditions);
         $sql = 'SELECT o.*, ra.display_name AS requester_name, ra.handle AS requester_handle, '
             . 'ra.avatar_media_id AS requester_avatar_media_id, ra.type_code AS requester_type, '
             . 'ra.is_active AS requester_active, ra.is_online AS requester_online, '
@@ -102,8 +108,12 @@ class Sek_chat_orders extends Sek_api_base
             . 'LEFT JOIN sek_account da ON da.account_id = o.driver_account_id '
             . 'LEFT JOIN sek_user du ON du.user_id = da.user_id '
             . 'LEFT JOIN sek_user ru ON ru.user_id = ra.user_id '
-            . $where . ' ORDER BY o.order_id DESC LIMIT ' . (int) $limit;
+            . $where . ' ORDER BY o.order_id DESC LIMIT ' . (int) ($limit + 1);
         $rows = $this->db->query($sql, $params)->result_array();
+        $has_more = count($rows) > $limit;
+        if ($has_more) {
+            $rows = array_slice($rows, 0, $limit);
+        }
         $data = array();
         foreach ($rows as $row) {
             $payload = $this->payload($row);
@@ -129,7 +139,11 @@ class Sek_chat_orders extends Sek_api_base
                 || (isset($row['driver_identity_status']) && (string) $row['driver_identity_status'] === 'verified');
             $data[] = $payload;
         }
-        $this->api_response->ok(array('data' => $data));
+        $this->api_response->ok(array(
+            'data' => $data,
+            'has_more' => $has_more,
+            'role' => $role,
+        ));
     }
 
     private function create_order($conversation_id, $account)

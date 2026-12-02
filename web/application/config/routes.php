@@ -104,6 +104,7 @@ $route['api/v1/chat-orders/(:num)/finish'] = 'api/v1/sek_chat_orders/finish/$1';
 $route['api/v1/chat-orders/(:num)/rate'] = 'api/v1/sek_chat_orders/rate/$1';
 $route['api/v1/chat-orders/(:num)'] = 'api/v1/sek_chat_orders/show/$1';
 $route['api/v1/accounts/(:num)/reviews'] = 'api/v1/sek_reviews/index/$1';
+$route['api/v1/me/business-reviews'] = 'api/v1/sek_reviews/mine_business';
 $route['api/v1/reviews/(:num)/reply'] = 'api/v1/sek_reviews/reply/$1';
 $route['api/v1/accounts/(:num)/posts'] = 'api/v1/sek_posts/profile/$1';
 $route['api/v1/accounts/(:num)/services'] = 'api/v1/sek_services/index/$1';

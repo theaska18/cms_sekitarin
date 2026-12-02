@@ -80,4 +80,42 @@ class Sek_review_model extends CI_Model
         ));
         return (int) $this->db->insert_id();
     }
+    public function summary_for_accounts($account_ids)
+    {
+        $ids = array_values(array_filter(array_map('intval', (array) $account_ids)));
+        if (!$ids) {
+            return array('count' => 0, 'average' => 0.0);
+        }
+        $row = $this->db->select('COUNT(*) AS total, ROUND(AVG(rating), 2) AS average')
+            ->where_in('account_id', $ids)
+            ->get('sek_review')
+            ->row_array();
+        return array(
+            'count' => isset($row['total']) ? (int) $row['total'] : 0,
+            'average' => isset($row['average']) && $row['average'] !== NULL
+                ? round((float) $row['average'], 2) : 0.0,
+        );
+    }
+
+    public function list_for_accounts($account_ids, $before_id = 0, $limit = 20)
+    {
+        $ids = array_values(array_filter(array_map('intval', (array) $account_ids)));
+        if (!$ids) {
+            return array();
+        }
+        $this->db->select('r.review_id, r.account_id, r.order_id, r.rating, r.body, '
+                . 'r.reply_body, r.replied_at, r.created_at, r.updated_at, '
+                . 'u.user_id, u.display_name, a.display_name AS account_name')
+            ->from('sek_review r')
+            ->join('sek_user u', 'u.user_id = r.user_id', 'inner')
+            ->join('sek_account a', 'a.account_id = r.account_id', 'inner')
+            ->where_in('r.account_id', $ids);
+        if ((int) $before_id > 0) {
+            $this->db->where('r.review_id <', (int) $before_id);
+        }
+        return $this->db->order_by('r.review_id', 'DESC')
+            ->limit(max(1, min(51, (int) $limit)))
+            ->get()
+            ->result_array();
+    }
 }
