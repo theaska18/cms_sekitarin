@@ -28,6 +28,9 @@ class Admin_identity
         }
 
         $db = $this->CI->load->database('default', TRUE);
+        if (!$this->login_allowed($db, $username)) {
+            return FALSE;
+        }
         $select = array('u.user_id', 'u.username', 'u.tenant_id', 'u.full_name', 'u.role_id', 'u.password', 'u.theme');
         if ($db->field_exists('chat_flag', 'app_user')) {
             $select[] = 'u.chat_flag';
@@ -44,19 +47,23 @@ class Admin_identity
             ->limit(2)
             ->get();
         if ($query === FALSE || $query->num_rows() !== 1) {
+            $this->login_failed($db, $username);
             return FALSE;
         }
 
         $row = $query->row_array();
         if (!isset($row['password'], $row['username'], $row['full_name'], $row['tenant_id'], $row['role_id'])
             || !password_verify($password, (string) $row['password'])) {
+            $this->login_failed($db, $username);
             return FALSE;
         }
         $tenant_id = (int) $row['tenant_id'];
         $role_id = (int) $row['role_id'];
         if ($tenant_id < 1 || $role_id < 1 || trim((string) $row['username']) === '' || trim((string) $row['full_name']) === '') {
+            $this->login_failed($db, $username);
             return FALSE;
         }
+        $this->login_succeeded($db, $username);
 
         $theme = isset($row['theme']) ? strtolower(trim((string) $row['theme'])) : '';
         if (!in_array($theme, array('dark', 'light'), TRUE)) {
@@ -164,5 +171,71 @@ class Admin_identity
             ));
             unset($_COOKIE[$cookie_name]);
         }
+    }
+
+    /** Fixed-window brute-force guard for the CMS login (5 tries / 15 minutes). */
+    private function login_throttle_key($username)
+    {
+        return hash('sha256', 'admin_login|' . $this->CI->input->ip_address()
+            . '|' . mb_strtolower(trim((string) $username)));
+    }
+
+    private function login_allowed($db, $username)
+    {
+        if (!$db->table_exists('sek_rate_limit')) {
+            return TRUE;
+        }
+        $row = $db->where('rate_key', $this->login_throttle_key($username))
+            ->limit(1)->get('sek_rate_limit')->row_array();
+        if (!is_array($row)) {
+            return TRUE;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        return empty($row['blocked_until']) || (string) $row['blocked_until'] <= $now;
+    }
+
+    private function login_failed($db, $username)
+    {
+        if (!$db->table_exists('sek_rate_limit')) {
+            return;
+        }
+        $key = $this->login_throttle_key($username);
+        $now = gmdate('Y-m-d H:i:s');
+        $row = $db->where('rate_key', $key)->limit(1)->get('sek_rate_limit')->row_array();
+        if (!is_array($row)) {
+            $db->insert('sek_rate_limit', array(
+                'rate_key' => $key,
+                'attempts' => 1,
+                'window_started_at' => $now,
+                'blocked_until' => NULL,
+            ));
+            return;
+        }
+        $window_end = gmdate('Y-m-d H:i:s', strtotime((string) $row['window_started_at']) + 900);
+        if ($window_end <= $now) {
+            $db->where('rate_key', $key)->update('sek_rate_limit', array(
+                'attempts' => 1,
+                'window_started_at' => $now,
+                'blocked_until' => NULL,
+            ));
+            return;
+        }
+        $attempts = (int) $row['attempts'] + 1;
+        $blocked_until = $attempts > 5
+            ? gmdate('Y-m-d H:i:s', time() + 900)
+            : NULL;
+        $db->where('rate_key', $key)->update('sek_rate_limit', array(
+            'attempts' => $attempts,
+            'blocked_until' => $blocked_until,
+        ));
+    }
+
+    private function login_succeeded($db, $username)
+    {
+        if (!$db->table_exists('sek_rate_limit')) {
+            return;
+        }
+        $db->where('rate_key', $this->login_throttle_key($username))
+            ->delete('sek_rate_limit');
     }
 }

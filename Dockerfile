@@ -5,7 +5,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends default-mysql-client \
     && rm -rf /var/lib/apt/lists/* \
     && docker-php-ext-install mysqli pdo_mysql \
-    && a2enmod rewrite \
+    && a2enmod rewrite headers \
     && printf '%s\n' \
         '<Directory /var/www/html>' \
         '    AllowOverride All' \

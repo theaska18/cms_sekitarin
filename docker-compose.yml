@@ -8,9 +8,10 @@ services:
       cms-db:
         condition: service_healthy
     ports:
-      - "8088:80"
+      - "127.0.0.1:8088:80"
     restart: unless-stopped
     environment:
+      CI_ENV: production
       CI_BASE_URL: ${CI_BASE_URL:-http://localhost:8088/}
       CMS_DB_HOST: ${CMS_DB_HOST:-cms-db}
       CMS_DB_PORT: ${CMS_DB_PORT:-3306}
@@ -33,6 +34,7 @@ services:
       - ./database_backup:/backup
       - app_cache:/var/www/html/application/cache
       - app_logs:/var/www/html/application/logs
+      - ./docker/php/security.ini:/usr/local/etc/php/conf.d/zz-security.ini:ro
 
   sekitar-push:
     build:
@@ -83,7 +85,7 @@ services:
     container_name: cms_sekitarin_db
     restart: unless-stopped
     ports:
-      - "3308:3306"
+      - "127.0.0.1:3308:3306"
     environment:
       MYSQL_ROOT_PASSWORD: ${CMS_DB_ROOT_PASSWORD:?Set CMS_DB_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: ${CMS_DB_NAME:-cmsdb_sekitarin}

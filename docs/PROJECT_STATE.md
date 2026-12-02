@@ -216,6 +216,13 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   mengirim event `conversation.revived` agar daftar chat langsung memuat
   ulang. Grup tetap keluar permanen. Ruang chat juga memakai polling
   pengaman tiap 20 detik meski WebSocket terhubung.
+- Hardening keamanan (2026-12-02): `CI_ENV=production` untuk container app
+  (error PHP tidak lagi ditampilkan), `expose_php=Off` lewat
+  `docker/php/security.ini`, port app & MySQL di-bind ke `127.0.0.1`
+  (`8088`, `3308`) agar tidak bisa diakses langsung dari internet, header
+  keamanan (HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy,
+  nosniff) ditambahkan di `web/.htaccess` + `a2enmod headers`, dan login CMS
+  dibatasi 5 percobaan / 15 menit per IP+username (`sek_rate_limit`).
 - Rilis Flutter `0.12.160+176` (2026-12-01): peta bisa mencari **alamat**
   (autocomplete Photon/OSM lewat backend, cache `sek_geocode_cache`) dan
   menyimpan **titik favorit per pengguna** (`sek_favorite_place`). Mode
