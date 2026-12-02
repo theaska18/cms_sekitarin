@@ -18,8 +18,8 @@ class Sek_review_model extends CI_Model
 
     public function list_for($account_id, $limit = 50)
     {
-        return $this->db->select('r.review_id, r.rating, r.body, r.created_at, r.updated_at, '
-                . 'u.user_id, u.display_name')
+        return $this->db->select('r.review_id, r.rating, r.body, r.reply_body, r.replied_at, '
+                . 'r.created_at, r.updated_at, u.user_id, u.display_name')
             ->from('sek_review r')
             ->join('sek_user u', 'u.user_id = r.user_id', 'inner')
             ->where('r.account_id', (int) $account_id)
@@ -27,6 +27,23 @@ class Sek_review_model extends CI_Model
             ->limit(max(1, min(100, (int) $limit)))
             ->get()
             ->result_array();
+    }
+
+    public function find($review_id)
+    {
+        return $this->db->where('review_id', (int) $review_id)
+            ->limit(1)->get('sek_review')->row_array();
+    }
+
+    public function reply($review_id, $account_id, $user_id, $body)
+    {
+        return $this->db->where('review_id', (int) $review_id)
+            ->where('account_id', (int) $account_id)
+            ->update('sek_review', array(
+                'reply_body' => $body,
+                'replied_at' => $body === NULL ? NULL : gmdate('Y-m-d H:i:s'),
+                'replied_by' => $body === NULL ? NULL : (int) $user_id,
+            ));
     }
 
     public function mine($account_id, $user_id)

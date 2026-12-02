@@ -226,6 +226,14 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-12-02): jarak `distance_m` untuk post di sekitar
   tidak lagi dibulatkan menjadi 0 saat dua akun berada di titik yang sama
   (minimum 1 m), sehingga badge "Sekitar" kembali menampilkan angka.
+- Fitur **dashboard bisnis** (2026-12-02): akun bisnis mendapat tab
+  tengah **Bisnis** berisi **Pesanan masuk** (reuse layar pesanan mode
+  provider) dan **Rating**: rata-rata bintang, daftar ulasan, serta balasan
+  pemilik usaha. Backend menambah route `accounts/{id}/reviews` yang
+  sebelumnya belum terdaftar (404) dan endpoint `reviews/{id}/reply`
+  (owner/manager, maks 500 karakter) dengan kolom `reply_body`,
+  `replied_at`, `replied_by` pada `sek_review`
+  (`20261202000200_sekitar_review_reply.sql`).
 - Fitur **laporan akun** (2026-12-02): aplikasi bisa melaporkan akun dari
   menu chat atau profil (alasan: spam, pelecehan, penipuan, tidak pantas,
   lainnya) lewat `POST /reports`. CMS mendapat menu **Laporan akun**

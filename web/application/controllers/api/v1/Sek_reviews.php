@@ -38,6 +38,8 @@ class Sek_reviews extends Sek_api_base
                 'display_name' => (string) $row['display_name'],
                 'rating' => (int) $row['rating'],
                 'body' => $row['body'] !== NULL ? (string) $row['body'] : NULL,
+                'reply_body' => $row['reply_body'] !== NULL ? (string) $row['reply_body'] : NULL,
+                'replied_at' => $this->utc($row['replied_at']),
                 'created_at' => $this->utc($row['created_at']),
                 'updated_at' => $this->utc($row['updated_at']),
             );
@@ -53,6 +55,58 @@ class Sek_reviews extends Sek_api_base
             'can_review' => (int) $account['user_id'] !== (int) $this->api_auth->user_id()
                 && (string) $account['type_code'] !== 'personal',
         ));
+    }
+
+    /** Owner/manager replies to a review (empty body clears the reply). */
+    public function reply($review_id = 0)
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $review = $this->sek_review_model->find((int) $review_id);
+        if (!is_array($review)) {
+            $this->api_response->error('not_found', 'Ulasan tidak ditemukan.', 404);
+            return;
+        }
+        $role = $this->sek_account_model->member_role(
+            (int) $review['account_id'],
+            $this->api_auth->user_id()
+        );
+        if (!in_array($role, array('owner', 'manager'), TRUE)) {
+            $this->api_response->error('forbidden', 'Hanya pemilik usaha yang dapat membalas.', 403);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $text = isset($body['body']) ? trim((string) $body['body']) : '';
+        if (mb_strlen($text) > 500) {
+            $this->api_response->error('validation_error', 'Balasan maksimal 500 karakter.', 422);
+            return;
+        }
+        $this->sek_review_model->reply(
+            (int) $review_id,
+            (int) $review['account_id'],
+            $this->api_auth->user_id(),
+            $text === '' ? NULL : $text
+        );
+        $fresh = $this->sek_review_model->list_for((int) $review['account_id']);
+        $payload = NULL;
+        foreach ($fresh as $row) {
+            if ((int) $row['review_id'] === (int) $review_id) {
+                $payload = array(
+                    'review_id' => (int) $row['review_id'],
+                    'reply_body' => $row['reply_body'] !== NULL ? (string) $row['reply_body'] : NULL,
+                    'replied_at' => $this->utc($row['replied_at']),
+                );
+                break;
+            }
+        }
+        $this->api_response->ok(array('review' => $payload));
     }
 
     private function store($account)
