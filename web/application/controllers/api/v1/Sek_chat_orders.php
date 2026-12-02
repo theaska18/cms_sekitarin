@@ -137,6 +137,16 @@ class Sek_chat_orders extends Sek_api_base
             $this->api_response->error('validation_error', 'Harga tidak valid.', 422);
             return;
         }
+        // Orders always belong to the user's personal account, even when a
+        // business account is selected in the app.
+        $requester_account_id = (int) $account['account_id'];
+        $personal_id = $this->sek_account_model->primary_account((int) $this->api_auth->user_id());
+        if ($personal_id !== NULL) {
+            $personal = $this->sek_account_model->find($personal_id);
+            if (is_array($personal) && (string) $personal['type_code'] === 'personal') {
+                $requester_account_id = $personal_id;
+            }
+        }
         $currency = strtoupper(trim((string) ($driver['currency_code'] ?? 'IDR')));
         if (!preg_match('/^[A-Z]{3}$/', $currency)) {
             $currency = 'IDR';
@@ -145,7 +155,7 @@ class Sek_chat_orders extends Sek_api_base
         $this->db->insert('sek_chat_order', array(
             'conversation_id' => (int) $conversation_id,
             'requester_user_id' => (int) $this->api_auth->user_id(),
-            'requester_account_id' => (int) $account['account_id'],
+            'requester_account_id' => $requester_account_id,
             'driver_account_id' => $driver_id,
             'start_label' => isset($body['start_label']) ? mb_substr(trim((string) $body['start_label']), 0, 255) : NULL,
             'start_lat' => (float) $start_lat,
