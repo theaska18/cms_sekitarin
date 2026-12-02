@@ -457,7 +457,11 @@ class Sek_chat_orders extends Sek_api_base
         $driver = $this->sek_account_model->find((int) $order['driver_account_id']);
         if (is_array($driver)) {
             $this->load->model('sek_review_model');
-            $existing = $this->sek_review_model->mine((int) $driver['account_id'], (int) $this->api_auth->user_id());
+            $existing = $this->sek_review_model->mine(
+                (int) $driver['account_id'],
+                (int) $this->api_auth->user_id(),
+                (int) $order['order_id']
+            );
             if (is_array($existing)) {
                 $this->db->where('review_id', (int) $existing['review_id'])->update('sek_review', array(
                     'rating' => $rating,
@@ -468,6 +472,7 @@ class Sek_chat_orders extends Sek_api_base
                 $this->db->insert('sek_review', array(
                     'account_id' => (int) $driver['account_id'],
                     'user_id' => (int) $this->api_auth->user_id(),
+                    'order_id' => (int) $order['order_id'],
                     'rating' => $rating,
                     'body' => $text === '' ? NULL : $text,
                     'created_at' => $now,

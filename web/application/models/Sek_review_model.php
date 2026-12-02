@@ -18,7 +18,7 @@ class Sek_review_model extends CI_Model
 
     public function list_for($account_id, $limit = 50)
     {
-        return $this->db->select('r.review_id, r.rating, r.body, r.reply_body, r.replied_at, '
+        return $this->db->select('r.review_id, r.order_id, r.rating, r.body, r.reply_body, r.replied_at, '
                 . 'r.created_at, r.updated_at, u.user_id, u.display_name')
             ->from('sek_review r')
             ->join('sek_user u', 'u.user_id = r.user_id', 'inner')
@@ -46,13 +46,16 @@ class Sek_review_model extends CI_Model
             ));
     }
 
-    public function mine($account_id, $user_id)
+    public function mine($account_id, $user_id, $order_id = NULL)
     {
-        return $this->db->where('account_id', (int) $account_id)
-            ->where('user_id', (int) $user_id)
-            ->limit(1)
-            ->get('sek_review')
-            ->row_array();
+        $this->db->where('account_id', (int) $account_id)
+            ->where('user_id', (int) $user_id);
+        if ($order_id === NULL) {
+            $this->db->where('order_id IS NULL', NULL, FALSE);
+        } else {
+            $this->db->where('order_id', (int) $order_id);
+        }
+        return $this->db->limit(1)->get('sek_review')->row_array();
     }
 
     public function save($account_id, $user_id, $rating, $body)
