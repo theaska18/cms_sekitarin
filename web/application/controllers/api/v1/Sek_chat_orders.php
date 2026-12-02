@@ -90,6 +90,9 @@ class Sek_chat_orders extends Sek_api_base
             $params = $ids;
         }
         $sql = 'SELECT o.*, ra.display_name AS requester_name, ra.handle AS requester_handle, '
+            . 'ra.avatar_media_id AS requester_avatar_media_id, ra.type_code AS requester_type, '
+            . 'ra.is_active AS requester_active, ra.is_online AS requester_online, '
+            . 'ru.identity_status AS requester_identity_status, '
             . 'da.display_name AS driver_name, da.handle AS driver_handle, da.type_code AS driver_type, '
             . 'da.avatar_media_id AS driver_avatar_media_id, da.is_active AS driver_active, '
             . 'da.is_online AS driver_online, da.verified_at AS driver_verified_at, '
@@ -98,6 +101,7 @@ class Sek_chat_orders extends Sek_api_base
             . 'LEFT JOIN sek_account ra ON ra.account_id = o.requester_account_id '
             . 'LEFT JOIN sek_account da ON da.account_id = o.driver_account_id '
             . 'LEFT JOIN sek_user du ON du.user_id = da.user_id '
+            . 'LEFT JOIN sek_user ru ON ru.user_id = ra.user_id '
             . $where . ' ORDER BY o.order_id DESC LIMIT ' . (int) $limit;
         $rows = $this->db->query($sql, $params)->result_array();
         $data = array();
@@ -107,6 +111,14 @@ class Sek_chat_orders extends Sek_api_base
             $payload['requester_handle'] = $row['requester_handle'] ?? NULL;
             $payload['driver_name'] = (string) ($row['driver_name'] ?? '');
             $payload['driver_handle'] = $row['driver_handle'] ?? NULL;
+            $payload['requester_avatar_media_id'] =
+                isset($row['requester_avatar_media_id']) && $row['requester_avatar_media_id'] !== NULL
+                    ? (int) $row['requester_avatar_media_id'] : NULL;
+            $payload['requester_type'] = (string) ($row['requester_type'] ?? '');
+            $payload['requester_active'] = !empty($row['requester_active']);
+            $payload['requester_online'] = !empty($row['requester_online']);
+            $payload['requester_verified'] =
+                (isset($row['requester_identity_status']) && (string) $row['requester_identity_status'] === 'verified');
             $payload['driver_type'] = (string) ($row['driver_type'] ?? '');
             $payload['driver_avatar_media_id'] =
                 isset($row['driver_avatar_media_id']) && $row['driver_avatar_media_id'] !== NULL
