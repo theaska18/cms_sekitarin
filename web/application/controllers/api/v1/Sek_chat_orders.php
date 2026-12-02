@@ -216,6 +216,7 @@ class Sek_chat_orders extends Sek_api_base
             'duration_s' => max(0, (int) ($body['duration_s'] ?? 0)),
             'currency_code' => $currency,
             'requester_price' => $price,
+            'last_offer_by' => ($price !== NULL && (int) $price > 0) ? 'requester' : NULL,
             'status' => 'mengirim',
             'created_at' => $now,
             'updated_at' => $now,
@@ -270,6 +271,7 @@ class Sek_chat_orders extends Sek_api_base
         }
         $this->update_order($order, array(
             'driver_price' => $price,
+            'last_offer_by' => 'driver',
             'price_locked' => !empty($body['lock_price']) ? 1 : 0,
             'status' => 'ditawar',
         ));
@@ -306,7 +308,11 @@ class Sek_chat_orders extends Sek_api_base
             $this->api_response->error('validation_error', 'Harga tidak valid.', 422);
             return;
         }
-        $this->update_order($order, array('requester_price' => $price, 'status' => 'ditawar'));
+        $this->update_order($order, array(
+            'requester_price' => $price,
+            'last_offer_by' => 'requester',
+            'status' => 'ditawar',
+        ));
         $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
     }
 
@@ -608,6 +614,8 @@ class Sek_chat_orders extends Sek_api_base
             'duration_s' => (int) $order['duration_s'],
             'currency' => (string) $order['currency_code'],
             'requester_price' => $order['requester_price'] !== NULL ? (int) $order['requester_price'] : NULL,
+            'last_offer_by' => isset($order['last_offer_by']) && $order['last_offer_by'] !== NULL
+                ? (string) $order['last_offer_by'] : NULL,
             'driver_price' => $order['driver_price'] !== NULL ? (int) $order['driver_price'] : NULL,
             'price_locked' => (int) $order['price_locked'] === 1,
             'cancel_reason' => $order['cancel_reason'],
