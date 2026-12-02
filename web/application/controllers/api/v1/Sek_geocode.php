@@ -124,6 +124,7 @@ class Sek_geocode extends Sek_api_base
             $country_code = strtoupper(trim((string) ($props['countrycode'] ?? '')));
             $out[] = array(
                 'name' => $name !== '' ? $name : ($parts ? $parts[0] : ''),
+                'street' => $street,
                 'address' => implode(', ', $parts),
                 'lat' => $lat,
                 'lng' => $lng,
