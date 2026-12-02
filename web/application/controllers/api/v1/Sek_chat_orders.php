@@ -29,6 +29,17 @@ class Sek_chat_orders extends Sek_api_base
             $this->create_order($conversation_id, $account);
             return;
         }
+        if ((int) $this->input->get('all', TRUE) === 1) {
+            $rows = $this->db->where('conversation_id', $conversation_id)
+                ->order_by('order_id', 'DESC')->limit(20)
+                ->get('sek_chat_order')->result_array();
+            $history = array();
+            foreach ($rows as $row) {
+                $history[] = $this->payload($row);
+            }
+            $this->api_response->ok(array('data' => $history, 'order' => NULL));
+            return;
+        }
         $row = $this->db->where('conversation_id', $conversation_id)
             ->order_by('order_id', 'DESC')->limit(1)
             ->get('sek_chat_order')->row_array();
