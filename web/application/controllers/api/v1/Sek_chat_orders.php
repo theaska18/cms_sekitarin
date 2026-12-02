@@ -90,10 +90,14 @@ class Sek_chat_orders extends Sek_api_base
             $params = $ids;
         }
         $sql = 'SELECT o.*, ra.display_name AS requester_name, ra.handle AS requester_handle, '
-            . 'da.display_name AS driver_name, da.handle AS driver_handle, da.type_code AS driver_type '
+            . 'da.display_name AS driver_name, da.handle AS driver_handle, da.type_code AS driver_type, '
+            . 'da.avatar_media_id AS driver_avatar_media_id, da.is_active AS driver_active, '
+            . 'da.is_online AS driver_online, da.verified_at AS driver_verified_at, '
+            . 'du.identity_status AS driver_identity_status '
             . 'FROM sek_chat_order o '
             . 'LEFT JOIN sek_account ra ON ra.account_id = o.requester_account_id '
             . 'LEFT JOIN sek_account da ON da.account_id = o.driver_account_id '
+            . 'LEFT JOIN sek_user du ON du.user_id = da.user_id '
             . $where . ' ORDER BY o.order_id DESC LIMIT ' . (int) $limit;
         $rows = $this->db->query($sql, $params)->result_array();
         $data = array();
@@ -104,6 +108,13 @@ class Sek_chat_orders extends Sek_api_base
             $payload['driver_name'] = (string) ($row['driver_name'] ?? '');
             $payload['driver_handle'] = $row['driver_handle'] ?? NULL;
             $payload['driver_type'] = (string) ($row['driver_type'] ?? '');
+            $payload['driver_avatar_media_id'] =
+                isset($row['driver_avatar_media_id']) && $row['driver_avatar_media_id'] !== NULL
+                    ? (int) $row['driver_avatar_media_id'] : NULL;
+            $payload['driver_active'] = !empty($row['driver_active']);
+            $payload['driver_online'] = !empty($row['driver_online']);
+            $payload['driver_verified'] = !empty($row['driver_verified_at'])
+                || (isset($row['driver_identity_status']) && (string) $row['driver_identity_status'] === 'verified');
             $data[] = $payload;
         }
         $this->api_response->ok(array('data' => $data));
