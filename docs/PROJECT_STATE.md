@@ -223,6 +223,11 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   keamanan (HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy,
   nosniff) ditambahkan di `web/.htaccess` + `a2enmod headers`, dan login CMS
   dibatasi 5 percobaan / 15 menit per IP+username (`sek_rate_limit`).
+- Rilis Flutter `0.12.180+196` (2026-12-02): mode cari fokus — saat kolom
+  filter/pencarian difokuskan, header dan menu bawah disembunyikan (body
+  memakai safe area atas) sehingga hanya kolom, chip, dan hasil yang tampil;
+  ikon kiri kolom berubah menjadi panah kembali untuk keluar dari mode cari
+  (chat, call log, dan peta).
 - Rilis Flutter `0.12.178+194` (2026-12-02): filter mengambang diberi
   jarak 6 px ke list agar tidak terlalu mepet; navigasi rute mendapat
   **panduan suara** (`flutter_tts`, Bahasa Indonesia) yang membacakan
