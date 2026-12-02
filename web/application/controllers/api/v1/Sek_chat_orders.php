@@ -1,0 +1,443 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+require_once __DIR__ . '/Sek_api_base.php';
+
+/** Chat-based orders: requester -> driver account, price negotiation. */
+class Sek_chat_orders extends Sek_api_base
+{
+    private $active_statuses = array('mengirim', 'terkirim', 'ditawar', 'disetujui', 'batal_diminta');
+
+    public function index($conversation_id = 0)
+    {
+        if (!$this->require_method(array('GET', 'POST'))) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $account = $this->account_context(TRUE);
+        if ($account === NULL) {
+            return;
+        }
+        $conversation_id = (int) $conversation_id;
+        if (!$this->sek_chat_model->membership($conversation_id, $this->api_auth->user_id())) {
+            $this->api_response->error('not_found', 'Percakapan tidak ditemukan.', 404);
+            return;
+        }
+        if (strtoupper((string) $this->input->method(TRUE)) === 'POST') {
+            $this->create_order($conversation_id, $account);
+            return;
+        }
+        $row = $this->db->where('conversation_id', $conversation_id)
+            ->where_in('status', $this->active_statuses)
+            ->order_by('order_id', 'DESC')->limit(1)
+            ->get('sek_chat_order')->row_array();
+        $this->api_response->ok(array(
+            'order' => is_array($row) ? $this->payload($row) : NULL,
+        ));
+    }
+
+    public function show($order_id = 0)
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        $this->api_response->ok(array('order' => $this->payload($order)));
+    }
+
+    private function create_order($conversation_id, $account)
+    {
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $driver_id = (int) ($body['driver_account_id'] ?? 0);
+        $driver = $this->sek_account_model->find($driver_id);
+        if (!is_array($driver) || (string) $driver['status'] !== 'active'
+            || !$this->is_driver_type((string) $driver['type_code'])) {
+            $this->api_response->error('validation_error', 'Akun driver tidak valid.', 422);
+            return;
+        }
+        if (!$this->sek_chat_model->membership($conversation_id, (int) $driver['user_id'])) {
+            $this->api_response->error('validation_error', 'Driver bukan anggota percakapan ini.', 422);
+            return;
+        }
+        $start_lat = $body['start_lat'] ?? NULL;
+        $start_lng = $body['start_lng'] ?? NULL;
+        $end_lat = $body['end_lat'] ?? NULL;
+        $end_lng = $body['end_lng'] ?? NULL;
+        if (!$this->valid_lat($start_lat) || !$this->valid_lng($start_lng)
+            || !$this->valid_lat($end_lat) || !$this->valid_lng($end_lng)) {
+            $this->api_response->error('validation_error', 'Titik awal/tujuan tidak valid.', 422);
+            return;
+        }
+        $busy = $this->db->where('driver_account_id', $driver_id)
+            ->where_in('status', $this->active_statuses)
+            ->count_all_results('sek_chat_order');
+        if ($busy > 0) {
+            $this->api_response->error('driver_busy', 'Driver sedang menangani order aktif.', 409);
+            return;
+        }
+        $price = isset($body['requester_price']) && $body['requester_price'] !== NULL
+            && $body['requester_price'] !== '' ? (int) $body['requester_price'] : NULL;
+        if ($price !== NULL && $price < 0) {
+            $this->api_response->error('validation_error', 'Harga tidak valid.', 422);
+            return;
+        }
+        $currency = strtoupper(trim((string) ($driver['currency_code'] ?? 'IDR')));
+        if (!preg_match('/^[A-Z]{3}$/', $currency)) {
+            $currency = 'IDR';
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->insert('sek_chat_order', array(
+            'conversation_id' => (int) $conversation_id,
+            'requester_user_id' => (int) $this->api_auth->user_id(),
+            'requester_account_id' => (int) $account['account_id'],
+            'driver_account_id' => $driver_id,
+            'start_label' => isset($body['start_label']) ? mb_substr(trim((string) $body['start_label']), 0, 255) : NULL,
+            'start_lat' => (float) $start_lat,
+            'start_lng' => (float) $start_lng,
+            'start_mode' => (($body['start_mode'] ?? '') === 'current') ? 'current' : 'picked',
+            'end_label' => isset($body['end_label']) ? mb_substr(trim((string) $body['end_label']), 0, 255) : NULL,
+            'end_lat' => (float) $end_lat,
+            'end_lng' => (float) $end_lng,
+            'distance_m' => max(0, (int) ($body['distance_m'] ?? 0)),
+            'duration_s' => max(0, (int) ($body['duration_s'] ?? 0)),
+            'currency_code' => $currency,
+            'requester_price' => $price,
+            'status' => 'mengirim',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ));
+        $order_id = (int) $this->db->insert_id();
+        $order = $this->find($order_id);
+        $this->db->where('order_id', $order_id)
+            ->update('sek_chat_order', array('status' => 'terkirim'));
+        $order = $this->find($order_id);
+        $this->publish($order);
+        $this->sek_notifier->notify_user(
+            (int) $driver['user_id'],
+            'order_request',
+            'Order baru',
+            $this->order_summary_text($order),
+            array(
+                'order_id' => $order_id,
+                'conversation_id' => (int) $conversation_id,
+                'driver_account_id' => $driver_id,
+                'kind' => 'chat_order',
+            )
+        );
+        $this->api_response->json(array('order' => $this->payload($order)), 201);
+    }
+
+    public function offer($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (!$this->is_driver($order)) {
+            $this->api_response->error('forbidden', 'Hanya driver yang dapat menawar.', 403);
+            return;
+        }
+        if (!in_array((string) $order['status'], array('terkirim', 'ditawar'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Order tidak dapat ditawar sekarang.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $price = (int) ($body['price'] ?? 0);
+        if ($price <= 0) {
+            $this->api_response->error('validation_error', 'Harga tidak valid.', 422);
+            return;
+        }
+        $this->update_order($order, array(
+            'driver_price' => $price,
+            'price_locked' => !empty($body['lock_price']) ? 1 : 0,
+            'status' => 'ditawar',
+        ));
+        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+    }
+
+    public function counter($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (!$this->is_requester($order)) {
+            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat menawar balik.', 403);
+            return;
+        }
+        if ((int) $order['price_locked'] === 1) {
+            $this->api_response->error('unprocessable', 'Harga sudah dikunci driver.', 422);
+            return;
+        }
+        if (!in_array((string) $order['status'], array('ditawar'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Order belum ditawar driver.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $price = (int) ($body['price'] ?? 0);
+        if ($price <= 0) {
+            $this->api_response->error('validation_error', 'Harga tidak valid.', 422);
+            return;
+        }
+        $this->update_order($order, array('requester_price' => $price, 'status' => 'ditawar'));
+        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+    }
+
+    public function accept($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        $driver = $this->is_driver($order);
+        $requester = $this->is_requester($order);
+        if (!$driver && !$requester) {
+            $this->api_response->error('forbidden', 'Tidak berhak menyetujui order ini.', 403);
+            return;
+        }
+        if ($driver) {
+            if ($order['requester_price'] === NULL) {
+                $this->api_response->error('unprocessable', 'Pemesan tidak menetapkan harga.', 422);
+                return;
+            }
+        } elseif ($order['driver_price'] === NULL) {
+            $this->api_response->error('unprocessable', 'Driver belum menawar.', 422);
+            return;
+        }
+        $this->update_order($order, array(
+            'status' => 'disetujui',
+            'accepted_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+    }
+
+    public function request_cancel($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (!$this->is_requester($order)) {
+            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat meminta pembatalan.', 403);
+            return;
+        }
+        if ((string) $order['status'] !== 'disetujui') {
+            $this->api_response->error('unprocessable', 'Order belum disetujui.', 422);
+            return;
+        }
+        $this->update_order($order, array('status' => 'batal_diminta'));
+        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+    }
+
+    public function approve_cancel($order_id = 0)
+    {
+        $order = $this->cancel_action($order_id, TRUE);
+        if ($order === NULL) return;
+        $this->update_order($order, array('status' => 'dibatalkan'));
+        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+    }
+
+    public function reject_cancel($order_id = 0)
+    {
+        $order = $this->cancel_action($order_id, TRUE);
+        if ($order === NULL) return;
+        $this->update_order($order, array('status' => 'disetujui'));
+        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+    }
+
+    public function cancel($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        $driver = $this->is_driver($order);
+        $requester = $this->is_requester($order);
+        if (!$driver && !$requester) {
+            $this->api_response->error('forbidden', 'Tidak berhak membatalkan order ini.', 403);
+            return;
+        }
+        if ($requester && !$driver
+            && in_array((string) $order['status'], array('disetujui', 'batal_diminta'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Minta persetujuan driver untuk membatalkan.', 422);
+            return;
+        }
+        $body = $this->body();
+        $reason = is_array($body) && isset($body['reason'])
+            ? mb_substr(trim((string) $body['reason']), 0, 255) : NULL;
+        $this->update_order($order, array('status' => 'dibatalkan', 'cancel_reason' => $reason));
+        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+    }
+
+    public function finish($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (!$this->is_driver($order)) {
+            $this->api_response->error('forbidden', 'Hanya driver yang dapat menyelesaikan order.', 403);
+            return;
+        }
+        if ((string) $order['status'] !== 'disetujui') {
+            $this->api_response->error('unprocessable', 'Order belum disetujui.', 422);
+            return;
+        }
+        $this->update_order($order, array(
+            'status' => 'selesai',
+            'finished_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+    }
+
+    private function cancel_action($order_id, $driver_only)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return NULL;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return NULL;
+        }
+        if ($driver_only && !$this->is_driver($order)) {
+            $this->api_response->error('forbidden', 'Hanya driver yang dapat menjawab.', 403);
+            return NULL;
+        }
+        if ((string) $order['status'] !== 'batal_diminta') {
+            $this->api_response->error('unprocessable', 'Tidak ada permintaan pembatalan.', 422);
+            return NULL;
+        }
+        return $order;
+    }
+
+    private function update_order($order, $fields)
+    {
+        $fields['updated_at'] = gmdate('Y-m-d H:i:s');
+        $this->db->where('order_id', (int) $order['order_id'])->update('sek_chat_order', $fields);
+        $fresh = $this->find((int) $order['order_id']);
+        $this->publish($fresh);
+    }
+
+    private function publish($order)
+    {
+        if (!is_array($order)) return;
+        $this->sek_realtime->publish(
+            (int) $order['conversation_id'],
+            'chat_order.updated',
+            $this->payload($order)
+        );
+    }
+
+    private function find_visible($order_id)
+    {
+        $order = $this->find($order_id);
+        if (!is_array($order)) {
+            $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
+            return NULL;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $requester = (int) $order['requester_user_id'] === $user_id;
+        $driver_account = $this->sek_account_model->find((int) $order['driver_account_id']);
+        $driver = is_array($driver_account)
+            && (int) $driver_account['user_id'] === $user_id;
+        if (!$requester && !$driver) {
+            $this->api_response->error('forbidden', 'Tidak berhak melihat order ini.', 403);
+            return NULL;
+        }
+        return $order;
+    }
+
+    private function find($order_id)
+    {
+        return $this->db->where('order_id', (int) $order_id)
+            ->limit(1)->get('sek_chat_order')->row_array();
+    }
+
+    private function is_driver($order)
+    {
+        $account = $this->account_context(TRUE);
+        return $account !== NULL && (int) $account['account_id'] === (int) $order['driver_account_id'];
+    }
+
+    private function is_driver_type($type_code)
+    {
+        return strpos($type_code, 'driver_') === 0 || $type_code === 'courier';
+    }
+
+    private function is_requester($order)
+    {
+        return (int) $order['requester_user_id'] === (int) $this->api_auth->user_id();
+    }
+
+    private function order_summary_text($order)
+    {
+        $distance = (int) $order['distance_m'];
+        return ($order['end_label'] ?: 'Tujuan') . ' · ' . number_format($distance / 1000, 1) . ' km';
+    }
+
+    private function payload($order)
+    {
+        if (!is_array($order)) return NULL;
+        return array(
+            'order_id' => (int) $order['order_id'],
+            'conversation_id' => (int) $order['conversation_id'],
+            'status' => (string) $order['status'],
+            'requester_account_id' => (int) $order['requester_account_id'],
+            'driver_account_id' => (int) $order['driver_account_id'],
+            'start' => array(
+                'lat' => (float) $order['start_lat'],
+                'lng' => (float) $order['start_lng'],
+                'label' => $order['start_label'],
+                'mode' => (string) $order['start_mode'],
+            ),
+            'end' => array(
+                'lat' => (float) $order['end_lat'],
+                'lng' => (float) $order['end_lng'],
+                'label' => $order['end_label'],
+            ),
+            'distance_m' => (int) $order['distance_m'],
+            'duration_s' => (int) $order['duration_s'],
+            'currency' => (string) $order['currency_code'],
+            'requester_price' => $order['requester_price'] !== NULL ? (int) $order['requester_price'] : NULL,
+            'driver_price' => $order['driver_price'] !== NULL ? (int) $order['driver_price'] : NULL,
+            'price_locked' => (int) $order['price_locked'] === 1,
+            'cancel_reason' => $order['cancel_reason'],
+            'created_at' => $this->utc($order['created_at']),
+            'updated_at' => $this->utc($order['updated_at']),
+            'accepted_at' => $this->utc($order['accepted_at']),
+            'finished_at' => $this->utc($order['finished_at']),
+        );
+    }
+}

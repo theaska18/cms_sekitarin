@@ -226,6 +226,16 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-12-02): jarak `distance_m` untuk post di sekitar
   tidak lagi dibulatkan menjadi 0 saat dua akun berada di titik yang sama
   (minimum 1 m), sehingga badge "Sekitar" kembali menampilkan angka.
+- Fitur **order lewat chat (tahap 1)** (2026-12-02): ikon bisnis di kotak
+  tulis chat membuka menu bisnis; driver (`driver_*`/`courier`) punya menu
+  **Order** dengan peta titik awal/tujuan, rute OSRM driving, dan harga awal
+  opsional. Backend menambah tabel `sek_chat_order`, kolom
+  `country_code`/`currency_code` di `sek_account`, endpoint
+  `conversations/{id}/chat-orders` + `chat-orders/{id}/...`
+  (offer/counter/accept/request-cancel/approve-cancel/reject-cancel/
+  cancel/finish), guard **driver_busy**, serta event WebSocket
+  `chat_order.updated` dan push `order_request`. Kartu order di chat
+  menampilkan status, harga, dan aksi sesuai peran.
 - Fitur **dashboard bisnis** (2026-12-02): akun bisnis mendapat tab
   tengah **Bisnis** berisi **Pesanan masuk** (reuse layar pesanan mode
   provider) dan **Rating**: rata-rata bintang, daftar ulasan, serta balasan
