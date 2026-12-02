@@ -223,6 +223,11 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   keamanan (HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy,
   nosniff) ditambahkan di `web/.htaccess` + `a2enmod headers`, dan login CMS
   dibatasi 5 percobaan / 15 menit per IP+username (`sek_rate_limit`).
+- Rilis Flutter `0.12.174+190` (2026-12-02): jarak di bawah filter chat
+  dirapatkan, panel filter Post & Log Telepon dibuat transparan sehingga
+  list terlihat di belakangnya, dan posisi peta saat navigasi kembali ke
+  tengah pengguna (offset 25% dibatalkan); geser manual tetap mematikan
+  auto-follow.
 - Rilis Flutter `0.12.173+189` (2026-12-02): filter pencarian chat, call
   log, dan peta memakai komponen yang sama (`AppSearchField`, radius 22,
   font 13). Filter di chat/feed/call log kini mengambang transparan dan list
