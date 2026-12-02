@@ -33,11 +33,25 @@ class Sek_orders extends Sek_api_base
         $limit = $limit > 0 ? min(50, $limit) : 20;
 
         if ($role === 'provider') {
-            $account = $this->account_context(TRUE);
-            if ($account === NULL) {
-                return;
+            if ((int) $this->input->get('all_accounts', TRUE) === 1) {
+                $ids = array();
+                foreach ($this->sek_account_model->list_for_user($this->api_auth->user_id()) as $row) {
+                    if ((string) $row['type_code'] !== 'personal') {
+                        $ids[] = (int) $row['account_id'];
+                    }
+                }
+                $rows = $this->sek_order_model->list_for_provider_accounts(
+                    $ids, $status, $before, $limit
+                );
+            } else {
+                $account = $this->account_context(TRUE);
+                if ($account === NULL) {
+                    return;
+                }
+                $rows = $this->sek_order_model->list_for_provider(
+                    (int) $account['account_id'], $status, $before, $limit
+                );
             }
-            $rows = $this->sek_order_model->list_for_provider((int) $account['account_id'], $status, $before, $limit);
         } else {
             $rows = $this->sek_order_model->list_for_customer($this->api_auth->user_id(), $status, $before, $limit);
         }

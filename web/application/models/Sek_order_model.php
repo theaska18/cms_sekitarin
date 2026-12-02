@@ -153,6 +153,23 @@ class Sek_order_model extends CI_Model
         return $query->limit(max(1, min(50, (int) $limit)) + 1)->get()->result_array();
     }
 
+    public function list_for_provider_accounts($account_ids, $status, $before_id, $limit)
+    {
+        $ids = array_values(array_filter(array_map('intval', (array) $account_ids)));
+        if (!$ids) {
+            return array();
+        }
+        $query = $this->base_order_query();
+        $query->where_in('o.provider_account_id', $ids);
+        if ($status !== NULL && $status !== '') {
+            $query->where('o.status', (string) $status);
+        }
+        if ((int) $before_id > 0) {
+            $query->where('o.order_id <', (int) $before_id);
+        }
+        return $query->limit(max(1, min(50, (int) $limit)) + 1)->get()->result_array();
+    }
+
     public function items_for($order_ids)
     {
         if (!$order_ids) {
