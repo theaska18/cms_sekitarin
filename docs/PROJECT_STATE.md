@@ -226,6 +226,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Perbaikan feed (2026-12-02): jarak `distance_m` untuk post di sekitar
   tidak lagi dibulatkan menjadi 0 saat dua akun berada di titik yang sama
   (minimum 1 m), sehingga badge "Sekitar" kembali menampilkan angka.
+- Rilis Flutter `0.12.181+197` (2026-12-02): badge "Sekitar" di sisi
+  kanan kartu post dihapus karena jarak sudah tampil di baris meta di bawah
+  nama ("438 m dari kamu"); backend kini juga memakai jarak minimum 1 m
+  agar angka tidak hilang saat dua akun berada di titik yang sama.
 - Rilis Flutter `0.12.180+196` (2026-12-02): mode cari fokus — saat kolom
   filter/pencarian difokuskan, header dan menu bawah disembunyikan (body
   memakai safe area atas) sehingga hanya kolom, chip, dan hasil yang tampil;
