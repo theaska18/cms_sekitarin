@@ -167,21 +167,9 @@ $anchor_lng = $area['anchor_lng'] !== NULL ? (float) $area['anchor_lng'] : NULL;
         );
     }, $area_businesses)) ?>;
     var map = L.map(el);
-    var cleanTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-        subdomains: 'abcd', maxZoom: 20, detectRetina: true,
-        attribution: '© OpenStreetMap contributors © CARTO'
-    });
-    var cleanTileErrors = 0;
-    cleanTiles.on('tileerror', function () {
-        cleanTileErrors++;
-        if (cleanTileErrors === 4) {
-            map.removeLayer(cleanTiles);
-            L.tileLayer('https://mt{s}.google.com/vt?lyrs=m&x={x}&y={y}&z={z}&apistyle=s.t:2|p.v:off', {
-                subdomains: '0123', maxZoom: 20, attribution: '© Google'
-            }).addTo(map);
-        }
-    });
-    cleanTiles.addTo(map);
+    L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=id&apistyle=s.t%3A2%7Cp.v%3Aoff', {
+        subdomains: '0123', maxZoom: 20, attribution: '© Google'
+    }).addTo(map);
     if (points.length >= 3) {
         L.polygon(points.map(function (p) { return [p.lat, p.lng]; }), {
             color: color, weight: 2, fillColor: color, fillOpacity: 0.2
