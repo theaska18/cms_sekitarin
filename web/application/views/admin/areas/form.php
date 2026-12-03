@@ -118,9 +118,21 @@ $area_name = is_array($area) ? (string) $area['name'] : '';
     var colors = { building: '#2563EB', area: '#16A34A' };
 
     var map = L.map(el, { zoomControl: true, preferCanvas: false });
-    L.tileLayer('https://mt{s}.google.com/vt?lyrs=m&x={x}&y={y}&z={z}', {
-        subdomains: '0123', maxZoom: 20, attribution: '© Google'
-    }).addTo(map);
+    var cleanTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd', maxZoom: 20, detectRetina: true,
+        attribution: '© OpenStreetMap contributors © CARTO'
+    });
+    var cleanTileErrors = 0;
+    cleanTiles.on('tileerror', function () {
+        cleanTileErrors++;
+        if (cleanTileErrors === 4) {
+            map.removeLayer(cleanTiles);
+            L.tileLayer('https://mt{s}.google.com/vt?lyrs=m&x={x}&y={y}&z={z}&apistyle=s.t:2|p.v:off', {
+                subdomains: '0123', maxZoom: 20, attribution: '© Google'
+            }).addTo(map);
+        }
+    });
+    cleanTiles.addTo(map);
     if (points.length) {
         map.fitBounds(L.latLngBounds(points.map(function (p) { return [p.lat, p.lng]; })), { padding: [30, 30], maxZoom: 18 });
     } else {
