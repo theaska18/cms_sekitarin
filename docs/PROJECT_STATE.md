@@ -28,7 +28,7 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   **Perbarui wilayah administratif** tersedia di halaman detail area.
   Seeding massal mal/pasar kota besar dari OpenStreetMap memakai
   `tools/import_osm_areas.py` (Overpass + Photon, cek duplikat/overlap); saat ini
-  ±296 area aktif untuk 20 kota besar.
+  ±298 area aktif untuk 20 kota besar.
 - Migration terbaru: `20261204000100_sekitar_areas.sql`, `20261126000100_add_finance_revision.sql`,
   `20261125000100_add_notification_feed_indexes.sql`,
   `20261119001600_unique_api_secret.sql`, dan
