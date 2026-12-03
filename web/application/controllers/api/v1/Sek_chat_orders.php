@@ -424,8 +424,18 @@ class Sek_chat_orders extends Sek_api_base
         $body = $this->body();
         $reason = is_array($body) && isset($body['reason'])
             ? mb_substr(trim((string) $body['reason']), 0, 255) : NULL;
-        $this->update_order($order, array('status' => 'dibatalkan', 'cancel_reason' => $reason));
-        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+        if ($reason === NULL || $reason === '') {
+            $reason = $driver ? 'Driver tidak dapat menerima order' : NULL;
+        }
+        $actor = $driver ? 'driver' : 'requester';
+        $this->update_order($order, array(
+            'status' => 'dibatalkan',
+            'cancel_reason' => $reason,
+            'cancelled_by' => $actor,
+        ));
+        $fresh = $this->find((int) $order['order_id']);
+        $this->notify_cancelled($fresh, $actor);
+        $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
     public function finish($order_id = 0)
@@ -627,6 +637,56 @@ class Sek_chat_orders extends Sek_api_base
         }
     }
 
+    private function notify_cancelled($order, $actor)
+    {
+        if (!is_array($order)) {
+            return;
+        }
+        $driver = $this->sek_account_model->find((int) $order['driver_account_id']);
+        $driverName = is_array($driver) ? (string) $driver['display_name'] : 'Driver';
+        $reason = trim((string) ($order['cancel_reason'] ?? ''));
+        if ($reason === '') {
+            $reason = $actor === 'driver'
+                ? 'Driver tidak dapat menerima order'
+                : ($actor === 'system' ? 'Tidak dijawab dalam 5 menit' : 'Dibatalkan pemesan');
+        }
+        $title = $actor === 'driver'
+            ? 'Order ditolak driver'
+            : ($actor === 'system' ? 'Order kedaluwarsa' : 'Order dibatalkan');
+        $body = $driverName . ' · ' . $reason;
+        $data = array(
+            'kind' => 'chat_order_cancelled',
+            'order_id' => (int) $order['order_id'],
+            'conversation_id' => (int) $order['conversation_id'],
+            'driver_account_id' => (int) $order['driver_account_id'],
+            'status' => 'dibatalkan',
+            'cancelled_by' => (string) $actor,
+            'reason' => $reason,
+        );
+        $recipients = array();
+        if ($actor === 'driver' || $actor === 'system') {
+            $recipients[] = (int) $order['requester_user_id'];
+        }
+        if ($actor === 'requester' || $actor === 'system') {
+            if (is_array($driver)) {
+                $recipients[] = (int) $driver['user_id'];
+            }
+        }
+        $recipients = array_values(array_unique(array_filter($recipients)));
+        foreach ($recipients as $user_id) {
+            if ($user_id === (int) $this->api_auth->user_id() && $actor !== 'system') {
+                continue;
+            }
+            $this->sek_notifier->notify_user(
+                $user_id,
+                'order_cancelled',
+                $title,
+                $body,
+                $data
+            );
+        }
+    }
+
     private function cancel_expired($order_id, $now)
     {
         $order = $this->find($order_id);
@@ -638,29 +698,13 @@ class Sek_chat_orders extends Sek_api_base
         }
         $this->db->where('order_id', $order_id)->update('sek_chat_order', array(
             'status' => 'dibatalkan',
-            'cancel_reason' => 'Tidak menjawab',
+            'cancel_reason' => 'Tidak dijawab dalam 5 menit',
+            'cancelled_by' => 'system',
             'updated_at' => $now,
         ));
         $fresh = $this->find($order_id);
         $this->publish($fresh);
-        $driver = $this->sek_account_model->find((int) $order['driver_account_id']);
-        $text = 'Order dibatalkan otomatis: tidak dijawab dalam 5 menit.';
-        $this->sek_notifier->notify_user(
-            (int) $order['requester_user_id'],
-            'order_expired',
-            'Order kedaluwarsa',
-            $text,
-            array('kind' => 'chat_order', 'order_id' => (int) $order_id)
-        );
-        if (is_array($driver) && (int) $driver['user_id'] !== (int) $order['requester_user_id']) {
-            $this->sek_notifier->notify_user(
-                (int) $driver['user_id'],
-                'order_expired',
-                'Order kedaluwarsa',
-                $text,
-                array('kind' => 'chat_order', 'order_id' => (int) $order_id)
-            );
-        }
+        $this->notify_cancelled($fresh, 'system');
     }
 
     private function find_visible($order_id)
@@ -752,6 +796,7 @@ class Sek_chat_orders extends Sek_api_base
             'driver_price' => $order['driver_price'] !== NULL ? (int) $order['driver_price'] : NULL,
             'price_locked' => (int) $order['price_locked'] === 1,
             'cancel_reason' => $order['cancel_reason'],
+            'cancelled_by' => isset($order['cancelled_by']) ? $order['cancelled_by'] : NULL,
             'created_at' => $this->utc($order['created_at']),
             'updated_at' => $this->utc($order['updated_at']),
             'accepted_at' => $this->utc($order['accepted_at']),
