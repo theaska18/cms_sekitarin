@@ -25,6 +25,10 @@ class Sek_chat_orders extends Sek_api_base
             $this->api_response->error('not_found', 'Percakapan tidak ditemukan.', 404);
             return;
         }
+        $this->expire_stale(array(
+            'where' => 'conversation_id = ?',
+            'params' => array($conversation_id),
+        ));
         if (strtoupper((string) $this->input->method(TRUE)) === 'POST') {
             $this->create_order($conversation_id, $account);
             return;
@@ -95,6 +99,17 @@ class Sek_chat_orders extends Sek_api_base
             $params[] = $before;
         }
         $where = 'WHERE ' . implode(' AND ', $conditions);
+        if ($role === 'requester') {
+            $this->expire_stale(array(
+                'where' => 'requester_user_id = ?',
+                'params' => array((int) $this->api_auth->user_id()),
+            ));
+        } else {
+            $this->expire_stale(array(
+                'where' => 'driver_account_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')',
+                'params' => $ids,
+            ));
+        }
         $sql = 'SELECT o.*, ra.display_name AS requester_name, ra.handle AS requester_handle, '
             . 'ra.avatar_media_id AS requester_avatar_media_id, ra.type_code AS requester_type, '
             . 'ra.is_active AS requester_active, ra.is_online AS requester_online, '
@@ -215,6 +230,7 @@ class Sek_chat_orders extends Sek_api_base
             'distance_m' => max(0, (int) ($body['distance_m'] ?? 0)),
             'duration_s' => max(0, (int) ($body['duration_s'] ?? 0)),
             'currency_code' => $currency,
+            'expires_at' => gmdate('Y-m-d H:i:s', time() + 300),
             'requester_price' => $price,
             'last_offer_by' => ($price !== NULL && (int) $price > 0) ? 'requester' : NULL,
             'status' => 'mengirim',
@@ -596,12 +612,73 @@ class Sek_chat_orders extends Sek_api_base
         }
     }
 
+    /** Cancel orders whose 5 minute negotiation window has passed. */
+    private function expire_stale($filter)
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $sql = 'SELECT order_id FROM sek_chat_order '
+            . "WHERE status IN ('terkirim','ditawar') "
+            . 'AND expires_at IS NOT NULL AND expires_at < ? AND '
+            . $filter['where'];
+        $params = array_merge(array($now), isset($filter['params']) ? $filter['params'] : array());
+        $rows = $this->db->query($sql, $params)->result_array();
+        foreach ($rows as $row) {
+            $this->cancel_expired((int) $row['order_id'], $now);
+        }
+    }
+
+    private function cancel_expired($order_id, $now)
+    {
+        $order = $this->find($order_id);
+        if (!is_array($order)) {
+            return;
+        }
+        if (!in_array((string) $order['status'], array('terkirim', 'ditawar'), TRUE)) {
+            return;
+        }
+        $this->db->where('order_id', $order_id)->update('sek_chat_order', array(
+            'status' => 'dibatalkan',
+            'cancel_reason' => 'Tidak menjawab',
+            'updated_at' => $now,
+        ));
+        $fresh = $this->find($order_id);
+        $this->publish($fresh);
+        $driver = $this->sek_account_model->find((int) $order['driver_account_id']);
+        $text = 'Order dibatalkan otomatis: tidak dijawab dalam 5 menit.';
+        $this->sek_notifier->notify_user(
+            (int) $order['requester_user_id'],
+            'order_expired',
+            'Order kedaluwarsa',
+            $text,
+            array('kind' => 'chat_order', 'order_id' => (int) $order_id)
+        );
+        if (is_array($driver) && (int) $driver['user_id'] !== (int) $order['requester_user_id']) {
+            $this->sek_notifier->notify_user(
+                (int) $driver['user_id'],
+                'order_expired',
+                'Order kedaluwarsa',
+                $text,
+                array('kind' => 'chat_order', 'order_id' => (int) $order_id)
+            );
+        }
+    }
+
     private function find_visible($order_id)
     {
         $order = $this->find($order_id);
         if (!is_array($order)) {
             $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
             return NULL;
+        }
+        if (in_array((string) $order['status'], array('terkirim', 'ditawar'), TRUE)
+            && !empty($order['expires_at'])
+            && (string) $order['expires_at'] < gmdate('Y-m-d H:i:s')) {
+            $this->cancel_expired((int) $order['order_id'], gmdate('Y-m-d H:i:s'));
+            $order = $this->find($order_id);
+            if (!is_array($order)) {
+                $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
+                return NULL;
+            }
         }
         $user_id = (int) $this->api_auth->user_id();
         $requester = (int) $order['requester_user_id'] === $user_id;
@@ -668,6 +745,7 @@ class Sek_chat_orders extends Sek_api_base
             'distance_m' => (int) $order['distance_m'],
             'duration_s' => (int) $order['duration_s'],
             'currency' => (string) $order['currency_code'],
+            'expires_at' => isset($order['expires_at']) ? $this->utc($order['expires_at']) : NULL,
             'requester_price' => $order['requester_price'] !== NULL ? (int) $order['requester_price'] : NULL,
             'last_offer_by' => isset($order['last_offer_by']) && $order['last_offer_by'] !== NULL
                 ? (string) $order['last_offer_by'] : NULL,
