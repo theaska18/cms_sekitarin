@@ -21,7 +21,7 @@ $area_name = is_array($area) ? (string) $area['name'] : '';
 ?>
 <link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
 <style>
-    #area-map { height: 540px; border-radius: 0.75rem; z-index: 0; }
+    #area-map { height: 68vh; min-height: 460px; max-height: 760px; border-radius: 0.75rem; z-index: 0; }
     #area-map .leaflet-container { font: inherit; }
     .area-vertex { background: #fff; border: 2px solid #0f172a; border-radius: 9999px; box-sizing: border-box; }
     .area-anchor { background: #f59e0b; border: 2px solid #fff; border-radius: 9999px; box-shadow: 0 1px 6px rgba(15,23,42,.45); box-sizing: border-box; }
@@ -38,13 +38,13 @@ $area_name = is_array($area) ? (string) $area['name'] : '';
         <div role="status" class="mb-5 rounded-xl border p-4 text-sm <?= $message[0] === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-rose-200 bg-rose-50 text-rose-900' ?>"><?= html_escape($message[1]) ?></div>
     <?php endif; ?>
 
-    <form method="post" action="<?= html_escape($is_edit ? $base . '/' . (int) $area_id . '/save' : $base . '/save') ?>" id="area-form" class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+    <form method="post" action="<?= html_escape($is_edit ? $base . '/' . (int) $area_id . '/save' : $base . '/save') ?>" id="area-form" class="space-y-6">
         <input type="hidden" name="<?= html_escape($csrf_token_name) ?>" value="<?= html_escape($csrf_hash) ?>">
         <input type="hidden" name="points" id="area-points" value="[]">
         <input type="hidden" name="anchor_lat" id="area-anchor-lat" value="<?= $anchor_lat !== NULL ? html_escape((string) $anchor_lat) : '' ?>">
         <input type="hidden" name="anchor_lng" id="area-anchor-lng" value="<?= $anchor_lng !== NULL ? html_escape((string) $anchor_lng) : '' ?>">
 
-        <section class="lg:col-span-2">
+        <section>
             <div class="mb-3 flex flex-wrap items-center gap-2">
                 <button type="button" id="area-undo" class="min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><?= html_escape($t('sek_areas_undo', 'Undo point')) ?></button>
                 <button type="button" id="area-clear" class="min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><?= html_escape($t('sek_areas_clear', 'Clear')) ?></button>
@@ -67,7 +67,8 @@ $area_name = is_array($area) ? (string) $area['name'] : '';
             </div>
         </section>
 
-        <section class="space-y-4">
+        <section class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div class="space-y-4">
             <label class="block text-sm font-semibold text-slate-800"><?= html_escape($t('sek_areas_name', 'Name')) ?>
                 <input type="text" name="name" value="<?= html_escape($area_name) ?>" maxlength="120" required class="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-normal">
             </label>
@@ -78,16 +79,19 @@ $area_name = is_array($area) ? (string) $area['name'] : '';
                 </select>
                 <span class="mt-1 block text-xs font-normal text-slate-500"><?= html_escape($t('sek_areas_type_hint', 'Buildings are blue, areas are green. Administrative regions are not allowed.')) ?></span>
             </label>
+            </div>
 
-            <fieldset class="rounded-xl border border-slate-200 bg-white p-4">
+            <fieldset class="rounded-xl border border-slate-200 bg-white p-4 lg:col-span-2">
                 <legend class="px-1 text-sm font-semibold text-slate-800"><?= html_escape($t('sek_areas_anchor', 'Map icon point')) ?></legend>
                 <label class="mt-2 flex items-center gap-2 text-sm"><input type="radio" name="anchor_mode" value="auto" <?= $anchor_mode === 'auto' ? 'checked' : '' ?>><?= html_escape($t('sek_areas_anchor_auto', 'Automatic (polygon center)')) ?></label>
                 <label class="mt-2 flex items-center gap-2 text-sm"><input type="radio" name="anchor_mode" value="manual" <?= $anchor_mode === 'manual' ? 'checked' : '' ?>><?= html_escape($t('sek_areas_anchor_manual', 'Manual (drag the amber point)')) ?></label>
                 <button type="button" id="area-anchor-center" class="mt-3 min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><?= html_escape($t('sek_areas_anchor_use_center', 'Use polygon center')) ?></button>
             </fieldset>
 
-            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><?= html_escape($t('sek_areas_overlap_rule', 'Areas may not overlap. If the polygon crosses another area, the save is rejected and the conflicting area is named.')) ?></div>
+        </section>
 
+        <section class="flex flex-wrap items-center gap-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p class="min-w-[240px] flex-1"><?= html_escape($t('sek_areas_overlap_rule', 'Areas may not overlap. If the polygon crosses another area, the save is rejected and the conflicting area is named.')) ?></p>
             <div class="flex flex-wrap gap-3">
                 <button type="submit" class="min-h-10 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800"><?= html_escape($t('sek_areas_save', 'Save area')) ?></button>
                 <a href="<?= html_escape($is_edit ? $base . '/' . (int) $area_id : $base) ?>" class="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"><?= html_escape($t('cancel', 'Cancel')) ?></a>
