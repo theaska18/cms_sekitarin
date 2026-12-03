@@ -291,7 +291,28 @@ class Sek_chat_orders extends Sek_api_base
             'price_locked' => !empty($body['lock_price']) ? 1 : 0,
             'status' => 'ditawar',
         ));
-        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+        $fresh = $this->find((int) $order['order_id']);
+        if (is_array($fresh)) {
+            $currency = (string) ($fresh['currency_code'] ?? 'IDR');
+            $distance = ((int) $fresh['distance_m']) / 1000;
+            $summary = $currency . ' ' . number_format($price, 0, ',', '.')
+                . ' · ' . number_format($distance, 1, ',', '.') . ' km';
+            $this->sek_notifier->notify_user(
+                (int) $fresh['requester_user_id'],
+                'order_offer',
+                'Penawaran baru dari driver',
+                $summary,
+                array(
+                    'kind' => 'chat_order_offer',
+                    'order_id' => (int) $fresh['order_id'],
+                    'conversation_id' => (int) $fresh['conversation_id'],
+                    'driver_account_id' => (int) $fresh['driver_account_id'],
+                    'price' => (int) $price,
+                    'currency' => $currency,
+                )
+            );
+        }
+        $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
     public function counter($order_id = 0)
