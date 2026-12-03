@@ -183,6 +183,7 @@ $route['admin/application/areas/preview'] = 'admin_areas/areas_preview';
 $route['admin/application/areas/new'] = 'admin_areas/areas_form';
 $route['admin/application/areas/save'] = 'admin_areas/areas_save';
 $route['admin/application/areas/(:num)/save'] = 'admin_areas/areas_save/$1';
+$route['admin/application/areas/(:num)/refresh-geo'] = 'admin_areas/areas_refresh_geo/$1';
 $route['admin/application/areas/(:num)/delete'] = 'admin_areas/areas_delete/$1';
 $route['admin/application/areas/(:num)/assign'] = 'admin_areas/areas_assign/$1';
 $route['admin/application/areas/(:num)/edit'] = 'admin_areas/areas_form/$1';

@@ -272,3 +272,12 @@ $lang['admin_sek_areas'] = 'Areas';
 $lang['sek_areas_description'] = 'Draw buildings and zones so their businesses appear as one map icon.';
 $lang['sek_areas_focus'] = 'Polygon areas, member businesses, and manual overrides.';
 $lang['sek_areas_heading'] = 'Areas';
+
+$lang['sek_areas_admin_area'] = 'Administrative area';
+$lang['sek_areas_admin_auto'] = 'Filled automatically from the area centre.';
+$lang['sek_areas_city'] = 'City';
+$lang['sek_areas_region'] = 'Region/State';
+$lang['sek_areas_district'] = 'District';
+$lang['sek_areas_country'] = 'Country';
+$lang['sek_areas_refresh_geo'] = 'Refresh administrative area';
+$lang['sek_areas_status_geo_refreshed'] = 'Administrative area refreshed from the map centre.';

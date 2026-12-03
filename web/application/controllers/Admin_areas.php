@@ -260,6 +260,20 @@ class Admin_areas extends Admin
         ));
     }
 
+    public function areas_refresh_geo($area_id = 0)
+    {
+        if (!$this->require_areas_access('sek_areas_update')) {
+            return;
+        }
+        if (strtoupper((string) $this->input->method(TRUE)) !== 'POST') {
+            redirect('/admin/application/areas/' . (int) $area_id);
+            return;
+        }
+        $this->sek_area_model->refresh_admin_area((int) $area_id);
+        $this->session->set_flashdata('admin_areas_status', 'geo_refreshed');
+        redirect('/admin/application/areas/' . (int) $area_id);
+    }
+
     public function areas_delete($area_id = 0)
     {
         if (!$this->require_areas_access('sek_areas_delete')) {

@@ -22,7 +22,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   bangunan dengan daftar usaha, dan area yang bertabrakan ditolak. Migration:
   `20261204000100_sekitar_areas.sql` (tabel `sek_area`, kolom `area_id`,
   `unit_label`, `area_locked`, `area_excluded`). Menu harus di-grant manual
-  lewat System → Tenant/Role Menu Access.
+  lewat System → Tenant/Role Menu Access. Area juga menyimpan wilayah
+  administratif otomatis (negara, region, kota, distrik) dari reverse geocode
+  Photon; migration `20261204000200_sekitar_area_admin_fields.sql`, dan tombol
+  **Perbarui wilayah administratif** tersedia di halaman detail area.
 - Migration terbaru: `20261204000100_sekitar_areas.sql`, `20261126000100_add_finance_revision.sql`,
   `20261125000100_add_notification_feed_indexes.sql`,
   `20261119001600_unique_api_secret.sql`, dan

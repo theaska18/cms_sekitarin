@@ -302,6 +302,13 @@ Android screenshots and update the landing content:
 - Admin overrides: `area_locked = 1` keeps a business in its area during
   recalculation; `area_excluded = 1` keeps it out of every area (separate map
   icon). Use the controls on the area detail page.
+- Every area stores generic **administrative names** filled from a Photon
+  reverse geocode of the polygon centre: `country_name`, `country_code`,
+  `region_name`, `city_name`, `district_name`. Keep them international (country,
+  region/state, city, district) — do not assume Indonesian kecamatan/kelurahan.
+  Variables map to Photon `country`, `countrycode`, `state`, `city`, `district`
+  with fallbacks. **Refresh administrative area** on the detail page recomputes
+  them for older rows.
 - The mobile map groups members into one icon and lists them through
   `GET /api/v1/areas` + `GET /api/v1/areas/{id}/businesses`; `GET /api/v1/nearby`
   carries `area_id` and `unit_label`. Do not hide members client-side only;

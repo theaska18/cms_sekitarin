@@ -193,16 +193,26 @@ class Sek_area_model extends CI_Model
         $now = gmdate('Y-m-d H:i:s');
         $bbox = $data['bbox'];
         $manual = $data['anchor_mode'] === 'manual';
+        $admin = $this->reverse_geocode(
+            ($bbox['min_lat'] + $bbox['max_lat']) / 2,
+            ($bbox['min_lng'] + $bbox['max_lng']) / 2
+        );
         $this->db->query(
-            'INSERT INTO sek_area (name, type, polygon, anchor, anchor_mode, min_lat, max_lat, min_lng, max_lng, '
+            'INSERT INTO sek_area (name, type, country_name, country_code, region_name, city_name, district_name, '
+            . 'polygon, anchor, anchor_mode, min_lat, max_lat, min_lng, max_lng, '
             . 'status, created_by, created_at, updated_at) '
-            . 'VALUES (?, ?, ST_GeomFromText(?, 4326), '
+            . 'VALUES (?, ?, ?, ?, ?, ?, ?, ST_GeomFromText(?, 4326), '
             . ($manual ? 'ST_SRID(POINT(?, ?), 4326)' : 'NULL') . ', ?, ?, ?, ?, ?, '
             . '"active", ?, ?, ?)',
             array_merge(
                 array(
                     (string) $data['name'],
                     (string) $data['type'],
+                    $admin['country_name'],
+                    $admin['country_code'],
+                    $admin['region_name'],
+                    $admin['city_name'],
+                    $admin['district_name'],
                     $data['polygon'],
                 ),
                 $manual
@@ -233,6 +243,10 @@ class Sek_area_model extends CI_Model
         $area_id = (int) $area_id;
         $bbox = $data['bbox'];
         $manual = $data['anchor_mode'] === 'manual';
+        $admin = $this->reverse_geocode(
+            ($bbox['min_lat'] + $bbox['max_lat']) / 2,
+            ($bbox['min_lng'] + $bbox['max_lng']) / 2
+        );
         $anchor_sql = $manual ? 'anchor = ST_SRID(POINT(?, ?), 4326), ' : '';
         $params = array();
         if ($manual) {
@@ -242,6 +256,11 @@ class Sek_area_model extends CI_Model
         $params = array_merge($params, array(
             (string) $data['name'],
             (string) $data['type'],
+            $admin['country_name'],
+            $admin['country_code'],
+            $admin['region_name'],
+            $admin['city_name'],
+            $admin['district_name'],
             $data['polygon'],
             (string) $data['anchor_mode'],
             (float) $bbox['min_lat'],
@@ -253,7 +272,8 @@ class Sek_area_model extends CI_Model
         ));
         $this->db->query(
             'UPDATE sek_area SET ' . $anchor_sql
-            . 'name = ?, type = ?, polygon = ST_GeomFromText(?, 4326), anchor_mode = ?, '
+            . 'name = ?, type = ?, country_name = ?, country_code = ?, region_name = ?, city_name = ?, district_name = ?, '
+            . 'polygon = ST_GeomFromText(?, 4326), anchor_mode = ?, '
             . 'min_lat = ?, max_lat = ?, min_lng = ?, max_lng = ?, updated_at = ? WHERE area_id = ?',
             $params
         );
@@ -460,6 +480,108 @@ class Sek_area_model extends CI_Model
         return is_array($row) ? (int) $row['total'] : 0;
     }
 
+    /**
+     * Reverse geocode the polygon centre into generic international admin
+     * names: country, region/state, city, district. Falls back to NULLs when
+     * the geocoder is unreachable; saving an area never fails because of it.
+     */
+    public function reverse_geocode($lat, $lng)
+    {
+        $empty = array(
+            'country_name' => NULL,
+            'country_code' => NULL,
+            'region_name' => NULL,
+            'city_name' => NULL,
+            'district_name' => NULL,
+        );
+        $lat = round((float) $lat, 4);
+        $lng = round((float) $lng, 4);
+        if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
+            return $empty;
+        }
+        $key = hash('sha256', 'area-reverse|' . $lat . '|' . $lng);
+        $cached = $this->db->where('cache_key', $key)
+            ->where('expires_at >', gmdate('Y-m-d H:i:s'))
+            ->limit(1)
+            ->get('sek_geocode_cache')
+            ->row_array();
+        if (is_array($cached)) {
+            $decoded = json_decode((string) $cached['payload'], TRUE);
+            if (is_array($decoded)) {
+                return array_merge($empty, $decoded);
+            }
+        }
+        $url = 'https://photon.komoot.io/reverse?lat=' . rawurlencode((string) $lat)
+            . '&lon=' . rawurlencode((string) $lng);
+        $context = stream_context_create(array(
+            'http' => array(
+                'method' => 'GET',
+                'timeout' => 6,
+                'header' => "User-Agent: Sekitarin/1.0 (https://sekitarin.ckamal.com)\r\nAccept: application/json\r\n",
+            ),
+        ));
+        $raw = @file_get_contents($url, FALSE, $context);
+        $admin = $empty;
+        if ($raw !== FALSE) {
+            $json = json_decode($raw, TRUE);
+            $props = is_array($json) && isset($json['features'][0]['properties'])
+                && is_array($json['features'][0]['properties'])
+                ? $json['features'][0]['properties'] : array();
+            if ($props) {
+                $country = trim((string) ($props['country'] ?? ''));
+                $code = strtoupper(trim((string) ($props['countrycode'] ?? '')));
+                $region = trim((string) ($props['state'] ?? ''));
+                if ($region === '') {
+                    $region = trim((string) ($props['county'] ?? ''));
+                }
+                $city = trim((string) ($props['city'] ?? ''));
+                foreach (array('town', 'municipality', 'county', 'village') as $field) {
+                    if ($city !== '') break;
+                    $city = trim((string) ($props[$field] ?? ''));
+                }
+                $district = trim((string) ($props['district'] ?? ''));
+                foreach (array('locality', 'suburb', 'quarter') as $field) {
+                    if ($district !== '') break;
+                    $district = trim((string) ($props[$field] ?? ''));
+                }
+                $admin = array(
+                    'country_name' => $country !== '' ? mb_substr($country, 0, 120) : NULL,
+                    'country_code' => preg_match('/^[A-Z]{2}$/', $code) ? $code : NULL,
+                    'region_name' => $region !== '' ? mb_substr($region, 0, 120) : NULL,
+                    'city_name' => $city !== '' ? mb_substr($city, 0, 120) : NULL,
+                    'district_name' => $district !== '' ? mb_substr($district, 0, 120) : NULL,
+                );
+            }
+        }
+        $this->db->replace('sek_geocode_cache', array(
+            'cache_key' => $key,
+            'payload' => json_encode($admin, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            'expires_at' => gmdate('Y-m-d H:i:s', time() + 86400 * 30),
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        return $admin;
+    }
+
+    /** Recompute the automatic administrative names for an existing area. */
+    public function refresh_admin_area($area_id)
+    {
+        $area = $this->find($area_id);
+        if (!is_array($area)) {
+            return FALSE;
+        }
+        $lat = ((float) $area['min_lat'] + (float) $area['max_lat']) / 2;
+        $lng = ((float) $area['min_lng'] + (float) $area['max_lng']) / 2;
+        $admin = $this->reverse_geocode($lat, $lng);
+        $this->db->where('area_id', (int) $area_id)->update('sek_area', array(
+            'country_name' => $admin['country_name'],
+            'country_code' => $admin['country_code'],
+            'region_name' => $admin['region_name'],
+            'city_name' => $admin['city_name'],
+            'district_name' => $admin['district_name'],
+        ));
+        return TRUE;
+    }
+
     /** Active areas intersecting a radius around a point (for the mobile map). */
     public function nearby($lat, $lng, $radius_m, $limit = 200)
     {
@@ -512,6 +634,9 @@ class Sek_area_model extends CI_Model
                 'lng' => (float) $row['anchor_lng'],
             ),
             'business_count' => (int) $row['business_count'],
+            'city_name' => isset($row['city_name']) && $row['city_name'] !== NULL ? (string) $row['city_name'] : NULL,
+            'region_name' => isset($row['region_name']) && $row['region_name'] !== NULL ? (string) $row['region_name'] : NULL,
+            'country_name' => isset($row['country_name']) && $row['country_name'] !== NULL ? (string) $row['country_name'] : NULL,
             'polygon' => $coordinates,
         );
     }

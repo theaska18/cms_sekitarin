@@ -69,6 +69,7 @@ $type_classes = array(
                 <tr>
                     <th class="px-4 py-3"><?= html_escape($t('sek_areas_name', 'Name')) ?></th>
                     <th class="px-4 py-3"><?= html_escape($t('sek_areas_type', 'Type')) ?></th>
+                    <th class="px-4 py-3"><?= html_escape($t('sek_areas_admin_area', 'Administrative area')) ?></th>
                     <th class="px-4 py-3"><?= html_escape($t('sek_areas_businesses', 'Businesses')) ?></th>
                     <th class="px-4 py-3"><?= html_escape($t('sek_areas_status_updated', 'Updated')) ?></th>
                     <th class="px-4 py-3 text-right"><?= html_escape($t('sek_areas_actions', 'Actions')) ?></th>
@@ -76,7 +77,7 @@ $type_classes = array(
             </thead>
             <tbody class="divide-y divide-slate-100">
                 <?php if (empty($areas_rows)): ?>
-                    <tr><td colspan="5" class="px-4 py-10 text-center text-slate-500"><?= html_escape($t('sek_areas_empty', 'No areas yet. Add one and draw it on the map.')) ?></td></tr>
+                    <tr><td colspan="6" class="px-4 py-10 text-center text-slate-500"><?= html_escape($t('sek_areas_empty', 'No areas yet. Add one and draw it on the map.')) ?></td></tr>
                 <?php endif; ?>
                 <?php foreach ($areas_rows as $row): ?>
                     <?php $type = (string) $row['type']; ?>
@@ -85,6 +86,15 @@ $type_classes = array(
                             <a class="font-semibold text-slate-900 underline" href="<?= html_escape($base . '/' . (int) $row['area_id']) ?>"><?= html_escape((string) $row['name']) ?></a>
                         </td>
                         <td class="px-4 py-3"><span class="inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold <?= $type_classes[$type] ?? '' ?>"><?= html_escape($type_labels[$type] ?? $type) ?></span></td>
+                        <?php
+                        $admin_parts = array_filter(array(
+                            isset($row['district_name']) ? (string) $row['district_name'] : '',
+                            isset($row['city_name']) ? (string) $row['city_name'] : '',
+                            isset($row['region_name']) ? (string) $row['region_name'] : '',
+                            isset($row['country_name']) ? (string) $row['country_name'] : '',
+                        ));
+                        ?>
+                        <td class="px-4 py-3 text-slate-600"><?= $admin_parts ? html_escape(implode(', ', $admin_parts)) : '—' ?></td>
                         <td class="px-4 py-3"><?= (int) $row['business_count'] ?></td>
                         <td class="px-4 py-3 whitespace-nowrap"><time data-local-datetime="<?= html_escape(app_utc_iso((string) $row['updated_at'])) ?>"><?= html_escape((string) $row['updated_at']) ?> UTC</time></td>
                         <td class="px-4 py-3 text-right">

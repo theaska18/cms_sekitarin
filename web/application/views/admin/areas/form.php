@@ -79,6 +79,17 @@ $area_name = is_array($area) ? (string) $area['name'] : '';
                 </select>
                 <span class="mt-1 block text-xs font-normal text-slate-500"><?= html_escape($t('sek_areas_type_hint', 'Buildings are blue, areas are green. Administrative regions are not allowed.')) ?></span>
             </label>
+            <?php
+            $admin_parts = is_array($area) ? array_filter(array(
+                isset($area['district_name']) ? (string) $area['district_name'] : '',
+                isset($area['city_name']) ? (string) $area['city_name'] : '',
+                isset($area['region_name']) ? (string) $area['region_name'] : '',
+                isset($area['country_name']) ? (string) $area['country_name'] : '',
+            )) : array();
+            ?>
+            <?php if ($admin_parts): ?>
+                <p class="text-xs text-slate-500 lg:col-span-3"><?= html_escape($t('sek_areas_admin_area', 'Administrative area')) ?>: <?= html_escape(implode(', ', $admin_parts)) ?> · <?= html_escape($t('sek_areas_admin_auto', 'Filled automatically from the area centre.')) ?></p>
+            <?php endif; ?>
             </div>
 
             <fieldset class="rounded-xl border border-slate-200 bg-white p-4 lg:col-span-2">

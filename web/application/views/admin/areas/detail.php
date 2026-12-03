@@ -10,6 +10,7 @@ $status_messages = array(
     'excluded' => array('ok', $t('sek_areas_status_excluded', 'Business removed from every area and kept as a separate icon.')),
     'included' => array('ok', $t('sek_areas_status_included', 'Business returned to automatic area assignment.')),
     'deleted' => array('ok', $t('sek_areas_status_deleted', 'Area deleted. Its businesses were released to the map.')),
+    'geo_refreshed' => array('ok', $t('sek_areas_status_geo_refreshed', 'Administrative area refreshed from the map centre.')),
     'invalid' => array('err', $t('sek_areas_status_invalid', 'Invalid request.')),
 );
 $type = (string) $area['type'];
@@ -34,9 +35,24 @@ $anchor_lng = $area['anchor_lng'] !== NULL ? (float) $area['anchor_lng'] : NULL;
                 <span>·</span>
                 <span><?= html_escape($t('sek_areas_anchor', 'Map icon point')) ?>: <?= html_escape($area['anchor_mode'] === 'manual' ? $t('sek_areas_anchor_manual_short', 'manual') : $t('sek_areas_anchor_auto_short', 'automatic')) ?></span>
             </p>
+            <?php
+            $admin_parts = array_filter(array(
+                isset($area['district_name']) ? (string) $area['district_name'] : '',
+                isset($area['city_name']) ? (string) $area['city_name'] : '',
+                isset($area['region_name']) ? (string) $area['region_name'] : '',
+                isset($area['country_name']) ? (string) $area['country_name'] : '',
+            ));
+            ?>
+            <?php if ($admin_parts): ?>
+                <p class="mt-1 text-sm text-slate-500"><?= html_escape($t('sek_areas_admin_area', 'Administrative area')) ?>: <?= html_escape(implode(', ', $admin_parts)) ?></p>
+            <?php endif; ?>
         </div>
         <div class="flex flex-wrap gap-2">
             <?php if (!empty($areas_can_update)): ?>
+                <form method="post" action="<?= html_escape($base . '/' . (int) $area['area_id'] . '/refresh-geo') ?>">
+                    <input type="hidden" name="<?= html_escape($csrf_token_name) ?>" value="<?= html_escape($csrf_hash) ?>">
+                    <button type="submit" class="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"><?= html_escape($t('sek_areas_refresh_geo', 'Refresh administrative area')) ?></button>
+                </form>
                 <a href="<?= html_escape($base . '/' . (int) $area['area_id'] . '/edit') ?>" class="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"><?= html_escape($t('sek_areas_edit', 'Edit')) ?></a>
             <?php endif; ?>
             <?php if (!empty($areas_can_delete)): ?>

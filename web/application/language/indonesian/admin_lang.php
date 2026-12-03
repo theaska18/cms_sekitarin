@@ -342,3 +342,12 @@ $lang['sek_areas_lock'] = 'Kunci di sini';
 $lang['sek_areas_unlock'] = 'Otomatis';
 $lang['sek_areas_exclude'] = 'Ikon sendiri';
 $lang['sek_areas_include'] = 'Masukkan lagi';
+
+$lang['sek_areas_admin_area'] = 'Wilayah administratif';
+$lang['sek_areas_admin_auto'] = 'Diisi otomatis dari titik tengah area.';
+$lang['sek_areas_city'] = 'Kota/Kabupaten';
+$lang['sek_areas_region'] = 'Provinsi/Negara bagian';
+$lang['sek_areas_district'] = 'Kecamatan/Distrik';
+$lang['sek_areas_country'] = 'Negara';
+$lang['sek_areas_refresh_geo'] = 'Perbarui wilayah administratif';
+$lang['sek_areas_status_geo_refreshed'] = 'Wilayah administratif diperbarui dari titik tengah area.';
