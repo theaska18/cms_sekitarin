@@ -228,7 +228,14 @@ class Sek_account_model extends CI_Model
         }
 
         $this->db->trans_complete();
-        return $this->db->trans_status() ? $account_id : NULL;
+        if ($this->db->trans_status() === FALSE) {
+            return NULL;
+        }
+        if (isset($data['lat'], $data['lng'])) {
+            $this->load->model('sek_area_model');
+            $this->sek_area_model->assign_account($account_id);
+        }
+        return $account_id;
     }
 
     public function update($account_id, $fields)
@@ -243,7 +250,7 @@ class Sek_account_model extends CI_Model
 
     public function set_location($account_id, $lat, $lng, $address = NULL, $source = 'manual')
     {
-        return $this->db->query(
+        $result = $this->db->query(
             'INSERT INTO sek_account_location (account_id, location, address, source, updated_at) '
             . 'VALUES (?, ST_SRID(POINT(?, ?), 4326), ?, ?, ?) '
             . 'ON DUPLICATE KEY UPDATE location = VALUES(location), address = VALUES(address), '
@@ -257,6 +264,11 @@ class Sek_account_model extends CI_Model
                 gmdate('Y-m-d H:i:s'),
             )
         );
+        if ($result) {
+            $this->load->model('sek_area_model');
+            $this->sek_area_model->assign_account((int) $account_id);
+        }
+        return $result;
     }
 
     public function location($account_id)
@@ -470,7 +482,7 @@ class Sek_account_model extends CI_Model
         $distance_sql = 'ST_Distance_Sphere(%s.location, ST_SRID(POINT(?, ?), 4326))';
         $base = array((float) $lng, (float) $lat);
 
-        $place_sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, a.avatar_media_id, '
+        $place_sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, a.area_id, a.unit_label, a.avatar_media_id, '
             . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.service_radius_m, t.label_id, t.label_en, u.identity_status, '
             . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng, '
             . sprintf($distance_sql, 'l') . ' AS distance_m, "place" AS source, NULL AS last_seen_at '
@@ -495,7 +507,7 @@ class Sek_account_model extends CI_Model
         $place_sql .= ' ORDER BY distance_m ASC LIMIT ?';
         $params[] = (int) $limit;
 
-        $presence_sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, a.avatar_media_id, '
+        $presence_sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, a.area_id, a.unit_label, a.avatar_media_id, '
             . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.service_radius_m, t.label_id, t.label_en, u.identity_status, '
             . 'ST_X(p.location) AS lat, ST_Y(p.location) AS lng, '
             . sprintf($distance_sql, 'p') . ' AS distance_m, "live" AS source, p.updated_at AS last_seen_at '

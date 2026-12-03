@@ -268,3 +268,8 @@ $lang['sek_verification_documents_purged'] = 'Documents were deleted';
 $lang['admin_sek_reports'] = 'Account reports';
 $lang['sek_reports_description'] = 'Accounts reported from the app, grouped by account with the number of reports.';
 $lang['sek_reports_focus'] = 'Reports, blocked accounts, and reactivation.';
+
+$lang['admin_sek_areas'] = 'Áreas';
+$lang['sek_areas_description'] = 'Dibuja edificios y zonas para que sus negocios aparezcan como un solo icono en el mapa.';
+$lang['sek_areas_focus'] = 'Áreas de polígonos, negocios miembros y ajustes manuales.';
+$lang['sek_areas_heading'] = 'Áreas';

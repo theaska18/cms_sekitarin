@@ -180,6 +180,9 @@ class Sek_places extends Sek_api_base
                 'handle' => (string) $row['handle'],
                 'display_name' => (string) $row['display_name'],
                 'bio' => $row['bio'],
+                'area_id' => !empty($row['area_id']) ? (int) $row['area_id'] : NULL,
+                'unit_label' => isset($row['unit_label']) && $row['unit_label'] !== NULL
+                    ? (string) $row['unit_label'] : NULL,
                 'avatar_media_id' => $row['avatar_media_id'] !== NULL ? (int) $row['avatar_media_id'] : NULL,
                 'lat' => (float) $row['lat'],
                 'lng' => (float) $row['lng'],

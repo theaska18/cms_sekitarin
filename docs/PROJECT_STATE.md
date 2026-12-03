@@ -1,6 +1,6 @@
 # Project State
 
-Terakhir diperbarui: 2026-11-27
+Terakhir diperbarui: 2026-12-04
 
 Dokumen ini merangkum kondisi repository agar sesi baru tidak kehilangan konteks
 penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
@@ -16,7 +16,14 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - Katalog update terakhir: `1.0.52`. Audit lanjutan 2026-11-19 (draft delete,
   concurrency, cancel_pending, cancellation history, fiscal validation,
   integrasi, dan hardening) sudah termasuk dalam rilis 1.0.30.
-- Migration terbaru: `20261126000100_add_finance_revision.sql`,
+- Area peta Sekitar (2026-12-04): menu **Application → Area** menggambar
+  poligon bangunan/wilayah. Usaha di dalam poligon otomatis masuk
+  (`sek_account.area_id`), peta aplikasi menampilkannya sebagai satu ikon
+  bangunan dengan daftar usaha, dan area yang bertabrakan ditolak. Migration:
+  `20261204000100_sekitar_areas.sql` (tabel `sek_area`, kolom `area_id`,
+  `unit_label`, `area_locked`, `area_excluded`). Menu harus di-grant manual
+  lewat System → Tenant/Role Menu Access.
+- Migration terbaru: `20261204000100_sekitar_areas.sql`, `20261126000100_add_finance_revision.sql`,
   `20261125000100_add_notification_feed_indexes.sql`,
   `20261119001600_unique_api_secret.sql`, dan
   `20261119001500_unique_reconciliation_journal_line.sql`.

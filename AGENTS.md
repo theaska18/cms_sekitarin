@@ -283,6 +283,35 @@ Android screenshots and update the landing content:
   `client_timezone`) or state the time zone explicitly.
 - API responses expose timestamps as UTC ISO 8601.
 
+## Map areas (Sekitar)
+
+- Admins draw **areas** in **Application → Area** (`sek_area`): `building`
+  (blue) or a non-administrative `area`/zone (green). Administrative regions
+  such as kecamatan/kelurahan are not used.
+- Coordinates are stored as MySQL `SRID 4326`. Watch the axis order: the
+  `POINT(x, y)` constructor expects `(lng, lat)`, while `ST_GeomFromText` WKT
+  expects `(lat lng)`; `ST_X` returns latitude and `ST_Y` longitude. Keep all
+  new spatial SQL consistent with this.
+- **Overlapping polygons are rejected** (`ST_Overlaps` / `ST_Contains` in
+  either direction); sharing only a border is allowed.
+- A business belongs to at most one active area through `sek_account.area_id`.
+  `Sek_area_model::assign_account()` recalculates it from
+  `sek_account_location` on every location change; `refresh_area()` re-evaluates
+  the businesses inside a polygon after create/edit; deleting an area releases
+  them (`area_id = NULL`) and resets the locks.
+- Admin overrides: `area_locked = 1` keeps a business in its area during
+  recalculation; `area_excluded = 1` keeps it out of every area (separate map
+  icon). Use the controls on the area detail page.
+- The mobile map groups members into one icon and lists them through
+  `GET /api/v1/areas` + `GET /api/v1/areas/{id}/businesses`; `GET /api/v1/nearby`
+  carries `area_id` and `unit_label`. Do not hide members client-side only;
+  the stored `area_id` is the source of truth.
+- The menu is not granted automatically (`app_role_menu` / `sys_tenant_menu`).
+  Grant `sek_areas` with its `_add`, `_update`, `_delete`, `_assign` accesses in
+  **System → Tenant/Role Menu Access** after deploying.
+- Cosmetic map tiles in the CMS use the vendored Leaflet under
+  `web/assets/vendor/leaflet/` with public Google road tiles (no API key).
+
 ## Project conventions
 
 - Application code is under `web/application/` (`controllers`, `models`,

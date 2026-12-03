@@ -421,7 +421,7 @@ class Sek_accounts extends Sek_api_base
         }
 
         $fields = array();
-        foreach (array('display_name' => 120, 'bio' => 500, 'address' => 255, 'phone' => 32) as $key => $max) {
+        foreach (array('display_name' => 120, 'bio' => 500, 'address' => 255, 'phone' => 32, 'unit_label' => 60) as $key => $max) {
             if (!array_key_exists($key, $body)) {
                 continue;
             }

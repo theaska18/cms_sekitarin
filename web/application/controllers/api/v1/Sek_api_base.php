@@ -136,6 +136,10 @@ class Sek_api_base extends CI_Controller
             'handle' => (string) $account['handle'],
             'display_name' => (string) $account['display_name'],
             'bio' => isset($account['bio']) && $account['bio'] !== NULL ? (string) $account['bio'] : NULL,
+            'area_id' => !empty($account['area_id']) ? (int) $account['area_id'] : NULL,
+            'area_locked' => !empty($account['area_locked']),
+            'unit_label' => isset($account['unit_label']) && $account['unit_label'] !== NULL
+                ? (string) $account['unit_label'] : NULL,
             'avatar_media_id' => !empty($account['avatar_media_id']) ? (int) $account['avatar_media_id'] : NULL,
             'cover_media_id' => !empty($account['cover_media_id']) ? (int) $account['cover_media_id'] : NULL,
             'address' => isset($account['address']) && $account['address'] !== NULL ? (string) $account['address'] : NULL,

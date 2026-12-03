@@ -83,6 +83,9 @@ $route['api/v1/geocode/reverse'] = 'api/v1/sek_geocode/reverse';
 $route['api/v1/me/favorite-places/(:num)'] = 'api/v1/sek_favorites/show/$1';
 $route['api/v1/me/favorite-places'] = 'api/v1/sek_favorites/index';
 $route['api/v1/nearby'] = 'api/v1/sek_places/nearby';
+$route['api/v1/areas/(:num)/businesses'] = 'api/v1/sek_areas/businesses/$1';
+$route['api/v1/areas/(:num)'] = 'api/v1/sek_areas/show/$1';
+$route['api/v1/areas'] = 'api/v1/sek_areas/index';
 $route['api/v1/feed'] = 'api/v1/sek_posts/feed';
 $route['api/v1/posts/(:num)/like'] = 'api/v1/sek_posts/like/$1';
 $route['api/v1/posts/(:num)/comments'] = 'api/v1/sek_posts/comments/$1';
@@ -176,6 +179,15 @@ $route['admin/finance/(:any)'] = 'admin_finance/index/$1';
 
 // Sekitar identity verification (manual review in the CMS).
 // Sekitar account reports (review, block, reactivate).
+$route['admin/application/areas/preview'] = 'admin_areas/areas_preview';
+$route['admin/application/areas/new'] = 'admin_areas/areas_form';
+$route['admin/application/areas/save'] = 'admin_areas/areas_save';
+$route['admin/application/areas/(:num)/save'] = 'admin_areas/areas_save/$1';
+$route['admin/application/areas/(:num)/delete'] = 'admin_areas/areas_delete/$1';
+$route['admin/application/areas/(:num)/assign'] = 'admin_areas/areas_assign/$1';
+$route['admin/application/areas/(:num)/edit'] = 'admin_areas/areas_form/$1';
+$route['admin/application/areas/(:num)'] = 'admin_areas/areas_detail/$1';
+$route['admin/application/areas'] = 'admin_areas/areas_index';
 $route['admin/application/reports/(:num)/block'] = 'admin_reports/reports_block/$1';
 $route['admin/application/reports/(:num)/activate'] = 'admin_reports/reports_activate/$1';
 $route['admin/application/reports/(:num)/resolve'] = 'admin_reports/reports_resolve/$1';
