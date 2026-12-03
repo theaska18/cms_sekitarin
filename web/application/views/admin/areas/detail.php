@@ -166,6 +166,59 @@ $anchor_lng = $area['anchor_lng'] !== NULL ? (float) $area['anchor_lng'] : NULL;
             </div>
         </nav>
     <?php endif; ?>
+
+    <section class="mt-8">
+        <h2 class="text-xl font-bold tracking-tight text-slate-950"><?= html_escape($t('sek_areas_reports', 'Area reports')) ?></h2>
+        <p class="mt-1 text-sm text-slate-600"><?= html_escape($t('sek_areas_reports_intro', 'Reports sent from the app when an area name changed, the building was demolished, or the location is wrong.')) ?></p>
+        <?php
+        $reason_labels = array(
+            'name' => $t('sek_areas_reason_name', 'Building name is incorrect'),
+            'missing' => $t('sek_areas_reason_missing', 'Building no longer exists'),
+            'location' => $t('sek_areas_reason_location', 'Area location is wrong'),
+            'other' => $t('sek_areas_reason_other', 'Other'),
+        );
+        $area_reports = isset($area_reports) ? $area_reports : array();
+        ?>
+        <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3"><?= html_escape($t('sek_areas_report_reason', 'Reason')) ?></th>
+                        <th class="px-4 py-3"><?= html_escape($t('sek_areas_report_note', 'Note')) ?></th>
+                        <th class="px-4 py-3"><?= html_escape($t('sek_areas_report_reporter', 'Reporter')) ?></th>
+                        <th class="px-4 py-3"><?= html_escape($t('sek_areas_report_created', 'When')) ?></th>
+                        <th class="px-4 py-3"><?= html_escape($t('sek_areas_status', 'Status')) ?></th>
+                        <th class="px-4 py-3 text-right"><?= html_escape($t('sek_areas_actions', 'Actions')) ?></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    <?php if (empty($area_reports)): ?>
+                        <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500"><?= html_escape($t('sek_areas_reports_empty', 'No reports.')) ?></td></tr>
+                    <?php endif; ?>
+                    <?php foreach ($area_reports as $report): ?>
+                        <tr class="align-top">
+                            <td class="px-4 py-3"><?= html_escape($reason_labels[$report['reason']] ?? (string) $report['reason']) ?></td>
+                            <td class="max-w-xs px-4 py-3 text-slate-600"><?= html_escape((string) ($report['note'] ?? '')) ?></td>
+                            <td class="px-4 py-3">
+                                <div class="font-medium text-slate-800"><?= html_escape((string) $report['reporter_name']) ?></div>
+                                <div class="text-xs text-slate-500"><?= html_escape((string) $report['reporter_email']) ?></div>
+                            </td>
+                            <td class="whitespace-nowrap px-4 py-3"><time data-local-datetime="<?= html_escape(app_utc_iso((string) $report['created_at'])) ?>"><?= html_escape((string) $report['created_at']) ?> UTC</time></td>
+                            <td class="px-4 py-3"><span class="inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold <?= $report['status'] === 'open' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800' ?>"><?= html_escape($t('sek_areas_report_status_' . $report['status'], ucfirst((string) $report['status']))) ?></span></td>
+                            <td class="px-4 py-3 text-right">
+                                <?php if ($report['status'] === 'open' && !empty($areas_can_update)): ?>
+                                    <form method="post" action="<?= html_escape($base . '/reports/' . (int) $report['report_id'] . '/resolve') ?>">
+                                        <input type="hidden" name="<?= html_escape($csrf_token_name) ?>" value="<?= html_escape($csrf_hash) ?>">
+                                        <button type="submit" class="min-h-8 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800"><?= html_escape($t('sek_areas_report_resolve', 'Mark resolved')) ?></button>
+                                    </form>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
 </main>
 <script src="/assets/vendor/leaflet/leaflet.js"></script>
 <script>

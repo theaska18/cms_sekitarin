@@ -18,6 +18,8 @@ class Admin_areas extends Admin
     {
         parent::__construct();
         $this->load->model('sek_area_model');
+        $this->load->library('finance_filter_panel');
+        $this->load->library('finance_list_table');
     }
 
     private function require_areas_access($access = '')
@@ -112,7 +114,7 @@ class Admin_areas extends Admin
         $page_count = max(1, (int) ceil($total / $this->per_page));
         $page = min($page, $page_count);
         $rows = $ready
-            ? $this->sek_area_model->list_admin($search, $type, $this->per_page, ($page - 1) * $this->per_page)
+            ? $this->sek_area_model->list_admin_page($search, 'updated_at', 'DESC', $this->per_page, ($page - 1) * $this->per_page)
             : array();
         $flash = $this->session->flashdata('admin_areas_status');
         $this->render_admin('admin/areas/index', 'sek_areas_heading', '/admin/application/areas', array(
@@ -123,8 +125,13 @@ class Admin_areas extends Admin
             'areas_page_count' => $page_count,
             'areas_total' => $total,
             'areas_ready' => $ready,
+            'areas_report_counts' => $ready ? $this->sek_area_model->open_report_counts() : array(),
+            'areas_open_reports' => $ready ? $this->sek_area_model->count_open_reports() : 0,
             'areas_status_key' => is_string($flash) ? $flash : '',
             'areas_can_add' => $this->has_admin_access_code('sek_areas_add'),
+            'area_reports' => $this->db->table_exists('sek_area_report')
+                ? $this->sek_area_model->reports_for_area((int) $area['area_id'], 30)
+                : array(),
             'areas_can_update' => $this->has_admin_access_code('sek_areas_update'),
             'areas_can_delete' => $this->has_admin_access_code('sek_areas_delete'),
             'areas_can_assign' => $this->has_admin_access_code('sek_areas_assign'),
@@ -272,6 +279,76 @@ class Admin_areas extends Admin
         $this->sek_area_model->refresh_admin_area((int) $area_id);
         $this->session->set_flashdata('admin_areas_status', 'geo_refreshed');
         redirect('/admin/application/areas/' . (int) $area_id);
+    }
+
+    /** Server-side DataTables endpoint for the area listing. */
+    public function areas_data()
+    {
+        $this->load->library('datatable_server');
+        if (!$this->has_admin_menu_code('sek_areas')) {
+            $this->datatable_server->error(403);
+            return;
+        }
+        if (!$this->ready()) {
+            $this->datatable_server->error(503);
+            return;
+        }
+        $this->datatable_server->respond(
+            array(1 => 'name', 2 => 'type', 3 => 'city_name', 4 => 'business_count', 5 => 'updated_at'),
+            function () {
+                return $this->sek_area_model->count_admin('');
+            },
+            function ($search) {
+                return $this->sek_area_model->count_admin($search);
+            },
+            function ($search, $length, $start, $order, $direction) {
+                return $this->sek_area_model->list_admin_page($search, $order, $direction, $length, $start);
+            },
+            array('max_length' => 200, 'max_search_length' => 120, 'default_order' => 'updated_at')
+        );
+    }
+
+    public function areas_reports()
+    {
+        if (!$this->require_areas_access()) {
+            return;
+        }
+        $filter = (string) $this->input->get('filter', TRUE);
+        if (!in_array($filter, array('open', 'resolved', 'all'), TRUE)) {
+            $filter = 'open';
+        }
+        $reports = $this->db->table_exists('sek_area_report')
+            ? $this->sek_area_model->all_reports($filter === 'all' ? '' : $filter)
+            : array();
+        $open = $this->db->table_exists('sek_area_report')
+            ? $this->sek_area_model->count_open_reports() : 0;
+        $resolved = $this->db->table_exists('sek_area_report')
+            ? $this->db->where('status', 'resolved')->count_all_results('sek_area_report') : 0;
+        $flash = $this->session->flashdata('admin_areas_status');
+        $this->render_admin('admin/areas/reports', 'sek_areas_heading', '/admin/application/areas', array(
+            'area_reports' => $reports,
+            'area_report_filter' => $filter,
+            'area_report_open' => $open,
+            'area_report_resolved' => $resolved,
+            'areas_status_key' => is_string($flash) ? $flash : '',
+            'areas_can_update' => $this->has_admin_access_code('sek_areas_update'),
+        ));
+    }
+
+    public function areas_report_resolve($report_id = 0)
+    {
+        if (!$this->require_areas_access('sek_areas_update')) {
+            return;
+        }
+        if (strtoupper((string) $this->input->method(TRUE)) !== 'POST') {
+            redirect('/admin/application/areas/reports');
+            return;
+        }
+        $admin_user_id = isset($this->current_user['user_id'])
+            ? (int) $this->current_user['user_id'] : NULL;
+        $this->sek_area_model->resolve_report((int) $report_id, $admin_user_id);
+        $this->session->set_flashdata('admin_areas_status', 'report_resolved');
+        redirect('/admin/application/areas/reports');
     }
 
     public function areas_delete($area_id = 0)

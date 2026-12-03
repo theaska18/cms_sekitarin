@@ -316,6 +316,12 @@ Android screenshots and update the landing content:
 - The menu is not granted automatically (`app_role_menu` / `sys_tenant_menu`).
   Grant `sek_areas` with its `_add`, `_update`, `_delete`, `_assign` accesses in
   **System → Tenant/Role Menu Access** after deploying.
+- Area listings use the shared **DataTables** setup (server-side
+  `areas_data`, `Finance_list_table`) with the three-dot action menu in the
+  **left** column, matching System → Property. Area reports
+  (`sek_area_report`, app `POST /areas/{id}/report`) are listed at
+  **Application → Area → Area reports** and can be marked resolved; the same
+  reports also appear on each area's detail page.
 - Bulk area seeding from OpenStreetMap lives in `tools/import_osm_areas.py`.
   It reads `.env`, queries Overpass for malls (`shop=mall`) and traditional
   markets (`amenity=marketplace`) in the configured major-city bounding boxes,

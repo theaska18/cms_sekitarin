@@ -139,13 +139,20 @@ class Sek_area_model extends CI_Model
 
     public function list_admin($search = '', $type = '', $limit = 50, $offset = 0)
     {
-        $sql = 'SELECT a.*, '
+        $sql = 'SELECT a.area_id, a.name, a.type, a.anchor_mode, a.country_name, a.country_code, '
+            . 'a.region_name, a.city_name, a.district_name, a.status, a.created_at, a.updated_at, '
             . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = "active") AS business_count '
             . 'FROM sek_area a WHERE a.status = "active"';
         $params = array();
         if ($search !== '') {
-            $sql .= ' AND a.name LIKE ?';
-            $params[] = '%' . $search . '%';
+            $sql .= ' AND (a.name LIKE ? OR a.city_name LIKE ? OR a.region_name LIKE ? '
+                . 'OR a.country_name LIKE ? OR a.district_name LIKE ?)';
+            $like = '%' . $search . '%';
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
         }
         if (in_array($type, $this->types(), TRUE)) {
             $sql .= ' AND a.type = ?';
@@ -478,6 +485,95 @@ class Sek_area_model extends CI_Model
         }
         $row = $this->db->query($sql, $params)->row_array();
         return is_array($row) ? (int) $row['total'] : 0;
+    }
+
+    /** Server-side DataTables page with an allow-listed order column. */
+    public function list_admin_page($search = '', $order = 'name', $direction = 'ASC', $limit = 50, $offset = 0)
+    {
+        $allowed = array('name', 'type', 'city_name', 'business_count', 'updated_at');
+        if (!in_array($order, $allowed, TRUE)) {
+            $order = 'name';
+        }
+        $direction = strtoupper($direction) === 'DESC' ? 'DESC' : 'ASC';
+        $sql = 'SELECT a.area_id, a.name, a.type, a.anchor_mode, a.country_name, a.country_code, '
+            . 'a.region_name, a.city_name, a.district_name, a.status, a.created_at, a.updated_at, '
+            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = "active") AS business_count '
+            . 'FROM sek_area a WHERE a.status = "active"';
+        $params = array();
+        if ($search !== '') {
+            $sql .= ' AND (a.name LIKE ? OR a.city_name LIKE ? OR a.region_name LIKE ? '
+                . 'OR a.country_name LIKE ? OR a.district_name LIKE ?)';
+            $like = '%' . $search . '%';
+            $params = array_merge($params, array($like, $like, $like, $like, $like));
+        }
+        $sql .= ' ORDER BY ' . $order . ' ' . $direction . ' LIMIT ? OFFSET ?';
+        $params[] = (int) $limit;
+        $params[] = (int) $offset;
+        return $this->db->query($sql, $params)->result_array();
+    }
+
+    public function reports_for_area($area_id, $limit = 50)
+    {
+        return $this->db->select('r.*, u.display_name AS reporter_name, u.email AS reporter_email')
+            ->from('sek_area_report r')
+            ->join('sek_user u', 'u.user_id = r.user_id', 'inner')
+            ->where('r.area_id', (int) $area_id)
+            ->order_by('r.created_at', 'DESC')
+            ->limit((int) $limit)
+            ->get()
+            ->result_array();
+    }
+
+    public function count_open_reports($area_id = 0)
+    {
+        if ($area_id > 0) {
+            $this->db->where('area_id', (int) $area_id);
+        }
+        return $this->db->where('status', 'open')->count_all_results('sek_area_report');
+    }
+
+    public function all_reports($filter = 'open', $limit = 200)
+    {
+        $sql = 'SELECT r.*, a.name AS area_name, a.city_name, a.country_name, '
+            . 'u.display_name AS reporter_name, u.email AS reporter_email '
+            . 'FROM sek_area_report r '
+            . 'INNER JOIN sek_area a ON a.area_id = r.area_id '
+            . 'INNER JOIN sek_user u ON u.user_id = r.user_id ';
+        if (in_array($filter, array('open', 'resolved'), TRUE)) {
+            $sql .= 'WHERE r.status = ? ';
+        }
+        $sql .= 'ORDER BY r.created_at DESC LIMIT ?';
+        $params = array();
+        if (in_array($filter, array('open', 'resolved'), TRUE)) {
+            $params[] = $filter;
+        }
+        $params[] = (int) $limit;
+        return $this->db->query($sql, $params)->result_array();
+    }
+
+    public function resolve_report($report_id, $admin_user_id = NULL)
+    {
+        $this->db->where('report_id', (int) $report_id)->update('sek_area_report', array(
+            'status' => 'resolved',
+            'resolved_at' => gmdate('Y-m-d H:i:s'),
+            'resolved_by' => $admin_user_id !== NULL ? (int) $admin_user_id : NULL,
+        ));
+        return TRUE;
+    }
+
+    /** Area id => open report count for the listing badge. */
+    public function open_report_counts()
+    {
+        $rows = $this->db->select('area_id, COUNT(*) AS total')
+            ->where('status', 'open')
+            ->group_by('area_id')
+            ->get('sek_area_report')
+            ->result_array();
+        $out = array();
+        foreach ($rows as $row) {
+            $out[(int) $row['area_id']] = (int) $row['total'];
+        }
+        return $out;
     }
 
     /**

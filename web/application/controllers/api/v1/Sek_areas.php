@@ -63,6 +63,49 @@ class Sek_areas extends Sek_api_base
         ));
     }
 
+    /** Report a wrong/removed area (e.g. renamed or demolished building). */
+    public function report($area_id = 0)
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $area = $this->sek_area_model->find((int) $area_id);
+        if (!is_array($area) || (string) $area['status'] !== 'active') {
+            $this->api_response->error('not_found', 'Area tidak ditemukan.', 404);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $reason = strtolower(trim((string) ($body['reason'] ?? 'other')));
+        if (!in_array($reason, array('name', 'missing', 'location', 'other'), TRUE)) {
+            $reason = 'other';
+        }
+        $note = trim((string) ($body['note'] ?? ''));
+        if (mb_strlen($note) > 500) {
+            $this->api_response->error('validation_error', 'Catatan maksimal 500 karakter.', 422);
+            return;
+        }
+        if (!$this->api_auth->rate_limit('area_report|' . (int) $area_id, 5, 3600, 300)) {
+            $this->api_response->error('rate_limited', 'Terlalu banyak laporan. Coba lagi nanti.', 429);
+            return;
+        }
+        $this->db->insert('sek_area_report', array(
+            'area_id' => (int) $area_id,
+            'user_id' => (int) $this->api_auth->user_id(),
+            'account_id' => $this->viewer_account_id(),
+            'reason' => $reason,
+            'note' => $note !== '' ? $note : NULL,
+            'status' => 'open',
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        $this->api_response->ok(array('status' => 'reported'));
+    }
+
     public function businesses($area_id = 0)
     {
         if (!$this->require_method('GET')) {
