@@ -47,3 +47,6 @@ $lang['ai_load_models'] = '从 API 加载模型';
 $lang['ai_models_loading'] = '正在加载模型…';
 $lang['ai_models_loaded_suffix'] = '个模型已找到。';
 $lang['ai_models_error'] = '无法加载模型。';
+
+$lang['ai_model_select_placeholder'] = '选择模型';
+$lang['ai_model_custom_option'] = '其他 / 手动输入…';

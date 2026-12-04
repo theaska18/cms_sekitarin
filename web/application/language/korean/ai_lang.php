@@ -47,3 +47,6 @@ $lang['ai_load_models'] = 'API에서 모델 불러오기';
 $lang['ai_models_loading'] = '모델 불러오는 중…';
 $lang['ai_models_loaded_suffix'] = '개의 모델을 찾았습니다.';
 $lang['ai_models_error'] = '모델을 불러오지 못했습니다.';
+
+$lang['ai_model_select_placeholder'] = '모델 선택';
+$lang['ai_model_custom_option'] = '기타 / 직접 입력…';

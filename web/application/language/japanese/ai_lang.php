@@ -47,3 +47,6 @@ $lang['ai_load_models'] = 'API からモデルを読み込む';
 $lang['ai_models_loading'] = 'モデルを読み込み中…';
 $lang['ai_models_loaded_suffix'] = '件のモデルが見つかりました。';
 $lang['ai_models_error'] = 'モデルを読み込めませんでした。';
+
+$lang['ai_model_select_placeholder'] = 'モデルを選択';
+$lang['ai_model_custom_option'] = 'その他 / 手動入力…';

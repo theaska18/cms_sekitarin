@@ -47,3 +47,6 @@ $lang['ai_load_models'] = 'تحميل الطرازات من API';
 $lang['ai_models_loading'] = 'جارٍ تحميل الطرازات…';
 $lang['ai_models_loaded_suffix'] = 'طراز تم العثور عليه.';
 $lang['ai_models_error'] = 'تعذر تحميل الطرازات.';
+
+$lang['ai_model_select_placeholder'] = 'اختر الطراز';
+$lang['ai_model_custom_option'] = 'أخرى / كتابة يدوية…';

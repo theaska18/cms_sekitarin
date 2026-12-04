@@ -47,3 +47,6 @@ $lang['ai_load_models'] = 'Cargar modelos desde la API';
 $lang['ai_models_loading'] = 'Cargando modelos…';
 $lang['ai_models_loaded_suffix'] = 'modelos encontrados.';
 $lang['ai_models_error'] = 'No se pudieron cargar los modelos.';
+
+$lang['ai_model_select_placeholder'] = 'Elegir modelo';
+$lang['ai_model_custom_option'] = 'Otro / escribir manualmente…';

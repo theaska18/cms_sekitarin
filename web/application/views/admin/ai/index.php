@@ -118,13 +118,22 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                 </div>
 
                 <div>
-                    <label for="ai-model" class="block text-sm font-semibold text-slate-800"><?= html_escape($t('ai_model', 'Model')) ?></label>
-                    <input id="ai-model" name="model" type="text" list="ai-model-options" value="<?= html_escape($model) ?>" placeholder="gpt-4o-mini" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
-                    <datalist id="ai-model-options">
-                        <?php foreach ($suggestions as $suggestion): ?>
-                            <option value="<?= html_escape($suggestion) ?>"></option>
+                    <label for="ai-model-select" class="block text-sm font-semibold text-slate-800"><?= html_escape($t('ai_model', 'Model')) ?></label>
+                    <select id="ai-model-select" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
+                        <option value="">— <?= html_escape($t('ai_model_select_placeholder', 'Pilih model')) ?> —</option>
+                        <?php
+                        $model_options = $suggestions;
+                        if ($model !== '' && !in_array($model, $model_options, TRUE)) {
+                            $model_options[] = $model;
+                        }
+                        foreach ($model_options as $option_model):
+                        ?>
+                            <option value="<?= html_escape($option_model) ?>" <?= $option_model === $model ? 'selected' : '' ?>><?= html_escape($option_model) ?></option>
                         <?php endforeach; ?>
-                    </datalist>
+                        <option value="__custom__"><?= html_escape($t('ai_model_custom_option', 'Lainnya / ketik manual…')) ?></option>
+                    </select>
+                    <input id="ai-model-manual" type="text" value="" placeholder="<?= html_escape($t('ai_model_custom', 'Type a model name')) ?>" class="mt-2 hidden w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
+                    <input id="ai-model" name="model" type="hidden" value="<?= html_escape($model) ?>">
                     <div class="mt-2 flex flex-wrap items-center gap-2">
                         <?php if ($can_update): ?>
                             <button type="button" id="ai-load-models" class="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50">
@@ -142,9 +151,51 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                 var providers = <?= json_encode($providers, JSON_UNESCAPED_SLASHES) ?>;
                 var select = document.getElementById('ai-provider');
                 var url = document.getElementById('ai-api-url');
+                var modelSelect = document.getElementById('ai-model-select');
+                var modelManual = document.getElementById('ai-model-manual');
                 var model = document.getElementById('ai-model');
-                var datalist = document.getElementById('ai-model-options');
-                if (!select || !url || !model || !datalist) return;
+                if (!select || !url || !modelSelect || !modelManual || !model) return;
+                var customLabel = <?= json_encode($t('ai_model_custom_option', 'Lainnya / ketik manual…')) ?>;
+                var placeholderLabel = <?= json_encode('— ' . $t('ai_model_select_placeholder', 'Pilih model') . ' —') ?>;
+                function toggleManual() {
+                    if (modelSelect.value === '__custom__') {
+                        modelManual.classList.remove('hidden');
+                        model.value = modelManual.value;
+                    } else {
+                        modelManual.classList.add('hidden');
+                        model.value = modelSelect.value;
+                    }
+                }
+                function renderModels(models) {
+                    var current = model.value;
+                    var list = (models || []).slice();
+                    if (current && current !== '__custom__' && list.indexOf(current) === -1) {
+                        list.unshift(current);
+                    }
+                    modelSelect.innerHTML = '';
+                    var empty = document.createElement('option');
+                    empty.value = '';
+                    empty.textContent = placeholderLabel;
+                    modelSelect.appendChild(empty);
+                    list.forEach(function (name) {
+                        var option = document.createElement('option');
+                        option.value = name;
+                        option.textContent = name;
+                        modelSelect.appendChild(option);
+                    });
+                    var custom = document.createElement('option');
+                    custom.value = '__custom__';
+                    custom.textContent = customLabel;
+                    modelSelect.appendChild(custom);
+                    if (current && list.indexOf(current) !== -1) {
+                        modelSelect.value = current;
+                    }
+                    toggleManual();
+                }
+                modelSelect.addEventListener('change', toggleManual);
+                modelManual.addEventListener('input', function () {
+                    if (modelSelect.value === '__custom__') model.value = modelManual.value;
+                });
                 var csrfName = <?= json_encode($csrf_name) ?>;
                 var csrfHash = <?= json_encode($csrf_hash) ?>;
                 var loadButton = document.getElementById('ai-load-models');
@@ -169,12 +220,7 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                             return response.json();
                         }).then(function (payload) {
                             if (payload.ok && payload.models && payload.models.length) {
-                                datalist.innerHTML = '';
-                                payload.models.forEach(function (name) {
-                                    var option = document.createElement('option');
-                                    option.value = name;
-                                    datalist.appendChild(option);
-                                });
+                                renderModels(payload.models);
                                 status.textContent = payload.models.length + ' <?= html_escape($t('ai_models_loaded_suffix', 'models found.')) ?>';
                             } else {
                                 status.textContent = <?= json_encode($t('ai_models_error', 'Could not load models.')) ?> + (payload.message ? ' — ' + payload.message : '');
@@ -191,12 +237,9 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                     url.readOnly = !provider.editable_url;
                     if (provider.url) url.value = provider.url;
                     if (!provider.editable_url) url.value = provider.url || '';
-                    datalist.innerHTML = '';
-                    (provider.models || []).forEach(function (name) {
-                        var option = document.createElement('option');
-                        option.value = name;
-                        datalist.appendChild(option);
-                    });
+                    model.value = '';
+                    modelManual.value = '';
+                    renderModels(provider.models || []);
                 });
             })();
             </script>

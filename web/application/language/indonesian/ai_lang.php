@@ -47,3 +47,6 @@ $lang['ai_load_models'] = 'Muat model dari API';
 $lang['ai_models_loading'] = 'Memuat model…';
 $lang['ai_models_loaded_suffix'] = 'model ditemukan.';
 $lang['ai_models_error'] = 'Gagal memuat model.';
+
+$lang['ai_model_select_placeholder'] = 'Pilih model';
+$lang['ai_model_custom_option'] = 'Lainnya / ketik manual…';
