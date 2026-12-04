@@ -359,6 +359,14 @@ Android screenshots and update the landing content:
   (`sekitar-push-pg`); the old MySQL push worker is stopped while the public
   host uses Postgres. Backups use `docker/pg_backup.sh` (`sekitar-backup-pg`)
   into `database_backup/pg/`.
+- **MySQL is quarantined (2026-12-04)**: the old app container is stopped and
+  the database keeps its volume without traffic. `cms-app`, `cms-db` and
+  `sekitar-push` use the `legacy-mysql` profile, so `docker compose up -d`
+  never starts them. The privacy-purge cron runs on `cms_sekitarin_app_pg`.
+  Final dump: `database_backup/mysql-final-*.sql.gz`; keep it and the `db_data`
+  volume for at least 30 days. Rollback:
+  `docker compose --profile legacy-mysql up -d cms-db cms-app` and point
+  Cloudflare back to 8088.
 
 ## Project conventions
 

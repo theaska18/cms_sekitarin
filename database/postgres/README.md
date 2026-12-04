@@ -73,3 +73,20 @@ The staging app is at <http://localhost:8089>. MySQL is untouched.
   PostgreSQL. Apply releases manually on the PostgreSQL stack.
 - Push notifications on PostgreSQL use `tools/push_worker_pg.php`; the old
   MySQL push worker is stopped while the public host uses PostgreSQL.
+
+## Cutover status (2026-12-04)
+
+- The public host serves PostgreSQL: `cms-app-pg` (8089) and `sekitar-ws`
+  (8090). `sekitar-push-pg` handles FCM and call expiry.
+- MySQL is quarantined, not deleted: `cms_sekitarin_app` is stopped and
+  `cms_sekitarin_db` keeps the data volume. The `cms-app`, `cms-db` and
+  `sekitar-push` services carry the `legacy-mysql` profile, so a plain
+  `docker compose up -d` never starts them.
+- A final logical dump is stored at
+  `database_backup/mysql-final-*.sql.gz` (written just before the old app was
+  stopped). Keep it and the `db_data` volume for at least 30 days.
+- The host cron for privacy maintenance now runs on the PostgreSQL app:
+  `docker exec cms_sekitarin_app_pg php /var/www/html/index.php sek_maintenance purge`.
+- Rollback: `docker compose --profile legacy-mysql up -d cms-db cms-app`, point
+  `sekitarin.ckamal.com` back to port 8088, and restart `sekitar-push` (MySQL)
+  while stopping `sekitar-push-pg`.
