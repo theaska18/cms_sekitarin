@@ -12,6 +12,7 @@ $can_update = !empty($ai_can_update);
 $enabled = !empty($ai_enabled);
 $has_key = !empty($ai_has_key);
 $masked = isset($ai_key_masked) ? (string) $ai_key_masked : '';
+$key_plain = isset($ai_key_plain) ? (string) $ai_key_plain : '';
 $api_url = isset($config['api_url']) ? (string) $config['api_url'] : '';
 $model = isset($config['model']) ? (string) $config['model'] : '';
 $last_status = isset($config['last_check_status']) ? (string) $config['last_check_status'] : '';
@@ -112,7 +113,7 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
 
                 <div>
                     <label for="ai-api-key" class="block text-sm font-semibold text-slate-800"><?= html_escape($t('ai_api_key', 'API key')) ?></label>
-                    <input id="ai-api-key" name="api_key" type="password" value="" autocomplete="new-password" placeholder="<?= $has_key ? html_escape($masked) : html_escape($t('ai_api_key_missing', 'No key saved yet.')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
+                    <input id="ai-api-key" name="api_key" type="text" value="<?= html_escape($key_plain) ?>" autocomplete="off" spellcheck="false" placeholder="<?= $has_key ? html_escape($masked) : html_escape($t('ai_api_key_missing', 'No key saved yet.')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
                     <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_api_key_keep', 'Leave blank to keep the saved key.')) ?></p>
                 </div>
 

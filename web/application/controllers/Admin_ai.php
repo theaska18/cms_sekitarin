@@ -96,8 +96,10 @@ class Admin_ai extends Admin
         $providers = $this->sek_ai_model->providers();
         $current_provider = is_array($config) && !empty($config['provider']) && isset($providers[$config['provider']])
             ? (string) $config['provider'] : 'custom';
+        $key_plain = is_array($config) ? $this->sek_ai_model->decrypt_secret($config['api_key_enc']) : NULL;
         $this->render_admin('admin/ai/index', 'sek_ai_config_heading', '/admin/application/ai', array(
             'ai_config' => is_array($config) ? $config : array(),
+            'ai_key_plain' => $key_plain !== NULL ? $key_plain : '',
             'ai_providers' => $providers,
             'ai_provider' => $current_provider,
             'ai_key_masked' => is_array($config) && !empty($config['api_key_masked'])
