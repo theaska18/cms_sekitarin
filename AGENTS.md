@@ -573,8 +573,8 @@ Every new menu must be added to `ops.xml` (or another group) **and** seeded into
   `20261204001600_sekitar_payments_menu.sql`.
 - **Commission & payouts:** completing a paid order posts
   `seller_payable → platform_revenue` using `sek_fee_rule` (percent + fixed,
-  clamped by min/max). Payout requests are created per driver account from
-  unpaid completed orders (`sek_payout` + `sek_payout_item`), move
+  clamped by min/max). Payout requests are created at **user level** (all driver/courier accounts
+  combined) from unpaid completed orders (`sek_payout` + `sek_payout_item`), move
   `seller_payable → payout_clearing`, and the CMS **Pencairan** menu
   (`sek_payouts`) marks them paid after the manual transfer
   (`payout_clearing → bank`). Orders switch `payout_status`

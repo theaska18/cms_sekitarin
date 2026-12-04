@@ -3,7 +3,12 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 require_once __DIR__ . '/Sek_api_base.php';
 
-/** Driver/courier earnings and payout requests (manual admin transfer first). */
+/**
+ * User-level earnings and payout requests.
+ *
+ * Earnings from every driver/courier business account owned by the signed-in
+ * user are aggregated into one balance, and a payout covers all of them.
+ */
 class Sek_payouts extends Sek_api_base
 {
     public function __construct()
@@ -12,55 +17,84 @@ class Sek_payouts extends Sek_api_base
         $this->load->model('sek_ledger_model');
     }
 
-    private function account_for($account_id)
+    private function driver_account_ids($user_id)
     {
-        $account = $this->sek_account_model->find((int) $account_id);
-        if (!is_array($account) || (string) $account['status'] === 'archived') {
-            $this->api_response->error('not_found', 'Akun tidak ditemukan.', 404);
-            return NULL;
+        $rows = $this->db->select('account_id')
+            ->where('user_id', (int) $user_id)
+            ->where('status', 'active')
+            ->group_start()
+                ->like('type_code', 'driver_', 'after')
+                ->or_where('type_code', 'courier')
+            ->group_end()
+            ->get('sek_account')->result_array();
+        $ids = array();
+        foreach ($rows as $row) {
+            $ids[] = (int) $row['account_id'];
         }
-        if ($this->sek_account_model->member_role((int) $account_id, (int) $this->api_auth->user_id()) === NULL) {
-            $this->api_response->error('forbidden', 'Tidak berhak pada akun ini.', 403);
-            return NULL;
-        }
-        return $account;
+        return $ids;
     }
 
-    public function earnings($account_id = 0)
+    public function earnings()
     {
         if (!$this->require_method('GET') || !$this->require_auth()) {
             return;
         }
-        $account = $this->account_for($account_id);
-        if ($account === NULL) {
+        $user_id = (int) $this->api_auth->user_id();
+        $ids = $this->driver_account_ids($user_id);
+        if (!$ids) {
+            $this->api_response->ok(array(
+                'summary' => array('available' => 0, 'processing' => 0, 'paid' => 0),
+                'accounts' => array(),
+                'orders' => array(),
+                'payouts' => array(),
+                'bank' => NULL,
+                'min_payout' => 10000,
+            ));
             return;
         }
+        $in = implode(',', array_fill(0, count($ids), '?'));
         $row = $this->db->query(
             "SELECT COALESCE(SUM(CASE WHEN payout_status = 'pending' THEN COALESCE(driver_price,requester_price,0) - platform_fee ELSE 0 END),0) AS available, "
             . "COALESCE(SUM(CASE WHEN payout_status = 'requested' THEN COALESCE(driver_price,requester_price,0) - platform_fee ELSE 0 END),0) AS processing, "
             . "COALESCE(SUM(CASE WHEN payout_status = 'paid' THEN COALESCE(driver_price,requester_price,0) - platform_fee ELSE 0 END),0) AS paid "
-            . "FROM sek_chat_order WHERE driver_account_id = ? AND status = 'selesai' AND payment_status = 'paid'",
-            array((int) $account_id)
+            . "FROM sek_chat_order WHERE driver_account_id IN ($in) AND status = 'selesai' AND payment_status = 'paid'",
+            $ids
         )->row_array();
         $summary = array(
             'available' => is_array($row) ? (int) $row['available'] : 0,
             'processing' => is_array($row) ? (int) $row['processing'] : 0,
             'paid' => is_array($row) ? (int) $row['paid'] : 0,
         );
+        $account_rows = $this->db->query(
+            "SELECT a.account_id, a.display_name, "
+            . "COALESCE(SUM(CASE WHEN o.payout_status = 'pending' THEN COALESCE(o.driver_price,o.requester_price,0) - o.platform_fee ELSE 0 END),0) AS available "
+            . "FROM sek_account a LEFT JOIN sek_chat_order o ON o.driver_account_id = a.account_id "
+            . "AND o.status = 'selesai' AND o.payment_status = 'paid' "
+            . "WHERE a.account_id IN ($in) GROUP BY a.account_id, a.display_name ORDER BY available DESC",
+            $ids
+        )->result_array();
         $orders = $this->db->select('o.order_id, o.end_label, o.distance_m, o.finished_at, o.payout_status, '
-                . 'COALESCE(o.driver_price,o.requester_price,0) AS amount, o.platform_fee')
+                . 'COALESCE(o.driver_price,o.requester_price,0) AS amount, o.platform_fee, a.display_name AS account_name')
             ->from('sek_chat_order o')
-            ->where('o.driver_account_id', (int) $account_id)
+            ->join('sek_account a', 'a.account_id = o.driver_account_id', 'left')
+            ->where_in('o.driver_account_id', $ids)
             ->where('o.status', 'selesai')->where('o.payment_status', 'paid')
             ->order_by('o.order_id', 'DESC')->limit(20)
             ->get()->result_array();
-        $payouts = $this->db->where('account_id', (int) $account_id)
+        $payouts = $this->db->where('user_id', $user_id)
             ->order_by('payout_id', 'DESC')->limit(20)
             ->get('sek_payout')->result_array();
-        $bank = $this->db->where('user_id', (int) $this->api_auth->user_id())->limit(1)
+        $bank = $this->db->where('user_id', $user_id)->limit(1)
             ->get('sek_payout_account')->row_array();
         $this->api_response->ok(array(
             'summary' => $summary,
+            'accounts' => array_map(function ($row) {
+                return array(
+                    'account_id' => (int) $row['account_id'],
+                    'display_name' => (string) $row['display_name'],
+                    'available' => (int) $row['available'],
+                );
+            }, $account_rows),
             'orders' => $this->order_rows($orders),
             'payouts' => $this->payout_rows($payouts),
             'bank' => is_array($bank) ? array(
@@ -73,26 +107,22 @@ class Sek_payouts extends Sek_api_base
         ));
     }
 
-    public function payouts($account_id = 0)
+    public function payouts()
     {
         if (!$this->require_method(array('GET', 'POST')) || !$this->require_auth()) {
             return;
         }
-        $account = $this->account_for($account_id);
-        if ($account === NULL) {
-            return;
-        }
         if (strtoupper((string) $this->input->method(TRUE)) === 'GET') {
-            $payouts = $this->db->where('account_id', (int) $account_id)
+            $payouts = $this->db->where('user_id', (int) $this->api_auth->user_id())
                 ->order_by('payout_id', 'DESC')->limit(50)
                 ->get('sek_payout')->result_array();
             $this->api_response->ok(array('data' => $this->payout_rows($payouts)));
             return;
         }
-        $this->create_payout($account);
+        $this->create_payout();
     }
 
-    private function create_payout($account)
+    private function create_payout()
     {
         $body = $this->body();
         if (!is_array($body)) {
@@ -106,12 +136,18 @@ class Sek_payouts extends Sek_api_base
             $this->api_response->error('validation_error', 'Data rekening tidak valid.', 422);
             return;
         }
+        $user_id = (int) $this->api_auth->user_id();
+        $ids = $this->driver_account_ids($user_id);
+        if (!$ids) {
+            $this->api_response->error('unprocessable', 'Tidak ada akun driver/kurir.', 422);
+            return;
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
         $rows = $this->db->query(
-            "SELECT o.order_id, COALESCE(o.driver_price,o.requester_price,0) AS amount, o.platform_fee "
-            . "FROM sek_chat_order o "
-            . "WHERE o.driver_account_id = ? AND o.status = 'selesai' AND o.payment_status = 'paid' "
-            . "AND o.payout_status = 'pending' FOR UPDATE",
-            array((int) $account['account_id'])
+            "SELECT o.order_id, o.driver_account_id, COALESCE(o.driver_price,o.requester_price,0) AS amount, o.platform_fee "
+            . "FROM sek_chat_order o WHERE o.driver_account_id IN ($in) AND o.status = 'selesai' "
+            . "AND o.payment_status = 'paid' AND o.payout_status = 'pending' FOR UPDATE",
+            $ids
         )->result_array();
         $available = 0;
         foreach ($rows as $row) {
@@ -123,10 +159,10 @@ class Sek_payouts extends Sek_api_base
         }
         $now = gmdate('Y-m-d H:i:s');
         $this->db->trans_start();
-        $bank = $this->db->where('user_id', (int) $this->api_auth->user_id())->limit(1)
+        $bank = $this->db->where('user_id', $user_id)->limit(1)
             ->get('sek_payout_account')->row_array();
         $bank_row = array(
-            'user_id' => (int) $this->api_auth->user_id(),
+            'user_id' => $user_id,
             'bank_code' => $bank_code,
             'bank_name' => mb_substr($bank_name, 0, 80),
             'account_number' => $number,
@@ -139,9 +175,10 @@ class Sek_payouts extends Sek_api_base
             $bank_row['created_at'] = $now;
             $this->db->insert('sek_payout_account', $bank_row);
         }
+        $first_account = (int) $rows[0]['driver_account_id'];
         $this->db->insert('sek_payout', array(
-            'user_id' => (int) $this->api_auth->user_id(),
-            'account_id' => (int) $account['account_id'],
+            'user_id' => $user_id,
+            'account_id' => $first_account,
             'amount' => $available,
             'fee' => 0,
             'status' => 'pending',
@@ -152,7 +189,7 @@ class Sek_payouts extends Sek_api_base
             'requested_at' => $now,
         ));
         $payout_id = (int) $this->db->insert_id();
-        $ids = array();
+        $order_ids = array();
         foreach ($rows as $row) {
             $amount = (int) $row['amount'] - (int) $row['platform_fee'];
             $this->db->insert('sek_payout_item', array(
@@ -160,10 +197,10 @@ class Sek_payouts extends Sek_api_base
                 'order_id' => (int) $row['order_id'],
                 'amount' => $amount,
             ));
-            $ids[] = (int) $row['order_id'];
+            $order_ids[] = (int) $row['order_id'];
         }
-        if ($ids) {
-            $this->db->where_in('order_id', $ids)->update('sek_chat_order', array(
+        if ($order_ids) {
+            $this->db->where_in('order_id', $order_ids)->update('sek_chat_order', array(
                 'payout_status' => 'requested',
                 'updated_at' => $now,
             ));
@@ -171,7 +208,7 @@ class Sek_payouts extends Sek_api_base
         $this->sek_ledger_model->post('payout', $payout_id, array(
             array('account' => 'seller_payable', 'debit' => $available, 'credit' => 0),
             array('account' => 'payout_clearing', 'debit' => 0, 'credit' => $available),
-        ), 'Pencairan akun #' . (int) $account['account_id']);
+        ), 'Pencairan user #' . $user_id);
         $this->db->trans_complete();
         if (!$this->db->trans_status()) {
             $this->api_response->error('server_error', 'Gagal membuat pencairan.', 500);
@@ -188,6 +225,7 @@ class Sek_payouts extends Sek_api_base
             $data[] = array(
                 'order_id' => (int) $row['order_id'],
                 'label' => (string) ($row['end_label'] ?? ''),
+                'account_name' => (string) ($row['account_name'] ?? ''),
                 'distance_m' => (int) $row['distance_m'],
                 'finished_at' => $this->utc($row['finished_at']),
                 'payout_status' => (string) $row['payout_status'],
