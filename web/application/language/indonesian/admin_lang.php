@@ -213,7 +213,7 @@ $lang['sek_business_verification_description'] = 'Tinjau verifikasi driver dan k
 $lang['sek_business_verification_focus'] = 'Pengajuan menunggu tinjauan, hasil AI, dan gambar dokumen lengkap.';
 
 $lang['sek_business_verification_heading'] = 'Verifikasi Bisnis';
-$lang['sek_business_verification_intro'] = 'Driver dan kurir mengunggah STNK, foto kendaraan dengan plat nomor terlihat, dan selfie bersama kendaraan. Plat yang didaftarkan harus sama dengan plat akun dan wajah harus cocok dengan identitas yang sudah terverifikasi.';
+$lang['sek_business_verification_intro'] = 'Semua akun bisnis diverifikasi di halaman ini. Saat ini driver dan kurir mengunggah STNK, foto kendaraan dengan plat terlihat, dan selfie bersama kendaraan; tipe bisnis lain menyusul dengan dokumen masing-masing.';
 $lang['sek_business_verification_account'] = 'Akun bisnis';
 $lang['sek_business_verification_owner'] = 'Pemilik';
 $lang['sek_business_verification_plate'] = 'Plat';

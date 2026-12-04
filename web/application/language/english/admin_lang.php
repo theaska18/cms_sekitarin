@@ -213,7 +213,7 @@ $lang['sek_business_verification_description'] = 'Review driver and courier veri
 $lang['sek_business_verification_focus'] = 'Submissions waiting for review, AI results, and full document images.';
 
 $lang['sek_business_verification_heading'] = 'Business verification';
-$lang['sek_business_verification_intro'] = 'Drivers and couriers upload their vehicle registration (STNK), a photo of the vehicle with the plate visible, and a selfie with the vehicle. The registered plate must match the account plate and the face must match the verified identity.';
+$lang['sek_business_verification_intro'] = 'All business accounts are verified on this page. Drivers and couriers currently upload their vehicle registration (STNK), a vehicle photo with the plate visible, and a selfie with the vehicle; other business types will follow with their own documents.';
 $lang['sek_business_verification_account'] = 'Business account';
 $lang['sek_business_verification_owner'] = 'Owner';
 $lang['sek_business_verification_plate'] = 'Plate';

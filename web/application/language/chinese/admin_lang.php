@@ -214,7 +214,7 @@ $lang['sek_business_verification_description'] = '审核司机和快递员的认
 $lang['sek_business_verification_focus'] = '待审核的申请、AI 结果和完整证件图片。';
 
 $lang['sek_business_verification_heading'] = 'Business verification';
-$lang['sek_business_verification_intro'] = 'Drivers and couriers upload their vehicle registration (STNK), a photo of the vehicle with the plate visible, and a selfie with the vehicle. The registered plate must match the account plate and the face must match the verified identity.';
+$lang['sek_business_verification_intro'] = '所有企业账户都在此页面认证。目前司机和快递员需上传车辆登记证、带车牌的车辆照片以及与车辆的合影；其他业务类型将陆续加入各自的证件。';
 $lang['sek_business_verification_account'] = 'Business account';
 $lang['sek_business_verification_owner'] = 'Owner';
 $lang['sek_business_verification_plate'] = 'Plate';

@@ -128,6 +128,17 @@ class Sek_ai_worker extends CI_Controller
             $this->sek_job_model->complete((int) $job['job_id'], 'skipped', 'owner_missing');
             return;
         }
+        $requirements = $this->sek_account_model->business_verify_requirements((string) $account['type_code']);
+        if (!is_array($requirements) || (string) ($requirements['kind'] ?? '') !== 'vehicle') {
+            // Other business types get their own AI reviewer.
+            $this->db->where('account_id', (int) $accountId)->update('sek_account', array(
+                'business_ai_status' => 'skipped',
+                'business_ai_reason' => 'Tipe bisnis ini belum memiliki pemeriksaan AI.',
+                'business_ai_checked_at' => gmdate('Y-m-d H:i:s'),
+            ));
+            $this->sek_job_model->complete((int) $job['job_id'], 'skipped', 'unsupported_kind');
+            return;
+        }
         $ai = $this->sek_ai_model->review_business_verification($account, $owner);
         $status = (string) ($ai['status'] ?? 'error');
         $reason = trim((string) ($ai['reason'] ?? ''));

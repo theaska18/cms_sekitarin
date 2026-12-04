@@ -158,6 +158,32 @@ class Sek_account_model extends CI_Model
         return $this->db->count_all_results('sek_account') > 0;
     }
 
+    /**
+     * Document requirements for business verification, per account type.
+     *
+     * Drivers/couriers are the first enabled group (vehicle documents). New
+     * business types only need a new entry here plus the columns that store
+     * their documents; the API, worker and CMS list are already generic.
+     * Returns NULL when the type has no verification flow yet.
+     */
+    public function business_verify_requirements($type_code)
+    {
+        $type = (string) $type_code;
+        if (strpos($type, 'driver_') === 0 || $type === 'courier') {
+            return array(
+                'kind' => 'vehicle',
+                'plate_required' => TRUE,
+                'documents' => array(
+                    'stnk_media_id' => 'STNK',
+                    'vehicle_photo_media_id' => 'Foto kendaraan (plat terlihat)',
+                    'vehicle_selfie_media_id' => 'Selfie dengan kendaraan',
+                ),
+            );
+        }
+        // TODO: food/service businesses (NIB, permit, storefront photo, ...).
+        return NULL;
+    }
+
     public function suggest_handle($seed, $scope = 'personal')
     {
         $base = strtolower((string) $seed);

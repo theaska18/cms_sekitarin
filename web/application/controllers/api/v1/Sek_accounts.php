@@ -396,7 +396,7 @@ class Sek_accounts extends Sek_api_base
         $this->api_response->json(array('account' => $payload), 201);
     }
 
-    /** Submit driver/business verification (STNK, vehicle photo, selfie). */
+    /** Submit business verification for the account's type-specific documents. */
     public function business_verification($account_id = 0)
     {
         if (!$this->require_method('POST') || !$this->require_auth()) {
@@ -406,9 +406,13 @@ class Sek_accounts extends Sek_api_base
         if ($account === NULL) {
             return;
         }
-        $type = (string) $account['type_code'];
-        if (strpos($type, 'driver_') !== 0 && $type !== 'courier') {
-            $this->api_response->error('unprocessable', 'Verifikasi bisnis saat ini hanya untuk akun driver/kurir.', 422);
+        $requirements = $this->sek_account_model->business_verify_requirements((string) $account['type_code']);
+        if (!is_array($requirements)) {
+            $this->api_response->error(
+                'unprocessable',
+                'Verifikasi bisnis untuk tipe akun ini belum tersedia.',
+                422
+            );
             return;
         }
         $owner = $this->sek_user_model->find((int) $account['user_id']);
@@ -420,12 +424,9 @@ class Sek_accounts extends Sek_api_base
         if ($body === NULL) {
             return;
         }
-        $mediaIds = array(
-            'stnk_media_id' => (int) ($body['stnk_media_id'] ?? 0),
-            'vehicle_photo_media_id' => (int) ($body['vehicle_photo_media_id'] ?? 0),
-            'vehicle_selfie_media_id' => (int) ($body['vehicle_selfie_media_id'] ?? 0),
-        );
-        foreach ($mediaIds as $key => $mediaId) {
+        $mediaIds = array();
+        foreach (array_keys($requirements['documents']) as $field) {
+            $mediaId = (int) ($body[$field] ?? 0);
             $media = $mediaId > 0
                 ? $this->db->where('media_id', $mediaId)->limit(1)->get('sek_media')->row_array()
                 : NULL;
@@ -433,23 +434,23 @@ class Sek_accounts extends Sek_api_base
                 || (int) $media['owner_user_id'] !== (int) $this->api_auth->user_id()
                 || (string) $media['purpose'] !== 'document'
                 || strpos((string) $media['mime'], 'image/') !== 0) {
-                $this->api_response->error('validation_error', 'Foto ' . $key . ' tidak valid.', 422);
+                $this->api_response->error('validation_error', 'Foto ' . $field . ' tidak valid.', 422);
+                return;
+            }
+            $mediaIds[$field] = $mediaId;
+        }
+        if (!empty($requirements['plate_required'])) {
+            $plate = strtoupper(preg_replace('/[^A-Za-z0-9 ]+/', '', trim((string) ($body['vehicle_plate'] ?? ''))));
+            $accountPlate = strtoupper((string) ($account['vehicle_plate'] ?? ''));
+            if ($plate === '' || $plate !== $accountPlate) {
+                $this->api_response->error('validation_error', 'Plat nomor harus sama dengan plat di pengaturan akun.', 422);
                 return;
             }
         }
-        $plate = strtoupper(preg_replace('/[^A-Za-z0-9 ]+/', '', trim((string) ($body['vehicle_plate'] ?? ''))));
-        $accountPlate = strtoupper((string) ($account['vehicle_plate'] ?? ''));
-        if ($plate === '' || $plate !== $accountPlate) {
-            $this->api_response->error('validation_error', 'Plat nomor harus sama dengan plat di pengaturan akun.', 422);
-            return;
-        }
         $now = gmdate('Y-m-d H:i:s');
-        $this->db->where('account_id', (int) $account['account_id'])->update('sek_account', array(
+        $fields = array(
             'business_verify_status' => 'pending',
             'business_verify_note' => NULL,
-            'stnk_media_id' => $mediaIds['stnk_media_id'],
-            'vehicle_photo_media_id' => $mediaIds['vehicle_photo_media_id'],
-            'vehicle_selfie_media_id' => $mediaIds['vehicle_selfie_media_id'],
             'business_verify_submitted_at' => $now,
             'business_ai_status' => 'queued',
             'business_ai_score' => NULL,
@@ -457,7 +458,13 @@ class Sek_accounts extends Sek_api_base
             'business_ai_checked_at' => NULL,
             'verified_at' => NULL,
             'updated_at' => $now,
-        ));
+        );
+        // Document columns are shared for now; the vehicle kind stores its
+        // three photos, later kinds add their own columns.
+        foreach ($mediaIds as $field => $mediaId) {
+            $fields[$field] = $mediaId;
+        }
+        $this->db->where('account_id', (int) $account['account_id'])->update('sek_account', $fields);
         $this->load->model('sek_job_model');
         $this->sek_job_model->enqueue('business_verification', (int) $account['account_id']);
         $this->api_response->json(array(

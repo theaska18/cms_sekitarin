@@ -510,9 +510,14 @@ Android screenshots and update the landing content:
 
 - **Business verification is separate from identity verification.** A personal
   identity approval only verifies the person's personal accounts; every business
-  account needs its own approval. Drivers/couriers submit `stnk_media_id`,
-  `vehicle_photo_media_id` (plate visible) and `vehicle_selfie_media_id` through
-  `POST /api/v1/accounts/{id}/business-verification`. The plate must equal
+  account needs its own approval. Requirements are per business type in
+  `Sek_account_model::business_verify_requirements()`; drivers/couriers
+  (`kind = vehicle`) submit `stnk_media_id`, `vehicle_photo_media_id` (plate
+  visible) and `vehicle_selfie_media_id` through
+  `POST /api/v1/accounts/{id}/business-verification`. New business types only
+  add an entry there (plus their document columns and AI reviewer branch); the
+  endpoint, worker, CMS list and badge logic are already generic. The CMS list
+  shows every non-personal account that has submitted, not just drivers. The plate must equal
   `sek_account.vehicle_plate`, the owner must already be identity-verified, and
   the worker (`business_verification` job) runs the AI reviewer. AI approves at
   confidence ≥ 0.6; rejects only a clear mismatch at ≥ 0.75 without

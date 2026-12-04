@@ -214,7 +214,7 @@ $lang['sek_business_verification_description'] = 'Revise la verificación de con
 $lang['sek_business_verification_focus'] = 'Solicitudes pendientes, resultados de la IA e imágenes de documentos.';
 
 $lang['sek_business_verification_heading'] = 'Business verification';
-$lang['sek_business_verification_intro'] = 'Drivers and couriers upload their vehicle registration (STNK), a photo of the vehicle with the plate visible, and a selfie with the vehicle. The registered plate must match the account plate and the face must match the verified identity.';
+$lang['sek_business_verification_intro'] = 'Todas las cuentas de negocio se verifican en esta página. Actualmente los conductores suben el permiso de circulación, una foto del vehículo con matrícula y un selfi con el vehículo; otros tipos de negocio se añadirán con sus propios documentos.';
 $lang['sek_business_verification_account'] = 'Business account';
 $lang['sek_business_verification_owner'] = 'Owner';
 $lang['sek_business_verification_plate'] = 'Plate';

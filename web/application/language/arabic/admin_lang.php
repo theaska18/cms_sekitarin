@@ -214,7 +214,7 @@ $lang['sek_business_verification_description'] = 'مراجعة تحقق السا
 $lang['sek_business_verification_focus'] = 'الطلبات المنتظرة ونتائج الذكاء الاصطناعي وصور المستندات.';
 
 $lang['sek_business_verification_heading'] = 'Business verification';
-$lang['sek_business_verification_intro'] = 'Drivers and couriers upload their vehicle registration (STNK), a photo of the vehicle with the plate visible, and a selfie with the vehicle. The registered plate must match the account plate and the face must match the verified identity.';
+$lang['sek_business_verification_intro'] = 'تُتحقق جميع الحسابات التجارية في هذه الصفحة. حاليًا يرفع السائقون تسجيل المركبة وصورة المركبة مع اللوحة وصورة شخصية مع المركبة؛ وستتبع أنواع الأنشطة الأخرى بمستنداتها.';
 $lang['sek_business_verification_account'] = 'Business account';
 $lang['sek_business_verification_owner'] = 'Owner';
 $lang['sek_business_verification_plate'] = 'Plate';

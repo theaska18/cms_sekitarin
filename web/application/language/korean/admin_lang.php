@@ -214,7 +214,7 @@ $lang['sek_business_verification_description'] = '기사 인증을 검토합니�
 $lang['sek_business_verification_focus'] = '검토 대기 중인 제출물, AI 결과, 전체 문서 이미지.';
 
 $lang['sek_business_verification_heading'] = 'Business verification';
-$lang['sek_business_verification_intro'] = 'Drivers and couriers upload their vehicle registration (STNK), a photo of the vehicle with the plate visible, and a selfie with the vehicle. The registered plate must match the account plate and the face must match the verified identity.';
+$lang['sek_business_verification_intro'] = '이 페이지에서 모든 비즈니스 계정을 인증합니다. 현재 기사는 차량 등록증, 번호판이 보이는 차량 사진, 차량과 함께 찍은 셀카를 제출하며 다른 업종은 자체 서류로 이어집니다.';
 $lang['sek_business_verification_account'] = 'Business account';
 $lang['sek_business_verification_owner'] = 'Owner';
 $lang['sek_business_verification_plate'] = 'Plate';

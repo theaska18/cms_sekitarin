@@ -103,7 +103,7 @@ class Admin_verification extends Admin
         $this->db->select('a.*, u.display_name AS owner_name, u.email AS owner_email, u.identity_status')
             ->from('sek_account a')
             ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
-            ->where_in('a.type_code', array('driver_motor', 'driver_mobil', 'courier'))
+            ->where('a.type_code <>', 'personal')
             ->where('a.business_verify_status <>', 'none')
             ->order_by('a.business_verify_submitted_at', 'DESC');
         if ($status !== 'all') {
