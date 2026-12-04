@@ -466,9 +466,16 @@ class Sek_ai_model extends CI_Model
         $body = array(
             'model' => (string) $config['model'],
             'temperature' => 0,
-            'max_tokens' => 500,
+            'max_tokens' => 4000,
             'messages' => $messages,
         );
+        $provider = isset($config['provider']) ? (string) $config['provider'] : '';
+        if (in_array($provider, array('opencode', 'opencode_go'), TRUE)
+            && stripos((string) $config['model'], 'deepseek') !== FALSE) {
+            // OpenCode's DeepSeek reasoning can consume the whole budget and
+            // leave the visible JSON empty; low effort keeps room for content.
+            $body['reasoning_effort'] = 'low';
+        }
         $handle = curl_init($endpoint);
         curl_setopt_array($handle, array(
             CURLOPT_POST => TRUE,
@@ -499,17 +506,29 @@ class Sek_ai_model extends CI_Model
             return array('ok' => FALSE, 'status' => $status, 'content' => '', 'error' => mb_substr($message, 0, 250));
         }
         $content = '';
-        if (is_array($decoded) && isset($decoded['choices'][0]['message']['content'])) {
-            $content = $decoded['choices'][0]['message']['content'];
-            if (is_array($content)) {
-                $texts = array();
-                foreach ($content as $part) {
-                    if (is_array($part) && isset($part['text'])) {
-                        $texts[] = (string) $part['text'];
+        $reasoning = '';
+        if (is_array($decoded) && isset($decoded['choices'][0]['message'])) {
+            $message = $decoded['choices'][0]['message'];
+            if (isset($message['content'])) {
+                $content = $message['content'];
+                if (is_array($content)) {
+                    $texts = array();
+                    foreach ($content as $part) {
+                        if (is_array($part) && isset($part['text'])) {
+                            $texts[] = (string) $part['text'];
+                        }
                     }
+                    $content = implode("\n", $texts);
                 }
-                $content = implode("\n", $texts);
             }
+            if (isset($message['reasoning_content'])) {
+                $reasoning = (string) $message['reasoning_content'];
+            }
+        }
+        if (trim((string) $content) === '' && $reasoning !== '') {
+            // Reasoning models (e.g. DeepSeek on OpenCode Go) may leave the
+            // visible content empty while the JSON decision is in reasoning.
+            $content = $reasoning;
         }
         if (trim((string) $content) === '') {
             return array('ok' => FALSE, 'status' => $status, 'content' => '', 'error' => 'Respons AI kosong.');

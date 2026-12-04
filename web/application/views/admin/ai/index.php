@@ -184,7 +184,6 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                         }).finally(function () {
                             loadButton.disabled = false;
                         });
-                        });
                     });
                 }
                 select.addEventListener('change', function () {
