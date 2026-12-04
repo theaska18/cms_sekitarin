@@ -252,8 +252,8 @@ class Sek_ai_model extends CI_Model
         $this->load->model('sek_identity_model');
         $full_nik = $this->sek_identity_model->full_nik($verification);
         $document_type = isset($verification['document_type']) ? (string) $verification['document_type'] : 'ktp';
-        $document_label = $document_type === 'sim' ? 'SIM (surat izin mengemudi)' : 'e-KTP';
-        $number_label = $document_type === 'sim' ? 'Nomor SIM' : 'NIK';
+        $document_label = $document_type === 'sim' ? 'SIM (driver license)' : 'kartu identitas (KTP/ID card)';
+        $number_label = $document_type === 'sim' ? 'Nomor SIM' : 'Nomor identitas';
         $data = $number_label . ': ' . ($full_nik !== NULL && $full_nik !== '' ? (string) $full_nik : (string) $verification['nik_masked'])
             . "\nNama: " . (string) $verification['full_name']
             . "\nTanggal lahir: " . (string) ($verification['birth_date'] ?: '-');

@@ -400,8 +400,9 @@ Android screenshots and update the landing content:
   content, `Authorization: Bearer`). `Sek_ai_model::review()` sends the e-KTP
   and selfie images plus the submitted NIK/name/birth date and expects strict
   JSON `{verified, confidence, nik_match, face_match, reason}`.
-- Identity verification accepts `document_type=ktp|sim`; e-KTP numbers must be
-  16 digits, SIM numbers 8–20 digits. The number is stored in the existing
+- Identity verification accepts `document_type=ktp|sim`; identity-card numbers
+  must be 16 digits, driver-license numbers 8–20 digits. Use neutral wording
+  (identity card / driver license) in UI copy because the app is international. The number is stored in the existing
   encrypted NIK fields and `sek_verification.document_type` /
   `sek_identity.document_type` record the document.
 - `POST /me/verification` calls the reviewer inline. `verified=true` with
