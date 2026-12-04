@@ -29,6 +29,7 @@ class Sek_notifier
             'created_at' => $now,
         ));
         $notification_id = (int) $this->CI->db->insert_id();
+        $this->publish_created($user_id, $type, $notification_id, FALSE);
 
         $devices = $this->CI->db->select('device_id, push_token')
             ->where('user_id', $user_id)
@@ -117,6 +118,7 @@ class Sek_notifier
                     'data_json' => $json,
                     'created_at' => $now,
                 ));
+            $this->publish_created($user_id, $type, (int) $existing['notification_id'], TRUE);
             return (int) $existing['notification_id'];
         }
 
@@ -130,8 +132,26 @@ class Sek_notifier
             'created_at' => $now,
         ));
         $notification_id = (int) $this->CI->db->insert_id();
+        $this->publish_created($user_id, $type, $notification_id, FALSE);
         $this->enqueue_push($user_id, $notification_id, $title, $body, $json, $now);
         return $notification_id;
+    }
+
+    /**
+     * Tell the owner's live sockets that an in-app notification changed so
+     * badges and the notification list update without polling.
+     */
+    private function publish_created($user_id, $type, $notification_id, $aggregate)
+    {
+        if ((int) $user_id <= 0) {
+            return;
+        }
+        $this->CI->load->library('sek_realtime');
+        $this->CI->sek_realtime->publish_user((int) $user_id, 'notification.created', array(
+            'notification_id' => (int) $notification_id,
+            'type' => (string) $type,
+            'aggregate' => (bool) $aggregate,
+        ));
     }
 
     private function enqueue_push($user_id, $notification_id, $title, $body, $json, $now)
