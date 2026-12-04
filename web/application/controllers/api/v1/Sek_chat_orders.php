@@ -597,11 +597,17 @@ class Sek_chat_orders extends Sek_api_base
             $this->api_response->error('unprocessable', 'Order belum disetujui.', 422);
             return;
         }
+        $now = gmdate('Y-m-d H:i:s');
         $this->update_order($order, array(
             'status' => 'selesai',
-            'finished_at' => gmdate('Y-m-d H:i:s'),
+            'finished_at' => $now,
+            'settled_at' => $now,
         ));
-        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+        $fee = $this->apply_commission($order);
+        $this->api_response->ok(array(
+            'order' => $this->payload($this->find((int) $order['order_id'])),
+            'platform_fee' => $fee,
+        ));
     }
 
     /** Requester rates the driver after completion; also updates the review. */
@@ -932,6 +938,43 @@ class Sek_chat_orders extends Sek_api_base
             ->join('sek_account a', 'a.account_id = o.driver_account_id', 'left')
             ->where('o.order_id', (int) $order_id)
             ->limit(1)->get()->row_array();
+    }
+
+    /** Deduct the platform commission from the seller payable on completion. */
+    private function apply_commission($order)
+    {
+        $amount = (int) ($order['driver_price'] ?? 0);
+        if ($amount <= 0) {
+            $amount = (int) ($order['requester_price'] ?? 0);
+        }
+        if ($amount <= 0) {
+            return 0;
+        }
+        $rule = $this->db->where('scope', 'order')->where('active', 1)
+            ->order_by('rule_id', 'ASC')->limit(1)
+            ->get('sek_fee_rule')->row_array();
+        if (!is_array($rule)) {
+            return 0;
+        }
+        $fee = (int) round($amount * ((float) $rule['percent'] / 100)) + (int) $rule['fixed'];
+        if ((int) $rule['min_fee'] > 0) {
+            $fee = max($fee, (int) $rule['min_fee']);
+        }
+        if ((int) $rule['max_fee'] > 0) {
+            $fee = min($fee, (int) $rule['max_fee']);
+        }
+        $fee = max(0, min($amount, $fee));
+        $this->db->where('order_id', (int) $order['order_id'])
+            ->update('sek_chat_order', array('platform_fee' => $fee));
+        if ($fee <= 0 || (string) ($order['payment_status'] ?? 'unpaid') !== 'paid') {
+            return $fee;
+        }
+        $this->load->model('sek_ledger_model');
+        $this->sek_ledger_model->post('order_commission', (int) $order['order_id'], array(
+            array('account' => 'seller_payable', 'debit' => $fee, 'credit' => 0),
+            array('account' => 'platform_revenue', 'debit' => 0, 'credit' => $fee),
+        ), 'Komisi order #' . (int) $order['order_id']);
+        return $fee;
     }
 
     private function is_driver($order)

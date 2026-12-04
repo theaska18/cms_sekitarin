@@ -429,6 +429,183 @@ class Admin_ops extends Admin
         redirect('/admin/ops/orders/' . (int) $order_id);
     }
 
+    // ---------------------------------------------------------------- payouts
+
+    private function payouts_config_filters()
+    {
+        return $this->filter_config('#ops-data-table', array(
+            array('type' => 'select', 'name' => 'status', 'label' => 'Status', 'options' => array(
+                'pending' => 'pending', 'processing' => 'processing', 'paid' => 'paid', 'failed' => 'failed',
+            )),
+            array('type' => 'text', 'name' => 'account', 'label' => 'Akun'),
+            array('type' => 'text', 'name' => 'bank', 'label' => 'Bank'),
+        ));
+    }
+
+    private function payouts_query($filters, $search = '', $length = NULL, $start = 0, $order = 'p.payout_id', $direction = 'DESC')
+    {
+        $this->db->select('p.*, a.display_name AS account_name, a.handle, a.type_code, u.display_name AS owner_name, u.email AS owner_email')
+            ->from('sek_payout p')
+            ->join('sek_account a', 'a.account_id = p.account_id', 'left')
+            ->join('sek_user u', 'u.user_id = p.user_id', 'left');
+        $this->apply_date($filters, 'p.', 'requested_at');
+        $status = $this->field($filters, 'status');
+        if ($status !== '') $this->db->where('p.status', $status);
+        $account = $this->field($filters, 'account');
+        if ($account !== '') {
+            $this->db->group_start()->like('a.display_name', $account)->or_like('a.handle', $account)->group_end();
+        }
+        $bank = $this->field($filters, 'bank');
+        if ($bank !== '') $this->db->like('p.bank_name', $bank);
+        if ($search !== '') {
+            $this->db->group_start()->like('a.display_name', $search)->or_like('a.handle', $search)
+                ->or_like('u.email', $search)->or_like('p.account_number', $search)->group_end();
+        }
+        if ($length === NULL) return (int) $this->db->count_all_results();
+        return $this->db->order_by($order, $direction)->limit((int) $length, (int) $start)->get()->result_array();
+    }
+
+    public function ops_payouts()
+    {
+        if (!$this->access('sek_payouts')) return;
+        $this->render_list('admin/ops/payouts', 'sek_payouts_heading', '/admin/ops/payouts',
+            $this->payouts_config_filters(),
+            array('ID', 'Akun', 'Pemilik', 'Nominal', 'Bank', 'Status', 'Diminta', ''),
+            array(
+                array('data' => 'payout_id', 'name' => 'p.payout_id', 'className' => 'whitespace-nowrap px-3 py-3 font-mono text-xs'),
+                array('data' => 'account_html', 'name' => 'a.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'owner_html', 'name' => 'u.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'amount', 'name' => 'p.amount', 'type' => 'money', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'bank_html', 'name' => 'p.bank_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'status_html', 'name' => 'p.status', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3'),
+                array('data' => 'requested_at', 'name' => 'p.requested_at', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'actions_html', 'name' => 'p.payout_id', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-right'),
+            ), '/admin/ops/payouts/data', array(
+                'ops_fee_link' => '/admin/ops/payouts/fee',
+            ));
+    }
+
+    public function ops_payouts_data()
+    {
+        if (!$this->has_admin_menu_code('sek_payouts')) { $this->datatable_server->error(403); return; }
+        $config = $this->payouts_config_filters();
+        $filters = $this->finance_filter_panel->filters($config);
+        $this->datatable_server->respond(
+            array(1 => 'p.payout_id', 2 => 'a.display_name', 3 => 'u.display_name', 4 => 'p.amount',
+                5 => 'p.bank_name', 6 => 'p.status', 7 => 'p.requested_at'),
+            function () use ($filters) { return $this->payouts_query($filters); },
+            function ($search) use ($filters) { return $this->payouts_query($filters, $search); },
+            function ($search, $length, $start, $order, $direction) use ($filters) {
+                $rows = $this->payouts_query($filters, $search, $length, $start, $order, $direction);
+                foreach ($rows as &$row) {
+                    $row['status_html'] = $this->badge($row['status']);
+                    $row['account_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['account_name'] ?? '') . '</div><div class="text-slate-400">@' . $this->esc($row['handle'] ?? '') . ' · ' . $this->esc($row['type_code'] ?? '') . '</div>';
+                    $row['owner_html'] = '<div>' . $this->esc($row['owner_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['owner_email'] ?? '') . '</div>';
+                    $row['bank_html'] = '<div>' . $this->esc($row['bank_name'] ?? '') . '</div><div class="font-mono text-slate-400">' . $this->esc($row['account_number'] ?? '') . '</div>';
+                    $row['actions_html'] = $this->action_menu('payout-' . (int) $row['payout_id'], array(
+                        '<a href="/admin/ops/payouts/' . (int) $row['payout_id'] . '" role="menuitem" class="flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none">Lihat detail</a>',
+                    ));
+                }
+                unset($row);
+                return $rows;
+            },
+            array('max_length' => 200, 'default_order' => 'p.payout_id')
+        );
+    }
+
+    public function ops_payout($payout_id = 0)
+    {
+        if (!$this->access('sek_payouts')) return;
+        $payout = $this->db->select('p.*, a.display_name AS account_name, a.handle, a.type_code, u.display_name AS owner_name, u.email AS owner_email')
+            ->from('sek_payout p')
+            ->join('sek_account a', 'a.account_id = p.account_id', 'left')
+            ->join('sek_user u', 'u.user_id = p.user_id', 'left')
+            ->where('p.payout_id', (int) $payout_id)->limit(1)->get()->row_array();
+        if (!is_array($payout)) { show_404(); return; }
+        $items = $this->db->select('i.*, o.end_label, o.finished_at, o.platform_fee')
+            ->from('sek_payout_item i')
+            ->join('sek_chat_order o', 'o.order_id = i.order_id', 'left')
+            ->where('i.payout_id', (int) $payout_id)->get()->result_array();
+        $this->render_admin('admin/ops/payout_detail', 'sek_payouts_heading', '/admin/ops/payouts', array(
+            'ops_payout' => $payout,
+            'ops_items' => $items,
+            'ops_can_update' => $this->has_admin_access_code('sek_payouts_update'),
+            'ops_status' => (string) $this->session->flashdata('admin_ops_status'),
+        ));
+    }
+
+    public function ops_payout_paid($payout_id = 0)
+    {
+        if (!$this->access('sek_payouts', 'sek_payouts_update') || !$this->require_post()) return;
+        $payout = $this->db->where('payout_id', (int) $payout_id)->limit(1)
+            ->get('sek_payout')->row_array();
+        if (!is_array($payout) || (string) $payout['status'] === 'paid') {
+            redirect('/admin/ops/payouts/' . (int) $payout_id);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->load->model('sek_ledger_model');
+        $this->db->trans_start();
+        $this->db->where('payout_id', (int) $payout_id)->update('sek_payout', array(
+            'status' => 'paid',
+            'processed_at' => $now,
+        ));
+        $items = $this->db->where('payout_id', (int) $payout_id)->get('sek_payout_item')->result_array();
+        $ids = array();
+        foreach ($items as $item) {
+            $ids[] = (int) $item['order_id'];
+        }
+        if ($ids) {
+            $this->db->where_in('order_id', $ids)->update('sek_chat_order', array(
+                'payout_status' => 'paid',
+                'updated_at' => $now,
+            ));
+        }
+        $this->sek_ledger_model->post('payout', (int) $payout_id, array(
+            array('account' => 'payout_clearing', 'debit' => (int) $payout['amount'], 'credit' => 0),
+            array('account' => 'bank', 'debit' => 0, 'credit' => (int) $payout['amount']),
+        ), 'Pencairan #' . (int) $payout_id . ' dibayar admin');
+        $this->db->trans_complete();
+        $this->session->set_flashdata('admin_ops_status', 'paid');
+        redirect('/admin/ops/payouts/' . (int) $payout_id);
+    }
+
+    public function ops_payout_fee()
+    {
+        if (!$this->access('sek_payouts')) return;
+        if (strtoupper((string) $this->input->method(TRUE)) === 'POST') {
+            if ($this->has_admin_access_code('sek_payouts_update')) {
+                $percent = max(0, min(100, (float) $this->input->post('percent', TRUE)));
+                $fixed = max(0, (int) $this->input->post('fixed', TRUE));
+                $min = max(0, (int) $this->input->post('min_fee', TRUE));
+                $max = max(0, (int) $this->input->post('max_fee', TRUE));
+                $rule = $this->db->where('scope', 'order')->order_by('rule_id', 'ASC')->limit(1)
+                    ->get('sek_fee_rule')->row_array();
+                $fields = array(
+                    'percent' => $percent, 'fixed' => $fixed,
+                    'min_fee' => $min, 'max_fee' => $max,
+                    'active' => 1, 'updated_at' => gmdate('Y-m-d H:i:s'),
+                );
+                if (is_array($rule)) {
+                    $this->db->where('rule_id', (int) $rule['rule_id'])->update('sek_fee_rule', $fields);
+                } else {
+                    $fields['scope'] = 'order';
+                    $fields['created_at'] = gmdate('Y-m-d H:i:s');
+                    $this->db->insert('sek_fee_rule', $fields);
+                }
+                $this->session->set_flashdata('admin_ops_status', 'fee_saved');
+            }
+            redirect('/admin/ops/payouts/fee');
+        }
+        $rule = $this->db->where('scope', 'order')->order_by('rule_id', 'ASC')->limit(1)
+            ->get('sek_fee_rule')->row_array();
+        $this->render_admin('admin/ops/payout_fee', 'sek_payouts_heading', '/admin/ops/payouts', array(
+            'ops_rule' => is_array($rule) ? $rule : array('percent' => 10, 'fixed' => 0, 'min_fee' => 0, 'max_fee' => 0),
+            'ops_can_update' => $this->has_admin_access_code('sek_payouts_update'),
+            'ops_status' => (string) $this->session->flashdata('admin_ops_status'),
+        ));
+    }
+
     // ---------------------------------------------------------------- payments
 
     private function payments_config_filters()

@@ -167,9 +167,9 @@ class Sek_payments extends Sek_api_base
         }
 
         $body = $this->body();
-        $channel = is_array($body) && !empty($body['channel']) ? strtoupper(trim((string) $body['channel'])) : 'VA';
+        $channel = is_array($body) && !empty($body['channel']) ? strtoupper(trim((string) $body['channel'])) : 'DA';
         if (!preg_match('/^[A-Z0-9]{2}$/', $channel)) {
-            $channel = 'VA';
+            $channel = 'DA';
         }
         $device = $this->api_auth->device();
         $email = '';
@@ -196,8 +196,8 @@ class Sek_payments extends Sek_api_base
         );
         $response = $this->http_json((string) $this->duitku['duitku_inquiry_url'], $payload);
         if (!is_array($response) || (string) ($response['statusCode'] ?? '') !== '00') {
-            $this->api_response->error('gateway_error',
-                (string) ($response['statusMessage'] ?? 'Gagal membuat pembayaran.'), 502);
+            $message = (string) ($response['statusMessage'] ?? ($response['Message'] ?? 'Gagal membuat pembayaran.'));
+            $this->api_response->error('gateway_error', $message !== '' ? $message : 'Gagal membuat pembayaran.', 502);
             return;
         }
         $payment_id = $this->sek_payment_model->create(array(
@@ -235,19 +235,45 @@ class Sek_payments extends Sek_api_base
         $this->api_response->ok(array('payment' => $this->payment_payload($payment)));
     }
 
-    /** Static channel list; Duitku's project may restrict some channels. */
+    /** Active channels for the merchant project (falls back to a safe list). */
     public function methods()
     {
         if (!$this->require_method('GET') || !$this->require_auth()) {
             return;
         }
-        $this->api_response->ok(array('data' => array(
-            array('code' => 'VA', 'name' => 'Virtual Account'),
-            array('code' => 'QRIS', 'name' => 'QRIS'),
-            array('code' => 'OV', 'name' => 'OVO'),
-            array('code' => 'DA', 'name' => 'DANA'),
-            array('code' => 'SP', 'name' => 'ShopeePay'),
-        )));
+        $fallback = array(
+            array('code' => 'DA', 'name' => 'DANA', 'fee' => 0),
+            array('code' => 'OV', 'name' => 'OVO', 'fee' => 0),
+            array('code' => 'SP', 'name' => 'ShopeePay QRIS', 'fee' => 0),
+        );
+        $merchant_code = (string) ($this->duitku['duitku_merchant_code'] ?? '');
+        $api_key = (string) ($this->duitku['duitku_api_key'] ?? '');
+        if ($merchant_code === '' || $api_key === '') {
+            $this->api_response->ok(array('data' => $fallback));
+            return;
+        }
+        $amount = 10000;
+        $datetime = gmdate('Y-m-d H:i:s');
+        $signature = hash_hmac('sha256', $merchant_code . $amount . $datetime, $api_key);
+        $response = $this->http_json((string) $this->duitku['duitku_methods_url'], array(
+            'merchantcode' => $merchant_code,
+            'amount' => $amount,
+            'datetime' => $datetime,
+            'signature' => $signature,
+        ));
+        $data = array();
+        if (is_array($response) && isset($response['paymentFee']) && is_array($response['paymentFee'])) {
+            foreach ($response['paymentFee'] as $method) {
+                $code = strtoupper((string) ($method['paymentMethod'] ?? ''));
+                if ($code === '') continue;
+                $data[] = array(
+                    'code' => $code,
+                    'name' => (string) ($method['paymentName'] ?? $code),
+                    'fee' => (int) ($method['totalFee'] ?? 0),
+                );
+            }
+        }
+        $this->api_response->ok(array('data' => $data ?: $fallback));
     }
 
     private function payment_payload($payment)

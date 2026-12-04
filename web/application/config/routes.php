@@ -130,6 +130,8 @@ $route['api/v1/orders/(:num)/payment'] = 'api/v1/sek_orders/payment/$1';
 $route['api/v1/orders/(:num)'] = 'api/v1/sek_orders/show/$1';
 $route['api/v1/orders'] = 'api/v1/sek_orders/index';
 $route['api/v1/accounts/search'] = 'api/v1/sek_accounts/search';
+$route['api/v1/accounts/(:num)/earnings'] = 'api/v1/sek_payouts/earnings/$1';
+$route['api/v1/accounts/(:num)/payouts'] = 'api/v1/sek_payouts/payouts/$1';
 $route['api/v1/accounts/(:num)/business-verification'] = 'api/v1/sek_accounts/business_verification/$1';
 $route['api/v1/accounts/(:num)/location'] = 'api/v1/sek_places/location/$1';
 $route['api/v1/accounts/(:num)/presence'] = 'api/v1/sek_places/presence/$1';
@@ -188,6 +190,11 @@ $route['admin/finance/(:any)'] = 'admin_finance/index/$1';
 
 // Sekitar identity verification (manual review in the CMS).
 // Sekitar account reports (review, block, reactivate).
+$route['admin/ops/payouts/data'] = 'admin_ops/ops_payouts_data';
+$route['admin/ops/payouts/fee'] = 'admin_ops/ops_payout_fee';
+$route['admin/ops/payouts/(:num)/paid'] = 'admin_ops/ops_payout_paid/$1';
+$route['admin/ops/payouts/(:num)'] = 'admin_ops/ops_payout/$1';
+$route['admin/ops/payouts'] = 'admin_ops/ops_payouts';
 $route['admin/ops/payments/data'] = 'admin_ops/ops_payments_data';
 $route['admin/ops/payments/(:num)'] = 'admin_ops/ops_payment/$1';
 $route['admin/ops/payments'] = 'admin_ops/ops_payments';
