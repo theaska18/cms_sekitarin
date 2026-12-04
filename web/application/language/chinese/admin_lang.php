@@ -209,6 +209,10 @@ $lang['admin_setting_save'] = '保存设置';
 $lang['admin_setting_saved'] = '语言偏好已保存。';
 $lang['admin_setting_invalid'] = '该语言不可用。请选择列表中的语言。';
 $lang['admin_sek_verification'] = 'Identity verification';
+$lang['admin_sek_business_verification'] = '企业认证';
+$lang['sek_business_verification_description'] = '审核司机和快递员的认证：车辆登记证、带车牌的车辆照片以及与车辆的合影。';
+$lang['sek_business_verification_focus'] = '待审核的申请、AI 结果和完整证件图片。';
+
 $lang['sek_business_verification_heading'] = 'Business verification';
 $lang['sek_business_verification_intro'] = 'Drivers and couriers upload their vehicle registration (STNK), a photo of the vehicle with the plate visible, and a selfie with the vehicle. The registered plate must match the account plate and the face must match the verified identity.';
 $lang['sek_business_verification_account'] = 'Business account';

@@ -208,6 +208,10 @@ $lang['admin_menu_access_save_error'] = 'Could not save the change. Please try a
 $lang['admin_finance_sales_invoice_inbox'] = 'Sales Invoice Integration';
 $lang['admin_finance_purchase_bill_inbox'] = 'Purchase Bill Integration';
 $lang['admin_sek_verification'] = 'Identity verification';
+$lang['admin_sek_business_verification'] = 'Business verification';
+$lang['sek_business_verification_description'] = 'Review driver and courier verification: vehicle registration, vehicle photo with plate, and a selfie with the vehicle.';
+$lang['sek_business_verification_focus'] = 'Submissions waiting for review, AI results, and full document images.';
+
 $lang['sek_business_verification_heading'] = 'Business verification';
 $lang['sek_business_verification_intro'] = 'Drivers and couriers upload their vehicle registration (STNK), a photo of the vehicle with the plate visible, and a selfie with the vehicle. The registered plate must match the account plate and the face must match the verified identity.';
 $lang['sek_business_verification_account'] = 'Business account';

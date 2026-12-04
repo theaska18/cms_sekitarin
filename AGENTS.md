@@ -517,7 +517,9 @@ Android screenshots and update the landing content:
   the worker (`business_verification` job) runs the AI reviewer. AI approves at
   confidence ≥ 0.6; rejects only a clear mismatch at ≥ 0.75 without
   `manual_review`; everything else stays pending for the CMS review at
-  `/admin/application/verification/business`.
+  `/admin/application/verification/business` (sidebar menu **Verifikasi Bisnis**,
+  code `sek_business_verification`; seed the tenant/role menu rows in the
+  migration whenever the manifest gains a menu).
 - **Badge colour comes from `verified` only.** `Sek_api_base::account_verified()`
   is the single source: personal accounts use the owner's identity status,
   business accounts use `business_verify_status = 'approved'`. Never compute the

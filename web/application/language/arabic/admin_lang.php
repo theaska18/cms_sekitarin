@@ -209,6 +209,10 @@ $lang['admin_setting_save'] = 'حفظ الإعدادات';
 $lang['admin_setting_saved'] = 'تم حفظ تفضيل اللغة.';
 $lang['admin_setting_invalid'] = 'تلك اللغة غير متاحة. اختر إحدى اللغات المدرجة.';
 $lang['admin_sek_verification'] = 'Identity verification';
+$lang['admin_sek_business_verification'] = 'التحقق من النشاط التجاري';
+$lang['sek_business_verification_description'] = 'مراجعة تحقق السائقين: تسجيل المركبة وصورة المركبة مع اللوحة وصورة شخصية مع المركبة.';
+$lang['sek_business_verification_focus'] = 'الطلبات المنتظرة ونتائج الذكاء الاصطناعي وصور المستندات.';
+
 $lang['sek_business_verification_heading'] = 'Business verification';
 $lang['sek_business_verification_intro'] = 'Drivers and couriers upload their vehicle registration (STNK), a photo of the vehicle with the plate visible, and a selfie with the vehicle. The registered plate must match the account plate and the face must match the verified identity.';
 $lang['sek_business_verification_account'] = 'Business account';

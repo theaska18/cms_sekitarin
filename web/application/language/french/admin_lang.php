@@ -209,6 +209,10 @@ $lang['admin_setting_save'] = 'Enregistrer les paramètres';
 $lang['admin_setting_saved'] = 'Votre préférence de langue a été enregistrée.';
 $lang['admin_setting_invalid'] = 'Cette langue n\'est pas disponible. Choisissez l\'une des langues proposées.';
 $lang['admin_sek_verification'] = 'Identity verification';
+$lang['admin_sek_business_verification'] = 'Vérification professionnelle';
+$lang['sek_business_verification_description'] = 'Examinez la vérification des chauffeurs : carte grise, photo du véhicule avec plaque et selfie avec le véhicule.';
+$lang['sek_business_verification_focus'] = 'Demandes en attente, résultats de l’IA et images des documents.';
+
 $lang['sek_business_verification_heading'] = 'Business verification';
 $lang['sek_business_verification_intro'] = 'Drivers and couriers upload their vehicle registration (STNK), a photo of the vehicle with the plate visible, and a selfie with the vehicle. The registered plate must match the account plate and the face must match the verified identity.';
 $lang['sek_business_verification_account'] = 'Business account';

@@ -49,6 +49,19 @@
         <access code="sek_verification_revoke" name="Revoke verification" />
     </menu>
 
+    <menu code="sek_business_verification"
+          name="Business verification"
+          label_key="admin_sek_business_verification"
+          icon="shield-check"
+          route="/admin/application/verification/business"
+          module_key="sek_business_verification"
+          module_description_key="sek_business_verification_description"
+          module_focus_key="sek_business_verification_focus"
+          sort_order="8"
+          status="active">
+        <access code="sek_verification_update" name="Review or reject business verification" />
+    </menu>
+
     <menu code="sek_reports"
           name="Account reports"
           label_key="admin_sek_reports"

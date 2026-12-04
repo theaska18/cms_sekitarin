@@ -208,6 +208,10 @@ $lang['admin_menu_access_save_error'] = 'Perubahan tidak dapat disimpan. Silakan
 $lang['admin_finance_sales_invoice_inbox'] = 'Integrasi Faktur Penjualan';
 $lang['admin_finance_purchase_bill_inbox'] = 'Integrasi Tagihan Pembelian';
 $lang['admin_sek_verification'] = 'Verifikasi Identitas';
+$lang['admin_sek_business_verification'] = 'Verifikasi Bisnis';
+$lang['sek_business_verification_description'] = 'Tinjau verifikasi driver dan kurir: STNK, foto kendaraan dengan plat, dan selfie bersama kendaraan.';
+$lang['sek_business_verification_focus'] = 'Pengajuan menunggu tinjauan, hasil AI, dan gambar dokumen lengkap.';
+
 $lang['sek_business_verification_heading'] = 'Verifikasi Bisnis';
 $lang['sek_business_verification_intro'] = 'Driver dan kurir mengunggah STNK, foto kendaraan dengan plat nomor terlihat, dan selfie bersama kendaraan. Plat yang didaftarkan harus sama dengan plat akun dan wajah harus cocok dengan identitas yang sudah terverifikasi.';
 $lang['sek_business_verification_account'] = 'Akun bisnis';

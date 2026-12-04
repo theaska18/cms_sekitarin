@@ -20,9 +20,19 @@ class Admin_verification extends Admin
         $this->load->model('sek_identity_model');
     }
 
-    private function require_verification_access($access = '')
+    private function require_verification_access($access = '', $menu = 'sek_verification')
     {
-        if (!$this->has_admin_menu_code('sek_verification')
+        $menus = $menu === 'sek_business_verification'
+            ? array('sek_business_verification', 'sek_verification')
+            : array((string) $menu);
+        $has_menu = FALSE;
+        foreach ($menus as $candidate) {
+            if ($this->has_admin_menu_code($candidate)) {
+                $has_menu = TRUE;
+                break;
+            }
+        }
+        if (!$has_menu
             || ($access !== '' && !$this->has_admin_access_code($access))) {
             $this->output->set_status_header(403);
             $this->render_admin('admin/user/access_denied', 'sek_verification_heading', '/admin/application/verification', array());
@@ -83,7 +93,7 @@ class Admin_verification extends Admin
 
     public function business_index()
     {
-        if (!$this->require_verification_access()) {
+        if (!$this->require_verification_access('', 'sek_business_verification')) {
             return;
         }
         $status = (string) $this->input->get('status', TRUE);
@@ -111,7 +121,7 @@ class Admin_verification extends Admin
 
     public function business_detail($account_id = 0)
     {
-        if (!$this->require_verification_access()) {
+        if (!$this->require_verification_access('', 'sek_business_verification')) {
             return;
         }
         $account = $this->db->select('a.*, u.display_name AS owner_name, u.email AS owner_email, u.identity_status')
@@ -140,7 +150,7 @@ class Admin_verification extends Admin
 
     public function business_media($account_id = 0, $kind = 'stnk')
     {
-        if (!$this->require_verification_access()) {
+        if (!$this->require_verification_access('', 'sek_business_verification')) {
             return;
         }
         $account = $this->db->where('account_id', (int) $account_id)->limit(1)->get('sek_account')->row_array();
@@ -172,7 +182,8 @@ class Admin_verification extends Admin
 
     public function business_approve($account_id = 0)
     {
-        if (!$this->require_verification_access('sek_verification_update') || !$this->require_post()) {
+        if (!$this->require_verification_access('sek_verification_update', 'sek_business_verification')
+            || !$this->require_post()) {
             return;
         }
         $account = $this->db->where('account_id', (int) $account_id)->limit(1)->get('sek_account')->row_array();
@@ -198,7 +209,8 @@ class Admin_verification extends Admin
 
     public function business_reject($account_id = 0)
     {
-        if (!$this->require_verification_access('sek_verification_update') || !$this->require_post()) {
+        if (!$this->require_verification_access('sek_verification_update', 'sek_business_verification')
+            || !$this->require_post()) {
             return;
         }
         $account = $this->db->where('account_id', (int) $account_id)->limit(1)->get('sek_account')->row_array();
