@@ -59,6 +59,16 @@ class Pages extends CI_Controller
         $this->render_page('terms', 'Terms of Service');
     }
 
+    public function refund()
+    {
+        $this->render_page('refund', 'Refund Policy');
+    }
+
+    public function product_policy()
+    {
+        $this->render_page('product_policy', 'Product Policy');
+    }
+
     public function login()
     {
         header('Location: /login', TRUE, 303);

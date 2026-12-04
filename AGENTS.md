@@ -550,6 +550,21 @@ Every new menu must be added to `ops.xml` (or another group) **and** seeded into
 `sys_tenant_menu`, `sys_tenant_menu_access`, `app_role_menu` and
 `app_role_menu_access` in a migration, otherwise it never appears in the sidebar.
 
+## Public legal pages
+
+The landing site must keep these pages online and linked from both footers
+(`views/pages/footer.php` and `views/welcome_message.php`) and from each other:
+
+- `/terms` — Syarat & Ketentuan
+- `/refund` — Kebijakan Pengembalian Dana
+- `/product-policy` — Kebijakan Produk & Layanan
+- `/privacy` — Kebijakan Privasi
+
+Payment providers review these pages. Keep refund timelines (3–14 business
+days), non-refundable channel fees, prohibited products, platform role and
+contact addresses accurate when the business changes. Company/legal details
+must match the entity that actually operates the service.
+
 ## Payments (Duitku)
 
 - Credentials live only in `.env` (`DUITKU_ENV`, `DUITKU_MERCHANT_CODE`,

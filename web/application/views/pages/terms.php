@@ -41,6 +41,8 @@ defined('BASEPATH') OR exit('No direct script access allowed');
         <h2 class="mt-6 text-xl font-semibold text-slate-900">6. Lokasi &amp; anti-penyalahgunaan</h2>
         <p class="mt-2 text-slate-700">Aplikasi dapat mendeteksi lokasi palsu atau perpindahan yang tidak wajar. Jika terdeteksi, status akun dapat ditandai dan akun driver/kurir dapat diblokir dari menerima order selama 24 jam. Penggunaan berulang dapat menyebabkan pembatasan lebih lama. Lokasi hanya dipakai sesuai Kebijakan Privasi.</p>
 
+        <p class="mt-2 text-slate-700">Pengembalian dana dan pembatalan mengikuti <a class="text-emerald-700 underline" href="/refund">Kebijakan Pengembalian Dana</a>. Jenis produk/jasa yang boleh ditawarkan diatur dalam <a class="text-emerald-700 underline" href="/product-policy">Kebijakan Produk</a>.</p>
+
         <h2 class="mt-6 text-xl font-semibold text-slate-900">7. Konten &amp; ulasan</h2>
         <p class="mt-2 text-slate-700">Anda bertanggung jawab atas konten yang diunggah. Ulasan harus berdasarkan pengalaman nyata. Kami dapat menyembunyikan ulasan yang melanggar, dan menghapus konten yang ilegal atau menyesatkan.</p>
 

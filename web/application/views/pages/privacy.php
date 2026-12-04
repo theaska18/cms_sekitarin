@@ -61,7 +61,7 @@ defined('BASEPATH') OR exit('No direct script access allowed');
         <p class="mt-2 text-slate-700">Perubahan kebijakan akan diumumkan di halaman ini dan, jika material, melalui aplikasi. Jika versi berubah, persetujuan baru akan diminta saat Anda mengirim verifikasi berikutnya.</p>
 
         <h2 class="mt-6 text-xl font-semibold text-slate-900">13. Kontak &amp; perjanjian</h2>
-        <p class="mt-2 text-slate-700">Pertanyaan atau permintaan hak subjek data: <a class="text-emerald-700 underline" href="mailto:privacy@ckamal.com">privacy@ckamal.com</a>. Penggunaan layanan juga tunduk pada <a class="text-emerald-700 underline" href="/terms">Syarat &amp; Ketentuan</a>.</p>
+        <p class="mt-2 text-slate-700">Pertanyaan atau permintaan hak subjek data: <a class="text-emerald-700 underline" href="mailto:privacy@ckamal.com">privacy@ckamal.com</a>. Penggunaan layanan juga tunduk pada <a class="text-emerald-700 underline" href="/terms">Syarat &amp; Ketentuan</a>, <a class="text-emerald-700 underline" href="/refund">Kebijakan Pengembalian Dana</a>, dan <a class="text-emerald-700 underline" href="/product-policy">Kebijakan Produk</a>.</p>
 
         <hr class="my-8 border-slate-200">
         <h2 class="text-xl font-semibold text-slate-900">English summary</h2>
