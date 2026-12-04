@@ -523,7 +523,11 @@ routes under `/admin/ops/...`). It contains:
   initializer (`adminOpsTable`). Do not hand-roll pagination or plain tables for
   these pages. Every data column needs a matching filter (text, select, range,
   date range, or flag); action HTML is rendered server-side and returned in an
-  `actions_html` field.
+  `actions_html` field. Row actions use the Property-style three-dot menu
+  (`assets/js/admin-ops-actions.js`, `data-ops-actions-*`) and page shells copy
+  the Property list/form layout (breadcrumb, `text-3xl`/`text-4xl` heading,
+  `mb-8` header row, `finance_filter_panel`, `finance_list_table`, sticky form
+  footer).
 - **Verifikasi Identitas**, **Verifikasi Bisnis**, **Blokir GPS**, **Laporan
   Akun**, **Area**, and **AI Configuration** — moved here from Application on
   request; their routes and access codes are unchanged.

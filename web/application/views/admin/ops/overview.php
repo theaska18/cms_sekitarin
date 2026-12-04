@@ -18,16 +18,16 @@ $recent = isset($ops_recent_orders) ? $ops_recent_orders : array();
 ?>
 <main class="-mx-4 w-[calc(100%+2rem)] px-4 py-6 sm:mx-auto sm:w-full sm:max-w-7xl sm:px-6 sm:py-8 lg:px-8">
     <nav aria-label="Breadcrumb" class="mb-5 text-sm text-slate-500"><ol class="flex flex-wrap items-center gap-2"><li><?= html_escape($t('operational', 'Operations')) ?></li><li aria-hidden="true">/</li><li aria-current="page" class="font-medium text-slate-800"><?= html_escape($t('sek_overview_heading', 'Overview')) ?></li></ol></nav>
-    <header class="mb-6 max-w-3xl"><h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl"><?= html_escape($t('sek_overview_heading', 'Overview')) ?></h1><p class="mt-2 text-base leading-7 text-slate-600"><?= html_escape($t('sek_overview_intro', 'Live health of the Sekitarin app.')) ?></p></header>
+    <header class="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between"><div class="max-w-2xl"><h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl"><?= html_escape($t('sek_overview_heading', 'Overview')) ?></h1><p class="mt-2 text-base leading-7 text-slate-600"><?= html_escape($t('sek_overview_intro', 'Live health of the Sekitarin app.')) ?></p></div></header>
     <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <?php foreach ($cards as $card): ?>
-            <div class="rounded-xl border border-slate-200 bg-white p-4">
+            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div class="text-xs font-semibold uppercase tracking-wide text-slate-500"><?= html_escape($t($card[0], $card[1])) ?></div>
                 <div class="mt-1 text-2xl font-bold text-slate-950"><?= html_escape((string) $card[2]) ?></div>
             </div>
         <?php endforeach; ?>
     </section>
-    <section class="mt-6 rounded-xl border border-slate-200 bg-white p-5">
+    <section class="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 class="text-lg font-semibold text-slate-900"><?= html_escape($t('sek_overview_recent', 'Recent orders')) ?></h2>
         <?php if (!$recent): ?><p class="mt-2 text-sm text-slate-500"><?= html_escape($t('sek_overview_empty', 'No orders yet.')) ?></p><?php else: ?>
         <table class="mt-3 min-w-full divide-y divide-slate-200 text-sm">

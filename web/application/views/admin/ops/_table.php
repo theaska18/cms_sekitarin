@@ -14,7 +14,7 @@ $top_html = isset($ops_top_html) ? (string) $ops_top_html : '';
             <li aria-current="page" class="font-medium text-slate-800"><?= html_escape($crumb) ?></li>
         </ol>
     </nav>
-    <header class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <header class="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div class="max-w-2xl">
             <h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl"><?= html_escape($heading) ?></h1>
             <?php if ($intro !== ''): ?><p class="mt-2 text-base leading-7 text-slate-600"><?= html_escape($intro) ?></p><?php endif; ?>
@@ -36,6 +36,7 @@ $top_html = isset($ops_top_html) ? (string) $ops_top_html : '';
 <script src="/assets/js/vendor/jquery.min.js?v=<?= filemtime(FCPATH . 'assets/js/vendor/jquery.min.js') ?>"></script>
 <script src="/assets/js/vendor/datatables.min.js?v=<?= filemtime(FCPATH . 'assets/js/vendor/datatables.min.js') ?>"></script>
 <script src="/assets/js/admin-datatables.js?v=<?= is_file(FCPATH . 'assets/js/admin-datatables.js') ? filemtime(FCPATH . 'assets/js/admin-datatables.js') : '1' ?>"></script>
+<script src="/assets/js/admin-ops-actions.js?v=<?= is_file(FCPATH . 'assets/js/admin-ops-actions.js') ? filemtime(FCPATH . 'assets/js/admin-ops-actions.js') : '1' ?>"></script>
 <script src="/assets/js/admin-ops-datatables.js?v=<?= is_file(FCPATH . 'assets/js/admin-ops-datatables.js') ? filemtime(FCPATH . 'assets/js/admin-ops-datatables.js') : '1' ?>"></script>
 <script>
 window.adminOpsTable('#<?= html_escape($table_id) ?>', {

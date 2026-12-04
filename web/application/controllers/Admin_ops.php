@@ -130,6 +130,31 @@ class Admin_ops extends Admin
             . $this->esc($this->status_label($value)) . '</span>';
     }
 
+    /**
+     * Property-style three-dot action menu. Items are ready-made <a>/<button>
+     * HTML strings (already escaped by the caller).
+     */
+    private function action_menu($id, array $items)
+    {
+        if (!$items) {
+            return '<span class="text-xs text-slate-400">—</span>';
+        }
+        $menuId = 'ops-actions-menu-' . preg_replace('/[^a-z0-9_-]/i', '', (string) $id);
+        $dots = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" class="h-5 w-5"><circle cx="10" cy="4" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="10" cy="16" r="1.6"/></svg>';
+        $html = '<div class="relative inline-flex"><button type="button" data-ops-actions-toggle aria-label="Aksi" aria-haspopup="menu" aria-expanded="false" aria-controls="' . $menuId . '" class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">' . $dots . '</button>';
+        $html .= '<div id="' . $menuId . '" data-ops-actions-menu hidden role="menu" class="fixed z-[60] mt-1 w-44 rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-lg">';
+        foreach ($items as $item) {
+            $html .= $item;
+        }
+        $html .= '</div></div>';
+        return $html;
+    }
+
+    private function action_item($inner, $extraClass = 'text-slate-700 hover:bg-slate-50 focus:bg-slate-50')
+    {
+        return $inner;
+    }
+
     private function dt_language()
     {
         $labels = $this->lang->language;
@@ -339,7 +364,9 @@ class Admin_ops extends Admin
                     $row['route_html'] = '<div>' . $this->esc($row['start_label'] ?? '-') . ' → ' . $this->esc($row['end_label'] ?? '-') . '</div>';
                     $row['price_value'] = $price;
                     $row['flags_html'] = $flags ? implode(' · ', $flags) : '<span class="text-slate-300">—</span>';
-                    $row['actions_html'] = '<a class="text-xs font-semibold text-slate-900 underline" href="/admin/ops/orders/' . (int) $row['order_id'] . '">Lihat</a>';
+                    $row['actions_html'] = $this->action_menu('order-' . (int) $row['order_id'], array(
+                        '<a href="/admin/ops/orders/' . (int) $row['order_id'] . '" role="menuitem" class="flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none">Lihat detail</a>',
+                    ));
                     unset($row['requester_handle'], $row['driver_handle']);
                 }
                 unset($row);
@@ -470,12 +497,13 @@ class Admin_ops extends Admin
                 foreach ($rows as &$row) {
                     $row['status_html'] = $this->badge($row['status']);
                     $actions = '';
+                    $items = array();
                     if ($can && in_array((string) $row['status'], array('failed', 'done', 'skipped'), TRUE)) {
-                        $actions = '<form method="post" action="/admin/ops/ai-queue/' . (int) $row['job_id'] . '/retry" class="inline">'
+                        $items[] = '<form method="post" action="/admin/ops/ai-queue/' . (int) $row['job_id'] . '/retry" class="contents">'
                             . $this->dt_csrf_field()
-                            . '<button class="min-h-8 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white">Ulangi</button></form>';
+                            . '<button type="submit" role="menuitem" class="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none">Ulangi</button></form>';
                     }
-                    $row['actions_html'] = $actions;
+                    $row['actions_html'] = $this->action_menu('job-' . (int) $row['job_id'], $items);
                 }
                 unset($row);
                 return $rows;
@@ -566,12 +594,13 @@ class Admin_ops extends Admin
                     $row['user_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['display_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['email'] ?? '') . '</div>';
                     $row['message_html'] = '<div>' . $this->esc(mb_substr((string) $row['title'], 0, 60)) . '</div><div class="text-slate-400">' . $this->esc(mb_substr((string) $row['body'], 0, 90)) . '</div>';
                     $actions = '';
+                    $items = array();
                     if ($can && (string) $row['status'] === 'failed') {
-                        $actions = '<form method="post" action="/admin/ops/push-queue/' . (int) $row['queue_id'] . '/retry" class="inline">'
+                        $items[] = '<form method="post" action="/admin/ops/push-queue/' . (int) $row['queue_id'] . '/retry" class="contents">'
                             . $this->dt_csrf_field()
-                            . '<button class="min-h-8 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white">Ulangi</button></form>';
+                            . '<button type="submit" role="menuitem" class="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none">Ulangi</button></form>';
                     }
-                    $row['actions_html'] = $actions;
+                    $row['actions_html'] = $this->action_menu('push-' . (int) $row['queue_id'], $items);
                 }
                 unset($row);
                 return $rows;
@@ -674,7 +703,9 @@ class Admin_ops extends Admin
                     $row['caller_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['caller_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['caller_email'] ?? '') . '</div>';
                     $row['callee_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['callee_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['callee_email'] ?? '') . '</div>';
                     $row['duration_html'] = (int) $row['duration_seconds'] . 's';
-                    $row['actions_html'] = '<a class="text-xs font-semibold text-slate-900 underline" href="/admin/ops/calls/debug?room=' . rawurlencode((string) $row['room']) . '">Diagnostik</a>';
+                    $row['actions_html'] = $this->action_menu('call-' . (int) $row['call_id'], array(
+                        '<a href="/admin/ops/calls/debug?room=' . rawurlencode((string) $row['room']) . '" role="menuitem" class="flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none">Diagnostik</a>',
+                    ));
                 }
                 unset($row);
                 return $rows;
@@ -796,14 +827,14 @@ class Admin_ops extends Admin
                     $row['status_html'] = $hidden
                         ? '<span class="inline-flex rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-800">Disembunyikan</span>'
                         : '<span class="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Tampil</span>';
-                    $actions = '';
+                    $items = array();
                     if ($can) {
-                        $actions = '<form method="post" action="/admin/ops/reviews/' . (int) $row['review_id'] . '/toggle" class="inline">'
+                        $items[] = '<form method="post" action="/admin/ops/reviews/' . (int) $row['review_id'] . '/toggle" class="contents">'
                             . $this->dt_csrf_field()
-                            . '<button class="min-h-8 rounded-lg ' . ($hidden ? 'bg-emerald-600' : 'bg-rose-600') . ' px-3 text-xs font-semibold text-white">'
+                            . '<button type="submit" role="menuitem" class="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-sm font-medium ' . ($hidden ? 'text-emerald-700 hover:bg-emerald-50' : 'text-rose-700 hover:bg-rose-50') . ' focus:bg-slate-50 focus:outline-none">'
                             . ($hidden ? 'Pulihkan' : 'Sembunyikan') . '</button></form>';
                     }
-                    $row['actions_html'] = $actions;
+                    $row['actions_html'] = $this->action_menu('review-' . (int) $row['review_id'], $items);
                 }
                 unset($row);
                 return $rows;
@@ -917,13 +948,13 @@ class Admin_ops extends Admin
                     $row['owner_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['owner_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['owner_email'] ?? '') . '</div>';
                     $row['size_kb'] = (int) round(((int) $row['size_bytes']) / 1024);
                     $row['status_html'] = $this->badge($row['status']);
-                    $actions = '';
+                    $items = array();
                     if ($can) {
-                        $actions = '<form method="post" action="/admin/ops/media/' . (int) $row['media_id'] . '/delete" class="inline" data-web-confirm data-web-confirm-title="Hapus media" data-web-confirm-message="Berkas dihapus dari disk. Media yang masih dipakai dipertahankan." data-web-confirm-accept="Hapus">'
+                        $items[] = '<form method="post" action="/admin/ops/media/' . (int) $row['media_id'] . '/delete" class="contents" data-web-confirm data-web-confirm-title="Hapus media" data-web-confirm-message="Berkas dihapus dari disk. Media yang masih dipakai dipertahankan." data-web-confirm-accept="Hapus">'
                             . $this->dt_csrf_field()
-                            . '<button class="min-h-8 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white">Hapus</button></form>';
+                            . '<button type="submit" role="menuitem" class="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-sm font-medium text-rose-700 hover:bg-rose-50 focus:bg-rose-50 focus:outline-none">Hapus media</button></form>';
                     }
-                    $row['actions_html'] = $actions;
+                    $row['actions_html'] = $this->action_menu('media-' . (int) $row['media_id'], $items);
                 }
                 unset($row);
                 return $rows;

@@ -5,7 +5,7 @@ $room = isset($ops_room) ? (string) $ops_room : '';
 ?>
 <main class="-mx-4 w-[calc(100%+2rem)] px-4 py-6 sm:mx-auto sm:w-full sm:max-w-7xl sm:px-6 sm:py-8 lg:px-8">
     <nav class="mb-5 text-sm text-slate-500"><a class="underline" href="/admin/ops/calls"><?= html_escape($t('sek_calls_heading', 'Calls')) ?></a> / <span class="font-medium text-slate-800"><?= html_escape($t('sek_calls_debug', 'Diagnostics')) ?></span></nav>
-    <header class="mb-5"><h1 class="text-2xl font-bold text-slate-950"><?= html_escape($t('sek_calls_debug', 'Diagnostics')) ?></h1><?php if ($room !== ''): ?><p class="text-sm text-slate-600">room: <span class="font-mono"><?= html_escape($room) ?></span> · <a class="underline" href="/admin/ops/calls/debug"><?= html_escape($t('sek_calls_debug_all', 'All rooms')) ?></a></p><?php endif; ?></header>
+    <header class="mb-8"><h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl"><?= html_escape($t('sek_calls_debug', 'Diagnostics')) ?></h1><?php if ($room !== ''): ?><p class="text-sm text-slate-600">room: <span class="font-mono"><?= html_escape($room) ?></span> · <a class="underline" href="/admin/ops/calls/debug"><?= html_escape($t('sek_calls_debug_all', 'All rooms')) ?></a></p><?php endif; ?></header>
     <?php if (!$rows): ?><p class="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500"><?= html_escape($t('sek_calls_debug_empty', 'No diagnostics for this room.')) ?></p><?php else: ?>
         <div class="space-y-3">
         <?php foreach ($rows as $row): ?>
