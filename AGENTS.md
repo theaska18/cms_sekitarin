@@ -346,8 +346,15 @@ Android screenshots and update the landing content:
   (`Finance_store`, `User_store`, ...) use it to detect usable tables. Do not
   replace that file with an unpatched upstream copy.
 - Keep shared model SQL working on both databases until cutover: use
-  `db_is_postgres()`, `geo_lat_expr()`/`geo_lng_expr()`, `db_ago_expr()` and
-  `db_upsert_row()` instead of new MySQL-only syntax.
+  `db_is_postgres()`, `geo_lat_expr()`/`geo_lng_expr()`, `db_ago_expr()`,
+  `db_upsert_row()`, `db_group_concat()`, `db_month_expr()`,
+  `db_age_years_expr()` and `db_column_definitions()` instead of new
+  MySQL-only syntax. Never add `GROUP_CONCAT`, `DATE_FORMAT`, `TIMESTAMPDIFF`,
+  `SHOW COLUMNS`, `INSERT IGNORE`, `ON DUPLICATE KEY` or backtick identifiers
+  outside a `db_is_postgres()` branch. Case-insensitive searches use
+  `LOWER(column)` + `mb_strtolower()`.
+- The CMS one-click updater (`Update_store`) is MySQL-only and refuses to run
+  on PostgreSQL; apply releases manually on the PostgreSQL stack.
 - Push notifications for PostgreSQL use `tools/push_worker_pg.php`
   (`sekitar-push-pg`); the old MySQL push worker is stopped while the public
   host uses Postgres. Backups use `docker/pg_backup.sh` (`sekitar-backup-pg`)

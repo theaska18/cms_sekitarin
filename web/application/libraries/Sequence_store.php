@@ -33,16 +33,9 @@ class Sequence_store
         if (!$this->has_expected_schema()) {
             return array();
         }
-        $previous_db_debug = $this->db->db_debug;
-        $this->db->db_debug = FALSE;
-        $column_query = $this->db->query('SHOW FULL COLUMNS FROM `sys_sequence`');
-        $this->db->db_debug = $previous_db_debug;
-        if ($column_query === FALSE) {
+        $columns = db_column_definitions('sys_sequence');
+        if (!$columns) {
             return array();
-        }
-        $columns = array();
-        foreach ($column_query->result_array() as $column) {
-            $columns[$column['Field']] = $column;
         }
         $specs = array();
         foreach ($this->db->field_data('sys_sequence') as $field) {
@@ -295,7 +288,7 @@ class Sequence_store
             FALSE
         );
         $this->db->join(
-            '(SELECT sequence_ccode, GROUP_CONCAT(menu_code ORDER BY menu_code SEPARATOR \',\') AS menu_codes '
+            '(SELECT sequence_ccode, ' . db_group_concat('menu_code', "','", 'menu_code') . ' AS menu_codes '
                 . 'FROM sys_sequence_menu GROUP BY sequence_ccode) AS sm',
             'sm.sequence_ccode = s.sequence_code',
             'left',

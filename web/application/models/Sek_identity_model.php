@@ -596,11 +596,12 @@ class Sek_identity_model extends CI_Model
         }
         $search = trim((string) $search);
         if ($search !== '') {
+            $search = mb_strtolower($search);
             $this->db->group_start()
-                ->like('u.email', $search)
-                ->or_like('u.display_name', $search)
-                ->or_like('v.full_name', $search)
-                ->or_like('v.nik_masked', $search)
+                ->like('LOWER(u.email)', $search)
+                ->or_like('LOWER(u.display_name)', $search)
+                ->or_like('LOWER(v.full_name)', $search)
+                ->or_like('LOWER(v.nik_masked)', $search)
                 ->group_end();
         }
     }

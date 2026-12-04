@@ -36,15 +36,11 @@ class Employee_store
         $this->checked = TRUE;
         $fields = $this->db->field_data('hr_employee');
         if (!is_array($fields) || !$fields) { return FALSE; }
-        $definition_query = $this->db->query('SHOW COLUMNS FROM `hr_employee`');
-        if ($definition_query === FALSE) { return FALSE; }
-        $definitions = $definition_query->result_array();
-        if (!is_array($definitions) || !$definitions) { return FALSE; }
-        $definition_by_name = array();
-        foreach ($definitions as $definition) {
+        $definition_by_name = db_column_definitions('hr_employee');
+        if (!is_array($definition_by_name) || !$definition_by_name) { return FALSE; }
+        foreach ($definition_by_name as $definition) {
             if (!isset($definition['Field'], $definition['Null']) || !array_key_exists('Default', $definition)
                 || !isset($definition['Extra'])) { return FALSE; }
-            $definition_by_name[$definition['Field']] = $definition;
         }
         foreach ($fields as $field) {
             if (!isset($field->name) || !isset($definition_by_name[$field->name])) { return FALSE; }
@@ -164,10 +160,10 @@ class Employee_store
         }
         if (isset($fields['age']) && is_array($fields['age'])) {
             if (isset($fields['age']['min']) && $fields['age']['min'] !== '') {
-                $this->db->where('TIMESTAMPDIFF(YEAR, ' . $prefix . 'birth_date, CURDATE()) >=', (int) $fields['age']['min'], FALSE);
+                $this->db->where(db_age_years_expr($prefix . 'birth_date') . ' >=', (int) $fields['age']['min'], FALSE);
             }
             if (isset($fields['age']['max']) && $fields['age']['max'] !== '') {
-                $this->db->where('TIMESTAMPDIFF(YEAR, ' . $prefix . 'birth_date, CURDATE()) <=', (int) $fields['age']['max'], FALSE);
+                $this->db->where(db_age_years_expr($prefix . 'birth_date') . ' <=', (int) $fields['age']['max'], FALSE);
             }
         }
     }

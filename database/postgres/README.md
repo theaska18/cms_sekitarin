@@ -57,5 +57,19 @@ The staging app is at <http://localhost:8089>. MySQL is untouched.
   both databases and `Sek_area_model::polygon_wkt()` writes the right WKT order.
 - `tinyint(1)` is migrated as `smallint` (0/1) so existing PHP checks keep
   working. MySQL `enum` columns become `varchar` + `CHECK`.
-- The push worker still uses MySQL; PostgreSQL staging does not send push
-  notifications yet.
+- Shared SQL must stay portable. Use the helpers in
+  `application/helpers/geo_sql_helper.php`: `db_group_concat()`,
+  `db_month_expr()`, `db_age_years_expr()`, `db_column_definitions()`,
+  `db_upsert_row()` and `db_ago_expr()`. Do not add `GROUP_CONCAT`,
+  `DATE_FORMAT`, `TIMESTAMPDIFF`, `SHOW COLUMNS`, `INSERT IGNORE`,
+  `ON DUPLICATE KEY` or backtick-quoted identifiers outside a
+  `db_is_postgres()` branch.
+- Case-insensitive MySQL `LIKE` searches are ported with `LOWER(column)` and
+  `mb_strtolower()` input, so account and identity search keep matching on
+  PostgreSQL.
+- CI3's PostgreSQL driver is patched to return `primary_key` from
+  `field_data()`; shared stores use it to detect usable tables.
+- The CMS one-click updater (`Update_store`) is MySQL-only and refuses to run on
+  PostgreSQL. Apply releases manually on the PostgreSQL stack.
+- Push notifications on PostgreSQL use `tools/push_worker_pg.php`; the old
+  MySQL push worker is stopped while the public host uses PostgreSQL.

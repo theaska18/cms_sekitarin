@@ -90,7 +90,7 @@ class Approval_flow_template_store
         if (!$this->schema_available()) {
             return FALSE;
         }
-        $menu_codes = "(SELECT GROUP_CONCAT(m.menu_code ORDER BY m.menu_code SEPARATOR ', ')"
+        $menu_codes = "(SELECT " . db_group_concat('m.menu_code', "', '", 'm.menu_code')
             . " FROM sys_approval_flow_menu m WHERE m.flow_code = f.flow_code) AS menu_codes";
         $query = $this->db->select('f.flow_code, f.flow_name, f.description, f.active_flag, ' . $menu_codes, FALSE)
             ->from('sys_approval_flow f');

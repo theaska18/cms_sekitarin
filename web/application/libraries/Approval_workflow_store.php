@@ -85,7 +85,7 @@ class Approval_workflow_store
     {
         if (!$this->hierarchy_available()) { return array(); }
         $member_names = $this->db->table_exists('hr_org_member')
-            ? "(SELECT GROUP_CONCAT(e_member.employee_name ORDER BY m.line SEPARATOR ', ') FROM hr_org_member m INNER JOIN hr_employee e_member ON e_member.employee_id=m.employee_id AND e_member.tenant_id=o.tenant_id WHERE m.org_id=o.org_id) AS member_names"
+            ? "(SELECT " . db_group_concat('e_member.employee_name', "', '", 'm.line') . " FROM hr_org_member m INNER JOIN hr_employee e_member ON e_member.employee_id=m.employee_id AND e_member.tenant_id=o.tenant_id WHERE m.org_id=o.org_id) AS member_names"
             : "'' AS member_names";
         return $this->db->select('o.org_id, o.parent_org, o.org_code, o.org_name, o.head_employee_id, e.employee_name AS head_employee_name', FALSE)
             ->select($member_names, FALSE)
@@ -270,7 +270,7 @@ class Approval_workflow_store
         $codes = $this->accessible_flow_codes();
         if (!$codes) { return array(); }
         $tenant = (int) $this->tenant;
-        $menu_codes = "(SELECT GROUP_CONCAT(m.menu_code ORDER BY m.menu_code SEPARATOR ', ')"
+        $menu_codes = "(SELECT " . db_group_concat('m.menu_code', "', '", 'm.menu_code')
             . " FROM sys_approval_flow_menu m WHERE m.flow_code = f.flow_code) AS menu_codes";
         $override_id = "(SELECT af.flow_id FROM app_approval_flow af"
             . " WHERE af.tenant_id = " . $tenant . " AND af.flow_code = f.flow_code LIMIT 1) AS override_flow_id";

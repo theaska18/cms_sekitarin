@@ -109,7 +109,7 @@ class Application_sequence_store
         $previous_db_debug = $this->db->db_debug;
         $this->db->db_debug = FALSE;
         $query = $this->db->query(
-            'SELECT sequence_code, repeat_type, format, `last_value`, last_repeat, use_flag '
+            'SELECT sequence_code, repeat_type, format, last_value, last_repeat, use_flag '
             . 'FROM app_sequence WHERE tenant_id = ? AND sequence_code = ? LIMIT 1 FOR UPDATE',
             array((int) $tenant_id, $sequence_code)
         );
@@ -266,7 +266,7 @@ class Application_sequence_store
             's.sequence_code, s.sequence_name, ' .
             'COALESCE(a.repeat_type, s.repeat_type) AS repeat_type, ' .
             'COALESCE(a.format, s.format) AS format, ' .
-            'COALESCE(a.last_value, 0) AS `last_value`, ' .
+            'COALESCE(a.last_value, 0) AS last_value, ' .
             'CASE WHEN a.sequence_id IS NULL THEN \'0\' ELSE a.use_flag END AS use_flag, ' .
             'CASE WHEN a.sequence_id IS NULL THEN 0 ELSE 1 END AS configured',
             FALSE
@@ -294,11 +294,11 @@ class Application_sequence_store
         $previous_db_debug = $this->db->db_debug;
         $this->db->db_debug = FALSE;
         $result = $this->db->query(
-            'INSERT INTO app_sequence (tenant_id, sequence_code, repeat_type, format, `last_value`, last_repeat, use_flag) '
+            'INSERT INTO app_sequence (tenant_id, sequence_code, repeat_type, format, last_value, last_repeat, use_flag) '
             . 'VALUES (?, ?, ?, ?, ?, NULL, ?) '
             . (db_is_postgres()
                 ? 'ON CONFLICT (tenant_id, sequence_code) DO UPDATE SET repeat_type = EXCLUDED.repeat_type, format = EXCLUDED.format, last_value = EXCLUDED.last_value, use_flag = EXCLUDED.use_flag'
-                : 'ON DUPLICATE KEY UPDATE repeat_type = VALUES(repeat_type), format = VALUES(format), `last_value` = VALUES(`last_value`), use_flag = VALUES(use_flag)'),
+                : 'ON DUPLICATE KEY UPDATE repeat_type = VALUES(repeat_type), format = VALUES(format), last_value = VALUES(last_value), use_flag = VALUES(use_flag)'),
             array(
                 (int) $tenant_id,
                 $sequence_code,

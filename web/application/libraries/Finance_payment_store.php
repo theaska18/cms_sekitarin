@@ -143,7 +143,7 @@ class Finance_payment_store
         $this->db->trans_begin();
         // Lock the document so two concurrent drafts cannot reserve the same balance.
         $locked = $this->db->query(
-            'SELECT * FROM `' . $spec['document_table'] . '` WHERE tenant_id = ? AND '
+            'SELECT * FROM ' . $spec['document_table'] . ' WHERE tenant_id = ? AND '
             . $spec['document_id'] . ' = ? LIMIT 1 FOR UPDATE',
             array((int) $tenant, (int) $values['document_id'])
         );
@@ -345,7 +345,7 @@ class Finance_payment_store
         }
         $this->db->trans_begin();
         $locked = $this->db->query(
-            'SELECT * FROM `' . $spec['document_table'] . '` WHERE tenant_id = ? AND '
+            'SELECT * FROM ' . $spec['document_table'] . ' WHERE tenant_id = ? AND '
             . $spec['document_id'] . ' = ? LIMIT 1 FOR UPDATE',
             array((int) $tenant, (int) $doc[$spec['document_id']])
         );
@@ -507,8 +507,8 @@ class Finance_payment_store
 
     private function posted_paid_sql($spec, $alias)
     {
-        return '(SELECT COALESCE(SUM(a.amount),0) FROM `' . $spec['allocation'] . '` a'
-            . ' INNER JOIN `' . $spec['table'] . '` p'
+        return '(SELECT COALESCE(SUM(a.amount),0) FROM ' . $spec['allocation'] . ' a'
+            . ' INNER JOIN ' . $spec['table'] . ' p'
             . ' ON p.' . $spec['id'] . '=a.' . $spec['id'] . ' AND p.tenant_id=a.tenant_id'
             . ' WHERE a.tenant_id=' . $alias . '.tenant_id AND a.' . $spec['document_id'] . '=' . $alias . '.' . $spec['document_id']
             . " AND p.status='posted')";

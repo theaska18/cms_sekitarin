@@ -217,11 +217,11 @@ class Finance_report_store
         list($sql, $binds) = $this->query($report, $tenant_id, $start, $end, '');
         $select = array('COUNT(*) AS row_count');
         foreach ($fields as $field) {
-            $select[] = 'COALESCE(SUM(`' . $field . '`),0) AS `' . $field . '`';
+            $select[] = 'COALESCE(SUM(' . $field . '),0) AS ' . $field;
         }
         if ($base === 'cancellation_history') {
             foreach (array('pending', 'approved', 'rejected', 'revise', 'failed') as $status) {
-                $select[] = "COALESCE(SUM(CASE WHEN `status`='" . $status . "' THEN 1 ELSE 0 END),0) AS `" . $status . "_count`";
+                $select[] = "COALESCE(SUM(CASE WHEN status='" . $status . "' THEN 1 ELSE 0 END),0) AS " . $status . "_count";
             }
         }
         $result = $this->db->query(
@@ -877,7 +877,7 @@ class Finance_report_store
         }
 
         if ($report === 'cash_flow') {
-            $sql = 'SELECT DATE_FORMAT(je.journal_date,"%Y-%m") AS period,ca.account_code,ca.account_name,'
+            $sql = 'SELECT ' . db_month_expr('je.journal_date') . ' AS period,ca.account_code,ca.account_name,'
                 . 'SUM(jl.debit_base_amount) AS cash_in,SUM(jl.credit_base_amount) AS cash_out '
                 . 'FROM fin_journal_entry je JOIN fin_journal_line jl ON jl.journal_entry_id=je.journal_entry_id AND jl.tenant_id=je.tenant_id '
                 . 'JOIN fin_cash_account ca ON ca.account_id=jl.account_id AND ca.tenant_id=jl.tenant_id '
@@ -887,7 +887,7 @@ class Finance_report_store
                 $sql .= ' AND (ca.account_code LIKE ? OR ca.account_name LIKE ?)';
                 array_push($binds, $like, $like);
             }
-            $sql .= ' GROUP BY DATE_FORMAT(je.journal_date,"%Y-%m"),ca.cash_account_id,ca.account_code,ca.account_name';
+            $sql .= ' GROUP BY ' . db_month_expr('je.journal_date') . ',ca.cash_account_id,ca.account_code,ca.account_name';
             return array($sql, $binds, array('period' => 'period', 'account_code' => 'account_code', 'cash_in' => 'cash_in', 'cash_out' => 'cash_out'));
         }
 

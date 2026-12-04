@@ -79,8 +79,8 @@ class Finance_document_store
         $allowed = array($spec['number'], 'integration_number', 'person_name', $spec['date'], 'due_date', 'total_amount', 'outstanding_amount', 'currency_code', 'status');
         $order = in_array($order, $allowed, TRUE) ? $order : $spec['date'];
         $paid_derived = '(SELECT a.tenant_id, a.' . $spec['id'] . ' AS document_id, COALESCE(SUM(a.amount),0) AS allocated'
-            . ' FROM `' . $spec['allocation'] . '` a'
-            . ' INNER JOIN `' . $spec['payment_table'] . '` pay'
+            . ' FROM ' . $spec['allocation'] . ' a'
+            . ' INNER JOIN ' . $spec['payment_table'] . ' pay'
             . ' ON pay.' . $spec['payment_id'] . '=a.' . $spec['payment_id'] . ' AND pay.tenant_id=a.tenant_id'
             . " WHERE pay.status='posted' AND a.tenant_id=" . (int) $tenant_id
             . ' GROUP BY a.tenant_id, a.' . $spec['id'] . ') pd';
@@ -325,7 +325,7 @@ class Finance_document_store
         $base_subtotal = round($base_total - $base_tax, 6);
         $this->db->trans_begin();
         $locked = $this->db->query(
-            'SELECT status FROM `' . $spec['header'] . '` WHERE tenant_id = ? AND '
+            'SELECT status FROM ' . $spec['header'] . ' WHERE tenant_id = ? AND '
             . $spec['id'] . ' = ? LIMIT 1 FOR UPDATE',
             array((int) $tenant_id, (int) $id)
         );
@@ -504,8 +504,8 @@ class Finance_document_store
     /** Correlated sum of posted payment allocations for a document. */
     private function paid_sql($spec)
     {
-        return '(SELECT COALESCE(SUM(a.amount),0) FROM `' . $spec['allocation'] . '` a'
-            . ' INNER JOIN `' . $spec['payment_table'] . '` pay'
+        return '(SELECT COALESCE(SUM(a.amount),0) FROM ' . $spec['allocation'] . ' a'
+            . ' INNER JOIN ' . $spec['payment_table'] . ' pay'
             . ' ON pay.' . $spec['payment_id'] . '=a.' . $spec['payment_id'] . ' AND pay.tenant_id=a.tenant_id'
             . ' WHERE a.tenant_id=d.tenant_id AND a.' . $spec['id'] . '=d.' . $spec['id']
             . " AND pay.status='posted')";

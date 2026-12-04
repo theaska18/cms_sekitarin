@@ -404,7 +404,7 @@ class Sek_account_model extends CI_Model
 
     public function search($query, $limit = 20, $viewer_account_id = NULL)
     {
-        $like = $this->db->escape_like_str((string) $query);
+        $like = $this->db->escape_like_str(mb_strtolower((string) $query));
         $blocked = $this->blocked_account_ids($viewer_account_id);
         $this->db->select('a.*, t.label_id, t.label_en, u.identity_status, '
                 . '(SELECT MAX(l.updated_at) FROM sek_account_location l WHERE l.account_id = a.account_id) AS location_updated_at, '
@@ -415,8 +415,8 @@ class Sek_account_model extends CI_Model
             ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
             ->where('a.status', 'active')
             ->group_start()
-                ->like('a.handle', $like, 'both', FALSE)
-                ->or_like('a.display_name', $like, 'both', FALSE)
+                ->like('LOWER(a.handle)', $like, 'both', FALSE)
+                ->or_like('LOWER(a.display_name)', $like, 'both', FALSE)
             ->group_end();
         if ($blocked) {
             $this->db->where_not_in('a.account_id', $blocked);

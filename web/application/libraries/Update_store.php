@@ -292,11 +292,15 @@ class Update_store
     {
         $mysqldump = trim((string) @shell_exec('command -v mysqldump 2>/dev/null'));
         $mysql = trim((string) @shell_exec('command -v mysql 2>/dev/null'));
+        // Release packages carry MySQL migrations; on PostgreSQL the runner must
+        // stay disabled so a partial MySQL backup/restore can never run.
+        $database_supported = $this->db->dbdriver !== 'postgre';
         return array(
             'writable' => is_writable(APPPATH . 'config') && is_writable(FCPATH),
             'archive' => class_exists('PharData') || class_exists('ZipArchive'),
             'exec' => function_exists('exec'),
-            'mysql_client' => $mysqldump !== '' && $mysql !== '',
+            'mysql_client' => $database_supported && $mysqldump !== '' && $mysql !== '',
+            'database_supported' => $database_supported,
         );
     }
 
@@ -307,6 +311,9 @@ class Update_store
      */
     public function run($release, $created_by = 0)
     {
+        if ($this->db->dbdriver === 'postgre') {
+            return $this->result(FALSE, 'database_unsupported', 0, 'The one-click updater is MySQL-only.');
+        }
         if (!$this->schema_available()) {
             return $this->result(FALSE, 'schema_unavailable', 0, '');
         }
