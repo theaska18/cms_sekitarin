@@ -178,28 +178,54 @@ class Sek_payments extends Sek_api_base
             $email = (string) $user['email'];
         }
         $merchant_order_id = 'SKT' . (int) $order_id . gmdate('ymdHis') . substr(bin2hex(random_bytes(2)), 0, 4);
-        $signature = hash_hmac('sha256',
-            $merchant_code . $merchant_order_id . $amount . $email . $channel, $api_key);
-        $payload = array(
-            'merchantCode' => $merchant_code,
-            'paymentAmount' => $amount,
-            'paymentMethod' => $channel,
-            'merchantOrderId' => $merchant_order_id,
-            'productDetails' => 'Order Sekitarin #' . (int) $order_id,
-            'email' => $email,
-            'customerVaName' => mb_substr((string) ($user['display_name'] ?? 'Sekitarin'), 0, 20),
-            'callbackUrl' => (string) $this->duitku['duitku_callback_url'],
-            'returnUrl' => (string) $this->duitku['duitku_return_url'],
-            'expiryPeriod' => 60,
-            'signature' => $signature,
-            'signatureVersion' => '2',
-        );
-        $response = $this->http_json((string) $this->duitku['duitku_inquiry_url'], $payload);
-        if (!is_array($response) || (string) ($response['statusCode'] ?? '') !== '00') {
-            $message = (string) ($response['statusMessage'] ?? ($response['Message'] ?? 'Gagal membuat pembayaran.'));
-            $this->api_response->error('gateway_error', $message !== '' ? $message : 'Gagal membuat pembayaran.', 502);
+        $candidates = array($channel);
+        foreach ($this->available_channels() as $candidate) {
+            $candidate = strtoupper((string) $candidate);
+            if ($candidate !== '' && !in_array($candidate, $candidates, TRUE)) {
+                $candidates[] = $candidate;
+            }
+        }
+        $response = NULL;
+        $last_message = 'Gagal membuat pembayaran.';
+        $chosen = $channel;
+        $final_merchant_order_id = $merchant_order_id;
+        foreach ($candidates as $index => $candidate) {
+            // Each channel attempt needs its own order id: Duitku rejects a
+            // repeated attempt while the first one is still processing.
+            $attempt_order_id = $index === 0
+                ? $merchant_order_id
+                : substr($merchant_order_id, 0, 44) . 'X' . $index;
+            $signature = hash_hmac('sha256',
+                $merchant_code . $attempt_order_id . $amount . $email . $candidate, $api_key);
+            $payload = array(
+                'merchantCode' => $merchant_code,
+                'paymentAmount' => $amount,
+                'paymentMethod' => $candidate,
+                'merchantOrderId' => $attempt_order_id,
+                'productDetails' => 'Order Sekitarin #' . (int) $order_id,
+                'email' => $email,
+                'customerVaName' => mb_substr((string) ($user['display_name'] ?? 'Sekitarin'), 0, 20),
+                'callbackUrl' => (string) $this->duitku['duitku_callback_url'],
+                'returnUrl' => (string) $this->duitku['duitku_return_url'],
+                'expiryPeriod' => 60,
+                'signature' => $signature,
+                'signatureVersion' => '2',
+            );
+            $attempt = $this->http_json((string) $this->duitku['duitku_inquiry_url'], $payload, 10);
+            if (is_array($attempt) && (string) ($attempt['statusCode'] ?? '') === '00') {
+                $response = $attempt;
+                $chosen = $candidate;
+                $final_merchant_order_id = $attempt_order_id;
+                break;
+            }
+            $last_message = (string) ($attempt['statusMessage'] ?? ($attempt['Message'] ?? $last_message));
+        }
+        if (!is_array($response)) {
+            $this->api_response->error('gateway_error', $last_message !== '' ? $last_message : 'Gagal membuat pembayaran.', 502);
             return;
         }
+        $channel = $chosen;
+        $merchant_order_id = $final_merchant_order_id;
         $payment_id = $this->sek_payment_model->create(array(
             'order_id' => (int) $order_id,
             'merchant_order_id' => $merchant_order_id,
@@ -296,7 +322,33 @@ class Sek_payments extends Sek_api_base
         );
     }
 
-    private function http_json($url, array $payload)
+    private function available_channels()
+    {
+        $merchant_code = (string) ($this->duitku['duitku_merchant_code'] ?? '');
+        $api_key = (string) ($this->duitku['duitku_api_key'] ?? '');
+        if ($merchant_code === '' || $api_key === '') {
+            return array('OV', 'DA', 'SP');
+        }
+        $amount = 10000;
+        $datetime = gmdate('Y-m-d H:i:s');
+        $signature = hash_hmac('sha256', $merchant_code . $amount . $datetime, $api_key);
+        $response = $this->http_json((string) $this->duitku['duitku_methods_url'], array(
+            'merchantcode' => $merchant_code,
+            'amount' => $amount,
+            'datetime' => $datetime,
+            'signature' => $signature,
+        ), 8);
+        $codes = array();
+        if (is_array($response) && isset($response['paymentFee']) && is_array($response['paymentFee'])) {
+            foreach ($response['paymentFee'] as $method) {
+                $code = strtoupper((string) ($method['paymentMethod'] ?? ''));
+                if ($code !== '') $codes[] = $code;
+            }
+        }
+        return $codes ?: array('OV', 'DA', 'SP');
+    }
+
+    private function http_json($url, array $payload, $timeout = 20)
     {
         $body = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if (!function_exists('curl_init')) {
@@ -308,8 +360,8 @@ class Sek_payments extends Sek_api_base
             CURLOPT_POST => TRUE,
             CURLOPT_POSTFIELDS => $body,
             CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Content-Length: ' . strlen($body)),
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_TIMEOUT => 20,
+            CURLOPT_CONNECTTIMEOUT => min(8, (int) $timeout),
+            CURLOPT_TIMEOUT => (int) $timeout,
         ));
         $response = curl_exec($ch);
         curl_close($ch);
