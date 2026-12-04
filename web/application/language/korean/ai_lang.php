@@ -1,0 +1,38 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+$lang['sek_ai_config_heading'] = 'AI 설정';
+$lang['sek_ai_config_description'] = 'OpenAI 호환 AI 공급자를 연결하여 새 본인 확인 신청을 자동으로 검토합니다.';
+$lang['sek_ai_config_focus'] = '공급자 URL, API 키, 모델, 자동 검토 스위치.';
+$lang['ai_intro'] = '본인 확인은 제출 즉시 AI가 검토할 수 있습니다. 비활성화·미설정·오류 시 수동 검토 대기열에 남습니다.';
+$lang['ai_provider_title'] = 'AI 공급자';
+$lang['ai_provider_hint'] = 'OpenAI 호환 chat completions 엔드포인트를 사용하세요. 기본 URL 또는 전체 /chat/completions URL을 입력합니다.';
+$lang['ai_api_url'] = 'API URL';
+$lang['ai_api_url_hint'] = '기본 URL 또는 전체 엔드포인트.';
+$lang['ai_api_key'] = 'API 키';
+$lang['ai_api_key_hint'] = '키는 암호화되어 저장되며 전체가 다시 표시되지 않습니다.';
+$lang['ai_api_key_keep'] = '저장된 키를 유지하려면 비워 두세요.';
+$lang['ai_api_key_missing'] = '저장된 키가 없습니다.';
+$lang['ai_model'] = '모델';
+$lang['ai_model_hint'] = '공급자가 요구하는 모델 이름.';
+$lang['ai_model_custom'] = '모델 이름을 입력하거나 추천을 선택하세요.';
+$lang['ai_verify_toggle'] = '새 본인 확인 신청을 AI로 검토';
+$lang['ai_verify_hint'] = '끄면 모든 신청이 수동 검토를 기다립니다.';
+$lang['ai_save'] = '설정 저장';
+$lang['ai_test'] = '연결 테스트';
+$lang['ai_test_hint'] = '먼저 저장한 뒤 테스트하세요. 저장된 키를 사용합니다.';
+$lang['ai_last_check'] = '마지막 테스트';
+$lang['ai_never'] = '테스트 안 함';
+$lang['ai_enabled_badge'] = 'AI 검토 켜짐';
+$lang['ai_disabled_badge'] = 'AI 검토 꺼짐';
+$lang['ai_fallback_note'] = 'AI 요청이 실패·시간 초과·불명확하면 신청은 수동 검토로 남습니다.';
+$lang['ai_status_saved'] = 'AI 설정이 저장되었습니다.';
+$lang['ai_status_save_failed'] = 'AI 설정을 저장하지 못했습니다.';
+$lang['ai_status_test_ok'] = '연결 테스트 성공.';
+$lang['ai_status_test_failed'] = '연결 테스트 실패.';
+$lang['ai_error_api_url_invalid'] = 'API URL은 http:// 또는 https://로 시작해야 합니다.';
+$lang['ai_error_api_url_required'] = 'AI 검토를 켜려면 API URL이 필요합니다.';
+$lang['ai_error_model_required'] = 'AI 검토를 켜려면 모델이 필요합니다.';
+$lang['ai_error_api_key_required'] = 'AI 검토를 켜려면 API 키가 필요합니다.';
+$lang['ai_redirect_note'] = '저장 또는 테스트 시 페이지가 새로고침됩니다.';
+$lang['ai_confidence_note'] = '모델이 확신할 때만 자동 승인하며 불명확한 결과는 수동 검토로 갑니다.';

@@ -96,4 +96,18 @@
         <access code="app_user_tenant" name="Tenant Access" />
     </menu>
 
+
+    <menu code="sek_ai_config"
+          name="AI configuration"
+          label_key="admin_sek_ai_config"
+          icon="sparkles"
+          route="/admin/application/ai"
+          module_key="sek_ai_config"
+          module_description_key="sek_ai_config_description"
+          module_focus_key="sek_ai_config_focus"
+          sort_order="7"
+          status="active">
+        <access code="sek_ai_config_update" name="Save AI configuration" />
+    </menu>
+
 </menu-group>

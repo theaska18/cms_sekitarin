@@ -273,3 +273,10 @@ $lang['admin_sek_areas'] = 'エリア';
 $lang['sek_areas_description'] = '建物やゾーンを描くと、その中の事業者が地図上で1つのアイコンとして表示されます。';
 $lang['sek_areas_focus'] = 'ポリゴンエリア、加盟事業者、手動設定。';
 $lang['sek_areas_heading'] = 'エリア';
+
+$lang['sek_verification_ai'] = 'AI 審査';
+$lang['sek_verification_ai_status'] = 'AI ステータス';
+$lang['sek_verification_ai_score'] = '信頼度';
+$lang['sek_verification_ai_model'] = 'モデル';
+$lang['sek_verification_ai_reason'] = '理由';
+$lang['sek_verification_ai_checked'] = '確認日時';

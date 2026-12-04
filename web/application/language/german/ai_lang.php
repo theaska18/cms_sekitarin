@@ -1,0 +1,38 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+$lang['sek_ai_config_heading'] = 'KI-Konfiguration';
+$lang['sek_ai_config_description'] = 'Verbinden Sie einen OpenAI-kompatiblen KI-Anbieter, damit neue Identitätsanträge automatisch geprüft werden.';
+$lang['sek_ai_config_focus'] = 'Anbieter-URL, API-Schlüssel, Modell und der Schalter für die automatische Prüfung.';
+$lang['ai_intro'] = 'Identitätsanträge können direkt nach dem Absenden von der KI geprüft werden. Ist sie deaktiviert, nicht konfiguriert oder fehlerhaft, bleibt der Antrag in der manuellen Prüfung.';
+$lang['ai_provider_title'] = 'KI-Anbieter';
+$lang['ai_provider_hint'] = 'Verwenden Sie einen OpenAI-kompatiblen chat-completions-Endpunkt. Basis-URL oder vollständige /chat/completions-URL eingeben.';
+$lang['ai_api_url'] = 'API-URL';
+$lang['ai_api_url_hint'] = 'Basis-URL oder vollständiger Endpunkt.';
+$lang['ai_api_key'] = 'API-Schlüssel';
+$lang['ai_api_key_hint'] = 'Der Schlüssel wird verschlüsselt gespeichert und nie vollständig angezeigt.';
+$lang['ai_api_key_keep'] = 'Leer lassen, um den gespeicherten Schlüssel zu behalten.';
+$lang['ai_api_key_missing'] = 'Noch kein Schlüssel gespeichert.';
+$lang['ai_model'] = 'Modell';
+$lang['ai_model_hint'] = 'Modellname wie vom Anbieter verlangt.';
+$lang['ai_model_custom'] = 'Modellnamen eingeben oder Vorschlag wählen.';
+$lang['ai_verify_toggle'] = 'Neue Identitätsanträge mit KI prüfen';
+$lang['ai_verify_hint'] = 'Ausgeschaltet warten alle Anträge auf manuelle Prüfung.';
+$lang['ai_save'] = 'Konfiguration speichern';
+$lang['ai_test'] = 'Verbindung testen';
+$lang['ai_test_hint'] = 'Erst speichern, dann testen. Der Test nutzt den gespeicherten Schlüssel.';
+$lang['ai_last_check'] = 'Letzter Test';
+$lang['ai_never'] = 'Noch nicht getestet';
+$lang['ai_enabled_badge'] = 'KI-Prüfung aktiv';
+$lang['ai_disabled_badge'] = 'KI-Prüfung inaktiv';
+$lang['ai_fallback_note'] = 'Scheitert die KI-Anfrage, läuft sie ab oder ist die Antwort unklar, bleibt der Antrag zur manuellen Prüfung.';
+$lang['ai_status_saved'] = 'KI-Konfiguration gespeichert.';
+$lang['ai_status_save_failed'] = 'KI-Konfiguration konnte nicht gespeichert werden.';
+$lang['ai_status_test_ok'] = 'Verbindungstest erfolgreich.';
+$lang['ai_status_test_failed'] = 'Verbindungstest fehlgeschlagen.';
+$lang['ai_error_api_url_invalid'] = 'Die API-URL muss mit http:// oder https:// beginnen.';
+$lang['ai_error_api_url_required'] = 'API-URL ist erforderlich, wenn die KI-Prüfung aktiv ist.';
+$lang['ai_error_model_required'] = 'Modell ist erforderlich, wenn die KI-Prüfung aktiv ist.';
+$lang['ai_error_api_key_required'] = 'API-Schlüssel ist erforderlich, wenn die KI-Prüfung aktiv ist.';
+$lang['ai_redirect_note'] = 'Speichern oder Testen lädt diese Seite neu.';
+$lang['ai_confidence_note'] = 'Automatisch genehmigt wird nur bei sicherer Antwort; unklare Ergebnisse gehen in die manuelle Prüfung.';

@@ -184,6 +184,7 @@ ALTER TABLE "sek_account_location" ADD CONSTRAINT "fk_sek_account_location_accou
 ALTER TABLE "sek_account_member" ADD CONSTRAINT "fk_sek_account_member_account" FOREIGN KEY ("account_id") REFERENCES "sek_account" ("account_id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "sek_account_member" ADD CONSTRAINT "fk_sek_account_member_user" FOREIGN KEY ("user_id") REFERENCES "sek_user" ("user_id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "sek_account_presence" ADD CONSTRAINT "fk_sek_account_presence_account" FOREIGN KEY ("account_id") REFERENCES "sek_account" ("account_id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "sek_ai_config" ADD CONSTRAINT "fk_sek_ai_config_tenant" FOREIGN KEY ("tenant_id") REFERENCES "sys_tenant" ("tenant_id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "sek_area_report" ADD CONSTRAINT "fk_sek_area_report_area" FOREIGN KEY ("area_id") REFERENCES "sek_area" ("area_id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "sek_area_report" ADD CONSTRAINT "fk_sek_area_report_user" FOREIGN KEY ("user_id") REFERENCES "sek_user" ("user_id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "sek_block" ADD CONSTRAINT "fk_sek_block_blocked" FOREIGN KEY ("blocked_account_id") REFERENCES "sek_account" ("account_id") ON DELETE CASCADE ON UPDATE CASCADE;

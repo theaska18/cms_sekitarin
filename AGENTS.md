@@ -368,6 +368,31 @@ Android screenshots and update the landing content:
   `docker compose --profile legacy-mysql up -d cms-db cms-app` and point
   Cloudflare back to 8088.
 
+## AI identity verification
+
+- Menu **Application → Konfigurasi AI** (`sek_ai_config`, route
+  `/admin/application/ai`) stores one provider per tenant in `sek_ai_config`:
+  `api_url`, `api_key_enc` (AES-256-GCM, only a masked tail is shown), `model`,
+  and `verify_enabled`.
+- The provider must be OpenAI-compatible (`/chat/completions`, `image_url`
+  content, `Authorization: Bearer`). `Sek_ai_model::review()` sends the e-KTP
+  and selfie images plus the submitted NIK/name/birth date and expects strict
+  JSON `{verified, confidence, nik_match, face_match, reason}`.
+- `POST /me/verification` calls the reviewer inline. `verified=true` with
+  confidence >= 0.6 approves the submission, `verified=false` rejects it with
+  `reject_code=ai_rejected`, and any error, timeout, missing media, invalid
+  response or low confidence leaves the row `pending` for manual review.
+  `reviewed_by` is `0` for AI actions; `sek_verification.ai_*` stores the
+  outcome for the CMS detail page.
+- Never block verification on AI: `review()` must always return
+  `skipped|error` instead of throwing. The key is never logged or returned in
+  full.
+- Migrations: `database/migrations/20261204000200_sekitar_ai_config.sql` and
+  `database/postgres/migrations/20261204000200_sekitar_ai_config.sql`. They also
+  seed `sek_ai_config` into role/tenant menu access.
+- Test the flow with an OpenAI-compatible mock (approve/reject/HTTP error/low
+  confidence) before enabling it in production.
+
 ## Project conventions
 
 - Application code is under `web/application/` (`controllers`, `models`,

@@ -74,6 +74,18 @@ The staging app is at <http://localhost:8089>. MySQL is untouched.
 - Push notifications on PostgreSQL use `tools/push_worker_pg.php`; the old
   MySQL push worker is stopped while the public host uses PostgreSQL.
 
+## AI verification migration
+
+`database/postgres/migrations/20261204000200_sekitar_ai_config.sql` creates
+`sek_ai_config` and the `sek_verification.ai_*` columns, then seeds the
+`sek_ai_config` menu for existing roles and tenants. Apply it before deploying
+the CMS code:
+
+```bash
+docker exec -i cms_sekitarin_pg psql -U "$CMS_PG_USER" -d "$CMS_PG_NAME" \
+  -v ON_ERROR_STOP=1 < database/postgres/migrations/20261204000200_sekitar_ai_config.sql
+```
+
 ## Cutover status (2026-12-04)
 
 - The public host serves PostgreSQL: `cms-app-pg` (8089) and `sekitar-ws`

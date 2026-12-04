@@ -52,6 +52,20 @@ $reasons = array(
         </div>
     </div>
 
+    <?php if (!empty($v['ai_status'])): ?>
+        <?php $ai_status = (string) $v['ai_status']; ?>
+        <section class="mb-6 rounded-xl border border-indigo-200 bg-indigo-50 p-5 text-sm text-indigo-950">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-base font-semibold"><?= html_escape($t('sek_verification_ai', 'AI review')) ?></h2>
+                <span class="inline-flex rounded-full border border-indigo-300 bg-white px-2.5 py-0.5 text-xs font-semibold"><?= html_escape($t('sek_verification_ai_status', 'AI status')) ?>: <?= html_escape($ai_status) ?></span>
+                <?php if ($v['ai_score'] !== NULL): ?><span class="text-xs"><?= html_escape($t('sek_verification_ai_score', 'Confidence')) ?>: <?= html_escape(number_format((float) $v['ai_score'], 2)) ?></span><?php endif; ?>
+                <?php if (!empty($v['ai_model'])): ?><span class="text-xs"><?= html_escape($t('sek_verification_ai_model', 'Model')) ?>: <?= html_escape((string) $v['ai_model']) ?></span><?php endif; ?>
+            </div>
+            <?php if (!empty($v['ai_reason'])): ?><p class="mt-2"><?= html_escape($t('sek_verification_ai_reason', 'Reason')) ?>: <?= html_escape((string) $v['ai_reason']) ?></p><?php endif; ?>
+            <?php if (!empty($v['ai_checked_at'])): ?><p class="mt-1 text-xs text-indigo-800"><?= html_escape($t('sek_verification_ai_checked', 'Checked')) ?>: <?= html_escape((string) $v['ai_checked_at']) ?></p><?php endif; ?>
+        </section>
+    <?php endif; ?>
+
     <div class="grid gap-6 lg:grid-cols-2">
         <section class="rounded-xl border border-slate-200 bg-white p-5">
             <h2 class="text-lg font-semibold text-slate-900"><?= html_escape($t('sek_verification_identity', 'Identity')) ?></h2>

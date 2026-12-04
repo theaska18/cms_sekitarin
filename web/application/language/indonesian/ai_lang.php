@@ -1,0 +1,38 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+$lang['sek_ai_config_heading'] = 'Konfigurasi AI';
+$lang['sek_ai_config_description'] = 'Hubungkan penyedia AI yang kompatibel dengan OpenAI agar pengajuan verifikasi identitas baru dapat diperiksa otomatis.';
+$lang['sek_ai_config_focus'] = 'URL penyedia, kunci API, model, dan sakelar verifikasi otomatis.';
+$lang['ai_intro'] = 'Verifikasi identitas dapat diperiksa AI begitu pengajuan dikirim. Jika AI tidak diaktifkan, belum dikonfigurasi, atau terjadi error, pengajuan tetap masuk antrean peninjauan manual.';
+$lang['ai_provider_title'] = 'Penyedia AI';
+$lang['ai_provider_hint'] = 'Gunakan endpoint chat completions yang kompatibel dengan OpenAI. Isi URL dasar (misalnya https://api.openai.com/v1) atau URL /chat/completions lengkap.';
+$lang['ai_api_url'] = 'URL API';
+$lang['ai_api_url_hint'] = 'URL dasar atau endpoint chat completions lengkap.';
+$lang['ai_api_key'] = 'Kunci API';
+$lang['ai_api_key_hint'] = 'Kunci disimpan terenkripsi dan tidak ditampilkan lagi secara penuh.';
+$lang['ai_api_key_keep'] = 'Kosongkan untuk mempertahankan kunci yang tersimpan.';
+$lang['ai_api_key_missing'] = 'Belum ada kunci tersimpan.';
+$lang['ai_model'] = 'Model';
+$lang['ai_model_hint'] = 'Nama model sesuai penyedia (misalnya gpt-4o-mini).';
+$lang['ai_model_custom'] = 'Ketik nama model atau pilih saran.';
+$lang['ai_verify_toggle'] = 'Verifikasi pengajuan identitas baru dengan AI';
+$lang['ai_verify_hint'] = 'Jika dimatikan, semua pengajuan menunggu peninjauan manual.';
+$lang['ai_save'] = 'Simpan konfigurasi';
+$lang['ai_test'] = 'Tes koneksi';
+$lang['ai_test_hint'] = 'Simpan dahulu, lalu tes. Tes memakai kunci yang tersimpan.';
+$lang['ai_last_check'] = 'Tes terakhir';
+$lang['ai_never'] = 'Belum pernah dites';
+$lang['ai_enabled_badge'] = 'Verifikasi AI aktif';
+$lang['ai_disabled_badge'] = 'Verifikasi AI nonaktif';
+$lang['ai_fallback_note'] = 'Jika permintaan AI gagal, timeout, atau jawabannya tidak jelas, pengajuan dibiarkan menunggu peninjauan manual.';
+$lang['ai_status_saved'] = 'Konfigurasi AI disimpan.';
+$lang['ai_status_save_failed'] = 'Konfigurasi AI gagal disimpan.';
+$lang['ai_status_test_ok'] = 'Tes koneksi berhasil.';
+$lang['ai_status_test_failed'] = 'Tes koneksi gagal.';
+$lang['ai_error_api_url_invalid'] = 'URL API harus diawali http:// atau https://.';
+$lang['ai_error_api_url_required'] = 'URL API wajib diisi saat verifikasi AI diaktifkan.';
+$lang['ai_error_model_required'] = 'Model wajib diisi saat verifikasi AI diaktifkan.';
+$lang['ai_error_api_key_required'] = 'Kunci API wajib diisi saat verifikasi AI diaktifkan.';
+$lang['ai_redirect_note'] = 'Menyimpan atau menguji akan memuat ulang halaman ini.';
+$lang['ai_confidence_note'] = 'Pengajuan hanya disetujui otomatis saat model yakin; hasil yang meragukan masuk peninjauan manual.';

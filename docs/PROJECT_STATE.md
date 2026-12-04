@@ -46,6 +46,12 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   chat + reaksi + delivered/read, order chat (buat/tawar/setujui/selesai/rating),
   dan CMS finance (buat akun + export CSV) semuanya berhasil. Dump pasca-cutover:
   `database_backup/pg/sekitarin-postcut-*.dump`.
+- **AI verification** (2026-12-04): menu Application → Konfigurasi AI
+  (`sek_ai_config`) untuk URL API, kunci terenkripsi, model, dan sakelar
+  verifikasi otomatis. Saat aktif, pengajuan identitas diperiksa model
+  OpenAI-compatible; hasil yakin langsung disetujui/ditolak, sedangkan error,
+  timeout, jawaban tidak jelas, atau nonaktif tetap ke peninjauan manual. Hasil
+  AI tersimpan di `sek_verification.ai_*` dan tampil di detail verifikasi CMS.
 - Migration terbaru: `20261204000100_sekitar_areas.sql`, `20261126000100_add_finance_revision.sql`,
   `20261125000100_add_notification_feed_indexes.sql`,
   `20261119001600_unique_api_secret.sql`, dan

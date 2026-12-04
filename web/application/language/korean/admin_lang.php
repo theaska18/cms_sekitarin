@@ -273,3 +273,10 @@ $lang['admin_sek_areas'] = '영역';
 $lang['sek_areas_description'] = '건물과 구역을 그리면 해당 사업장이 지도에 하나의 아이콘으로 표시됩니다.';
 $lang['sek_areas_focus'] = '폴리곤 영역, 소속 사업장, 수동 설정.';
 $lang['sek_areas_heading'] = '영역';
+
+$lang['sek_verification_ai'] = 'AI 검토';
+$lang['sek_verification_ai_status'] = 'AI 상태';
+$lang['sek_verification_ai_score'] = '신뢰도';
+$lang['sek_verification_ai_model'] = '모델';
+$lang['sek_verification_ai_reason'] = '사유';
+$lang['sek_verification_ai_checked'] = '확인 시각';

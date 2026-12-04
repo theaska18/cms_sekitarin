@@ -1,0 +1,132 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+require_once APPPATH . 'controllers/Admin.php';
+
+/**
+ * AI provider configuration for automatic identity verification.
+ *
+ * The settings are per tenant. When verification is enabled and the provider
+ * answers, a new submission is approved/rejected automatically; otherwise the
+ * existing manual review flow continues unchanged.
+ */
+class Admin_ai extends Admin
+{
+    public function __construct()
+    {
+        parent::__construct();
+        $this->load->model('sek_ai_model');
+    }
+
+    private function access_allowed($access = '')
+    {
+        if (!$this->has_admin_menu_code('sek_ai_config')
+            || ($access !== '' && !$this->has_admin_access_code($access))) {
+            $this->output->set_status_header(403);
+            $this->render_admin('admin/user/access_denied', 'sek_ai_config_heading', '/admin/application/ai', array());
+            return FALSE;
+        }
+        return TRUE;
+    }
+
+    private function tenant_id()
+    {
+        return isset($this->current_user['tenant_id']) ? (int) $this->current_user['tenant_id'] : 0;
+    }
+
+    public function ai_index()
+    {
+        if (!$this->access_allowed()) {
+            return;
+        }
+        $can_update = $this->has_admin_access_code('sek_ai_config_update');
+        $tenant_id = $this->tenant_id();
+        $errors = array();
+        if ($this->input->method(TRUE) === 'POST') {
+            if (!$can_update) {
+                $this->output->set_status_header(403);
+                show_error('You do not have permission to change the AI configuration.', 403);
+                return;
+            }
+            $api_url = trim((string) $this->input->post('api_url', TRUE));
+            $model = trim((string) $this->input->post('model', TRUE));
+            $api_key = trim((string) $this->input->post('api_key', TRUE));
+            $enabled = $this->input->post('verify_enabled', TRUE) !== NULL;
+            $existing = $this->sek_ai_model->config($tenant_id);
+            if ($api_url !== '' && !preg_match('#^https?://#i', $api_url)) {
+                $errors[] = 'api_url_invalid';
+            }
+            if ($enabled && $api_url === '') {
+                $errors[] = 'api_url_required';
+            }
+            if ($enabled && $model === '') {
+                $errors[] = 'model_required';
+            }
+            if ($enabled && $api_key === ''
+                && (!is_array($existing) || empty($existing['api_key_enc']))) {
+                $errors[] = 'api_key_required';
+            }
+            if (!$errors) {
+                $saved = $this->sek_ai_model->save($tenant_id, array(
+                    'api_url' => $api_url,
+                    'api_key' => $api_key,
+                    'model' => $model,
+                    'verify_enabled' => $enabled,
+                ), isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL);
+                $this->session->set_flashdata(
+                    'admin_ai_status',
+                    $saved ? 'saved' : 'save_failed'
+                );
+                redirect('/admin/application/ai');
+                return;
+            }
+            $this->session->set_flashdata('admin_ai_errors', $errors);
+        }
+        $config = $this->sek_ai_model->config($tenant_id);
+        $this->render_admin('admin/ai/index', 'sek_ai_config_heading', '/admin/application/ai', array(
+            'ai_config' => is_array($config) ? $config : array(),
+            'ai_key_masked' => is_array($config) && !empty($config['api_key_masked'])
+                ? (string) $config['api_key_masked'] : '',
+            'ai_has_key' => is_array($config) && !empty($config['api_key_enc']),
+            'ai_enabled' => is_array($config) && (int) $config['verify_enabled'] === 1,
+            'ai_can_update' => $can_update,
+            'ai_errors' => $this->session->flashdata('admin_ai_errors') ?: $errors,
+            'ai_status' => (string) $this->session->flashdata('admin_ai_status'),
+            'ai_message' => (string) $this->session->flashdata('admin_ai_message'),
+        ));
+    }
+
+    /** Provider check; keeps the last result on the configuration row. */
+    public function ai_test()
+    {
+        if (!$this->access_allowed()) {
+            return;
+        }
+        if ($this->input->method(TRUE) !== 'POST') {
+            $this->output->set_header('Allow: POST')->set_status_header(405);
+            return;
+        }
+        if (!$this->has_admin_access_code('sek_ai_config_update')) {
+            $this->output->set_status_header(403);
+            show_error('You do not have permission to test the AI configuration.', 403);
+            return;
+        }
+        $tenant_id = $this->tenant_id();
+        $config = $this->sek_ai_model->config($tenant_id);
+        $api_key = is_array($config) ? $this->sek_ai_model->decrypt_secret($config['api_key_enc']) : NULL;
+        if (!is_array($config) || $config['api_url'] === '' || $config['model'] === '' || $api_key === NULL) {
+            $this->session->set_flashdata('admin_ai_status', 'test_failed');
+            redirect('/admin/application/ai');
+            return;
+        }
+        $result = $this->sek_ai_model->test($config, $api_key);
+        $this->sek_ai_model->record_check(
+            $tenant_id,
+            $result['ok'] ? 'ok' : 'failed',
+            $result['message']
+        );
+        $this->session->set_flashdata('admin_ai_status', $result['ok'] ? 'test_ok' : 'test_failed');
+        $this->session->set_flashdata('admin_ai_message', $result['message']);
+        redirect('/admin/application/ai');
+    }
+}

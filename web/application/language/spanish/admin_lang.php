@@ -273,3 +273,10 @@ $lang['admin_sek_areas'] = 'Áreas';
 $lang['sek_areas_description'] = 'Dibuja edificios y zonas para que sus negocios aparezcan como un solo icono en el mapa.';
 $lang['sek_areas_focus'] = 'Áreas de polígonos, negocios miembros y ajustes manuales.';
 $lang['sek_areas_heading'] = 'Áreas';
+
+$lang['sek_verification_ai'] = 'Revisión IA';
+$lang['sek_verification_ai_status'] = 'Estado IA';
+$lang['sek_verification_ai_score'] = 'Confianza';
+$lang['sek_verification_ai_model'] = 'Modelo';
+$lang['sek_verification_ai_reason'] = 'Motivo';
+$lang['sek_verification_ai_checked'] = 'Revisado';

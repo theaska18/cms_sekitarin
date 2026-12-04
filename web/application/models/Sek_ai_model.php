@@ -1,0 +1,342 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+/**
+ * AI configuration plus the automatic identity-verification reviewer.
+ *
+ * The provider is expected to be OpenAI-compatible (chat/completions with
+ * image_url content). Every failure is reported as `error`/`skipped` so the
+ * caller can keep the submission in the manual review queue instead of
+ * blocking the user.
+ */
+class Sek_ai_model extends CI_Model
+{
+    const MIN_CONFIDENCE = 0.6;
+    const MAX_IMAGE_BYTES = 8388608;
+
+    public function config($tenant_id)
+    {
+        return $this->db->where('tenant_id', (int) $tenant_id)
+            ->limit(1)
+            ->get('sek_ai_config')
+            ->row_array();
+    }
+
+    /** First enabled configuration; Sekitarin runs a single tenant. */
+    public function enabled_config()
+    {
+        return $this->db->where('verify_enabled', 1)
+            ->where('api_url <>', '')
+            ->where('model <>', '')
+            ->where('api_key_enc IS NOT NULL', NULL, FALSE)
+            ->order_by('config_id', 'ASC')
+            ->limit(1)
+            ->get('sek_ai_config')
+            ->row_array();
+    }
+
+    private function crypto_key()
+    {
+        $key = (string) config_item('encryption_key');
+        if ($key === '') {
+            $key = 'sekitarin-identity';
+        }
+        return hash('sha256', 'sek-ai|' . $key, TRUE);
+    }
+
+    public function encrypt_secret($plain)
+    {
+        $iv = random_bytes(12);
+        $tag = '';
+        $cipher = openssl_encrypt(
+            (string) $plain,
+            'aes-256-gcm',
+            $this->crypto_key(),
+            OPENSSL_RAW_DATA,
+            $iv,
+            $tag
+        );
+        if ($cipher === FALSE) {
+            return NULL;
+        }
+        return base64_encode($iv . $tag . $cipher);
+    }
+
+    public function decrypt_secret($encoded)
+    {
+        $raw = base64_decode((string) $encoded, TRUE);
+        if ($raw === FALSE || strlen($raw) < 29) {
+            return NULL;
+        }
+        $iv = substr($raw, 0, 12);
+        $tag = substr($raw, 12, 16);
+        $cipher = substr($raw, 28);
+        $plain = openssl_decrypt(
+            $cipher,
+            'aes-256-gcm',
+            $this->crypto_key(),
+            OPENSSL_RAW_DATA,
+            $iv,
+            $tag
+        );
+        return $plain === FALSE ? NULL : $plain;
+    }
+
+    public function mask_key($key)
+    {
+        $key = (string) $key;
+        if ($key === '') {
+            return NULL;
+        }
+        $tail = strlen($key) > 4 ? substr($key, -4) : $key;
+        return '••••' . $tail;
+    }
+
+    public function save($tenant_id, array $data, $user_id = NULL)
+    {
+        $tenant_id = (int) $tenant_id;
+        if ($tenant_id < 1) {
+            return FALSE;
+        }
+        $existing = $this->config($tenant_id);
+        $now = gmdate('Y-m-d H:i:s');
+        $api_key = trim((string) ($data['api_key'] ?? ''));
+        $row = array(
+            'tenant_id' => $tenant_id,
+            'api_url' => mb_substr(trim((string) ($data['api_url'] ?? '')), 0, 255),
+            'model' => mb_substr(trim((string) ($data['model'] ?? '')), 0, 120),
+            'verify_enabled' => !empty($data['verify_enabled']) ? 1 : 0,
+            'updated_by' => $user_id !== NULL ? (int) $user_id : NULL,
+            'created_at' => is_array($existing) ? (string) $existing['created_at'] : $now,
+            'updated_at' => $now,
+        );
+        if ($api_key !== '') {
+            $row['api_key_enc'] = $this->encrypt_secret($api_key);
+            $row['api_key_masked'] = $this->mask_key($api_key);
+        } else {
+            $row['api_key_enc'] = is_array($existing) ? $existing['api_key_enc'] : NULL;
+            $row['api_key_masked'] = is_array($existing) ? $existing['api_key_masked'] : NULL;
+        }
+        if (is_array($existing)) {
+            $row['last_check_status'] = $existing['last_check_status'];
+            $row['last_check_message'] = $existing['last_check_message'];
+            $row['last_checked_at'] = $existing['last_checked_at'];
+            $this->db->where('tenant_id', $tenant_id)->update('sek_ai_config', $row);
+            return $this->db->affected_rows() >= 0;
+        }
+        return (bool) $this->db->insert('sek_ai_config', $row);
+    }
+
+    public function record_check($tenant_id, $status, $message)
+    {
+        $this->db->where('tenant_id', (int) $tenant_id)->update('sek_ai_config', array(
+            'last_check_status' => mb_substr((string) $status, 0, 24),
+            'last_check_message' => mb_substr((string) $message, 0, 255),
+            'last_checked_at' => gmdate('Y-m-d H:i:s'),
+        ));
+    }
+
+    /** Save the AI outcome on the submission for the CMS review screen. */
+    public function record_result($verification_id, array $result)
+    {
+        $this->db->where('verification_id', (int) $verification_id)->update('sek_verification', array(
+            'ai_status' => mb_substr((string) ($result['status'] ?? 'skipped'), 0, 16),
+            'ai_score' => isset($result['score']) && $result['score'] !== NULL
+                ? round(min(1, max(0, (float) $result['score'])), 3) : NULL,
+            'ai_model' => isset($result['model']) ? mb_substr((string) $result['model'], 0, 120) : NULL,
+            'ai_reason' => isset($result['reason']) && $result['reason'] !== ''
+                ? mb_substr((string) $result['reason'], 0, 255) : NULL,
+            'ai_checked_at' => gmdate('Y-m-d H:i:s'),
+        ));
+    }
+
+    /**
+     * Review a submitted verification with the configured provider.
+     * Returns status skipped|approved|rejected|error plus score/reason/model.
+     */
+    public function review($verification)
+    {
+        $config = $this->enabled_config();
+        if (!is_array($config)) {
+            return array('status' => 'skipped', 'reason' => 'not_configured');
+        }
+        $api_key = $this->decrypt_secret($config['api_key_enc']);
+        if ($api_key === NULL || $api_key === '') {
+            return array('status' => 'error', 'reason' => 'api_key_unreadable');
+        }
+        $ktp = $this->image_part($verification['ktp_path'], $verification['ktp_mime']);
+        $selfie = $this->image_part($verification['selfie_path'], $verification['selfie_mime']);
+        if ($ktp === NULL || $selfie === NULL) {
+            return array('status' => 'error', 'reason' => 'media_unavailable', 'model' => $config['model']);
+        }
+
+        $this->load->model('sek_identity_model');
+        $full_nik = $this->sek_identity_model->full_nik($verification);
+        $data = 'NIK: ' . ($full_nik !== NULL && $full_nik !== '' ? (string) $full_nik : (string) $verification['nik_masked'])
+            . "\nNama: " . (string) $verification['full_name']
+            . "\nTanggal lahir: " . (string) ($verification['birth_date'] ?: '-');
+        $prompt = "Periksa verifikasi identitas berikut.\n"
+            . "Gambar 1 adalah foto e-KTP, gambar 2 adalah selfie memegang e-KTP.\n"
+            . "Cocokkan NIK, nama, dan tanggal lahir pada KTP dengan data pengguna; "
+            . "pastikan foto KTP jelas dan wajah pada selfie sama dengan wajah pada KTP.\n"
+            . $data . "\n"
+            . "Balas HANYA JSON valid tanpa teks lain dengan bentuk: "
+            . '{"verified": true|false, "confidence": 0.0-1.0, "nik_match": true|false, '
+            . '"face_match": true|false, "reason": "alasan singkat"}';
+
+        $messages = array(
+            array('role' => 'system', 'content' => 'Anda asisten verifikasi identitas yang ketat dan objektif.'),
+            array('role' => 'user', 'content' => array(
+                array('type' => 'text', 'text' => $prompt),
+                array('type' => 'image_url', 'image_url' => array('url' => $ktp)),
+                array('type' => 'image_url', 'image_url' => array('url' => $selfie)),
+            )),
+        );
+        $response = $this->request($config, $api_key, $messages, 45);
+        if (!$response['ok']) {
+            return array(
+                'status' => 'error',
+                'reason' => $response['error'] !== '' ? $response['error'] : 'request_failed',
+                'model' => $config['model'],
+            );
+        }
+        $decision = $this->decode_decision($response['content']);
+        if ($decision === NULL) {
+            return array('status' => 'error', 'reason' => 'invalid_response', 'model' => $config['model']);
+        }
+        $confidence = isset($decision['confidence']) ? (float) $decision['confidence'] : 0.0;
+        $verified = !empty($decision['verified']);
+        $reason = isset($decision['reason']) ? trim((string) $decision['reason']) : '';
+        if ($reason === '') {
+            $reason = $verified ? 'AI: identitas cocok.' : 'AI: identitas tidak cocok.';
+        }
+        if ($verified && $confidence >= self::MIN_CONFIDENCE) {
+            return array('status' => 'approved', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
+        }
+        if (!$verified) {
+            return array('status' => 'rejected', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
+        }
+        return array('status' => 'error', 'score' => $confidence, 'reason' => 'low_confidence', 'model' => $config['model']);
+    }
+
+    /** Quick provider check used by the CMS "Test connection" button. */
+    public function test($config, $api_key)
+    {
+        if (!is_array($config) || trim((string) $config['api_url']) === ''
+            || trim((string) $config['model']) === '' || (string) $api_key === '') {
+            return array('ok' => FALSE, 'message' => 'Konfigurasi belum lengkap.');
+        }
+        $messages = array(
+            array('role' => 'system', 'content' => 'Balas hanya dengan JSON {"ok":true}.'),
+            array('role' => 'user', 'content' => 'ping'),
+        );
+        $response = $this->request($config, (string) $api_key, $messages, 20);
+        if (!$response['ok']) {
+            return array('ok' => FALSE, 'message' => $response['error']);
+        }
+        return array('ok' => TRUE, 'message' => 'Koneksi berhasil (' . (int) $response['status'] . ').');
+    }
+
+    private function image_part($path, $mime)
+    {
+        if ((string) $path === '') {
+            return NULL;
+        }
+        $absolute = FCPATH . ltrim((string) $path, '/');
+        if (!is_file($absolute)) {
+            return NULL;
+        }
+        $size = (int) filesize($absolute);
+        if ($size <= 0 || $size > self::MAX_IMAGE_BYTES) {
+            return NULL;
+        }
+        $mime = strpos((string) $mime, 'image/') === 0 ? (string) $mime : 'image/jpeg';
+        return 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($absolute));
+    }
+
+    private function endpoint($url)
+    {
+        $url = rtrim(trim((string) $url), '/');
+        if (substr($url, -17) === '/chat/completions') {
+            return $url;
+        }
+        return $url . '/chat/completions';
+    }
+
+    private function request($config, $api_key, array $messages, $timeout)
+    {
+        $endpoint = $this->endpoint($config['api_url']);
+        if (!preg_match('#^https?://#i', $endpoint)) {
+            return array('ok' => FALSE, 'status' => 0, 'content' => '', 'error' => 'URL API tidak valid.');
+        }
+        $body = array(
+            'model' => (string) $config['model'],
+            'temperature' => 0,
+            'max_tokens' => 500,
+            'messages' => $messages,
+        );
+        $handle = curl_init($endpoint);
+        curl_setopt_array($handle, array(
+            CURLOPT_POST => TRUE,
+            CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            CURLOPT_HTTPHEADER => array(
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $api_key,
+            ),
+            CURLOPT_RETURNTRANSFER => TRUE,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => max(5, (int) $timeout),
+            CURLOPT_SSL_VERIFYPEER => TRUE,
+        ));
+        $raw = curl_exec($handle);
+        $status = (int) curl_getinfo($handle, CURLINFO_HTTP_CODE);
+        $curl_error = curl_error($handle);
+        curl_close($handle);
+        if ($raw === FALSE) {
+            return array('ok' => FALSE, 'status' => $status, 'content' => '', 'error' => 'Koneksi gagal: ' . $curl_error);
+        }
+        $decoded = json_decode((string) $raw, TRUE);
+        if ($status < 200 || $status >= 300) {
+            $message = 'HTTP ' . $status;
+            if (is_array($decoded) && isset($decoded['error'])) {
+                $err = $decoded['error'];
+                $message .= ': ' . (is_array($err) ? (string) ($err['message'] ?? '') : (string) $err);
+            }
+            return array('ok' => FALSE, 'status' => $status, 'content' => '', 'error' => mb_substr($message, 0, 250));
+        }
+        $content = '';
+        if (is_array($decoded) && isset($decoded['choices'][0]['message']['content'])) {
+            $content = $decoded['choices'][0]['message']['content'];
+            if (is_array($content)) {
+                $texts = array();
+                foreach ($content as $part) {
+                    if (is_array($part) && isset($part['text'])) {
+                        $texts[] = (string) $part['text'];
+                    }
+                }
+                $content = implode("\n", $texts);
+            }
+        }
+        if (trim((string) $content) === '') {
+            return array('ok' => FALSE, 'status' => $status, 'content' => '', 'error' => 'Respons AI kosong.');
+        }
+        return array('ok' => TRUE, 'status' => $status, 'content' => (string) $content, 'error' => '');
+    }
+
+    private function decode_decision($content)
+    {
+        $text = trim((string) $content);
+        $text = preg_replace('/^```(?:json)?/i', '', $text);
+        $text = preg_replace('/```$/', '', $text);
+        $start = strpos($text, '{');
+        $end = strrpos($text, '}');
+        if ($start === FALSE || $end === FALSE || $end <= $start) {
+            return NULL;
+        }
+        $decoded = json_decode(substr($text, $start, $end - $start + 1), TRUE);
+        if (!is_array($decoded) || !array_key_exists('verified', $decoded)) {
+            return NULL;
+        }
+        return $decoded;
+    }
+}

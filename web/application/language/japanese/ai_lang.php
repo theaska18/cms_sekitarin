@@ -1,0 +1,38 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+$lang['sek_ai_config_heading'] = 'AI 設定';
+$lang['sek_ai_config_description'] = 'OpenAI 互換の AI プロバイダーを接続し、新しい本人確認申請を自動審査します。';
+$lang['sek_ai_config_focus'] = 'プロバイダー URL、API キー、モデル、自動審査スイッチ。';
+$lang['ai_intro'] = '本人確認は送信直後に AI が審査できます。無効・未設定・エラーの場合は手動審査に残ります。';
+$lang['ai_provider_title'] = 'AI プロバイダー';
+$lang['ai_provider_hint'] = 'OpenAI 互換の chat completions エンドポイントを使用します。ベース URL または完全な /chat/completions URL を入力してください。';
+$lang['ai_api_url'] = 'API URL';
+$lang['ai_api_url_hint'] = 'ベース URL または完全なエンドポイント。';
+$lang['ai_api_key'] = 'API キー';
+$lang['ai_api_key_hint'] = 'キーは暗号化して保存され、全文は再表示されません。';
+$lang['ai_api_key_keep'] = '空欄のままにすると保存済みキーを保持します。';
+$lang['ai_api_key_missing'] = 'キーは未保存です。';
+$lang['ai_model'] = 'モデル';
+$lang['ai_model_hint'] = 'プロバイダー指定のモデル名。';
+$lang['ai_model_custom'] = 'モデル名を入力するか候補から選択。';
+$lang['ai_verify_toggle'] = '新しい本人確認申請を AI で審査する';
+$lang['ai_verify_hint'] = 'オフの場合、すべて手動審査になります。';
+$lang['ai_save'] = '設定を保存';
+$lang['ai_test'] = '接続テスト';
+$lang['ai_test_hint'] = '先に保存してからテストしてください。保存済みキーを使用します。';
+$lang['ai_last_check'] = '前回のテスト';
+$lang['ai_never'] = '未テスト';
+$lang['ai_enabled_badge'] = 'AI 審査オン';
+$lang['ai_disabled_badge'] = 'AI 審査オフ';
+$lang['ai_fallback_note'] = 'AI リクエストが失敗・タイムアウト・不明瞭な場合、申請は手動審査に残ります。';
+$lang['ai_status_saved'] = 'AI 設定を保存しました。';
+$lang['ai_status_save_failed'] = 'AI 設定を保存できませんでした。';
+$lang['ai_status_test_ok'] = '接続テストに成功しました。';
+$lang['ai_status_test_failed'] = '接続テストに失敗しました。';
+$lang['ai_error_api_url_invalid'] = 'API URL は http:// または https:// で始まる必要があります。';
+$lang['ai_error_api_url_required'] = 'AI 審査を有効にするには API URL が必要です。';
+$lang['ai_error_model_required'] = 'AI 審査を有効にするにはモデルが必要です。';
+$lang['ai_error_api_key_required'] = 'AI 審査を有効にするには API キーが必要です。';
+$lang['ai_redirect_note'] = '保存またはテストでこのページを再読み込みします。';
+$lang['ai_confidence_note'] = 'モデルが確信した場合のみ自動承認し、不明な結果は手動審査になります。';

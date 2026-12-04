@@ -1,0 +1,148 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+$t = function ($key, $fallback) use ($labels) {
+    return isset($labels[$key]) && $labels[$key] !== '' ? $labels[$key] : $fallback;
+};
+$config = isset($ai_config) && is_array($ai_config) ? $ai_config : array();
+$errors = isset($ai_errors) && is_array($ai_errors) ? $ai_errors : array();
+$status = isset($ai_status) ? (string) $ai_status : '';
+$message = isset($ai_message) ? (string) $ai_message : '';
+$can_update = !empty($ai_can_update);
+$enabled = !empty($ai_enabled);
+$has_key = !empty($ai_has_key);
+$masked = isset($ai_key_masked) ? (string) $ai_key_masked : '';
+$api_url = isset($config['api_url']) ? (string) $config['api_url'] : '';
+$model = isset($config['model']) ? (string) $config['model'] : '';
+$last_status = isset($config['last_check_status']) ? (string) $config['last_check_status'] : '';
+$last_message = isset($config['last_check_message']) ? (string) $config['last_check_message'] : '';
+$last_at = isset($config['last_checked_at']) && $config['last_checked_at'] ? (string) $config['last_checked_at'] : '';
+$csrf_name = $this->security->get_csrf_token_name();
+$csrf_hash = $this->security->get_csrf_hash();
+$error_labels = array(
+    'api_url_invalid' => $t('ai_error_api_url_invalid', 'The API URL must start with http:// or https://.'),
+    'api_url_required' => $t('ai_error_api_url_required', 'API URL is required when AI verification is enabled.'),
+    'model_required' => $t('ai_error_model_required', 'Model is required when AI verification is enabled.'),
+    'api_key_required' => $t('ai_error_api_key_required', 'API key is required when AI verification is enabled.'),
+);
+$status_labels = array(
+    'saved' => $t('ai_status_saved', 'AI configuration saved.'),
+    'save_failed' => $t('ai_status_save_failed', 'AI configuration could not be saved.'),
+    'test_ok' => $t('ai_status_test_ok', 'Connection test succeeded.'),
+    'test_failed' => $t('ai_status_test_failed', 'Connection test failed.'),
+);
+$suggestions = array('gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1', 'o4-mini', 'gemini-2.0-flash', 'gemini-1.5-flash', 'claude-3-5-sonnet-latest');
+?>
+<main class="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+    <nav aria-label="Breadcrumb" class="mb-5 text-sm text-slate-500">
+        <span><?= html_escape($t('admin_application', 'Application')) ?></span>
+        <span aria-hidden="true" class="mx-2">/</span>
+        <span aria-current="page" class="font-medium text-slate-800"><?= html_escape($t('sek_ai_config_heading', 'AI configuration')) ?></span>
+    </nav>
+
+    <header class="mb-6">
+        <div class="flex flex-wrap items-center gap-3">
+            <h1 class="text-3xl font-bold tracking-tight text-slate-950"><?= html_escape($t('sek_ai_config_heading', 'AI configuration')) ?></h1>
+            <span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold <?= $enabled ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-100 text-slate-600' ?>">
+                <span class="h-1.5 w-1.5 rounded-full <?= $enabled ? 'bg-emerald-500' : 'bg-slate-400' ?>"></span>
+                <?= html_escape($enabled ? $t('ai_enabled_badge', 'AI verification on') : $t('ai_disabled_badge', 'AI verification off')) ?>
+            </span>
+        </div>
+        <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600"><?= html_escape($t('ai_intro', 'Identity verification can be reviewed by AI as soon as it is submitted. If the provider is disabled, not configured, or returns an error, the submission stays in the manual review queue.')) ?></p>
+    </header>
+
+    <?php if ($status !== '' && isset($status_labels[$status])): ?>
+        <div role="alert" class="mb-5 rounded-xl border px-4 py-3 text-sm <?= in_array($status, array('saved', 'test_ok'), TRUE) ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-rose-200 bg-rose-50 text-rose-900' ?>">
+            <p class="font-semibold"><?= html_escape($status_labels[$status]) ?></p>
+            <?php if ($message !== ''): ?><p class="mt-1 break-words"><?= html_escape($message) ?></p><?php endif; ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($errors): ?>
+        <div role="alert" class="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            <ul class="list-disc space-y-1 pl-5">
+                <?php foreach ($errors as $error): ?>
+                    <li><?= html_escape(isset($error_labels[$error]) ? $error_labels[$error] : $error) ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+
+    <form method="post" action="/admin/application/ai" class="space-y-5">
+        <input type="hidden" name="<?= html_escape($csrf_name) ?>" value="<?= html_escape($csrf_hash) ?>">
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 class="text-lg font-semibold text-slate-900"><?= html_escape($t('ai_provider_title', 'AI provider')) ?></h2>
+            <p class="mt-1 text-sm text-slate-600"><?= html_escape($t('ai_provider_hint', 'Use an OpenAI-compatible chat completions endpoint.')) ?></p>
+
+            <div class="mt-5 grid gap-5 sm:grid-cols-2">
+                <div class="sm:col-span-2">
+                    <label for="ai-api-url" class="block text-sm font-semibold text-slate-800"><?= html_escape($t('ai_api_url', 'API URL')) ?></label>
+                    <input id="ai-api-url" name="api_url" type="url" value="<?= html_escape($api_url) ?>" placeholder="https://api.openai.com/v1" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
+                    <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_api_url_hint', 'Base URL or full chat completions endpoint.')) ?></p>
+                </div>
+
+                <div>
+                    <label for="ai-api-key" class="block text-sm font-semibold text-slate-800"><?= html_escape($t('ai_api_key', 'API key')) ?></label>
+                    <input id="ai-api-key" name="api_key" type="password" value="" autocomplete="new-password" placeholder="<?= $has_key ? html_escape($masked) : html_escape($t('ai_api_key_missing', 'No key saved yet.')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
+                    <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_api_key_keep', 'Leave blank to keep the saved key.')) ?></p>
+                </div>
+
+                <div>
+                    <label for="ai-model" class="block text-sm font-semibold text-slate-800"><?= html_escape($t('ai_model', 'Model')) ?></label>
+                    <input id="ai-model" name="model" type="text" list="ai-model-options" value="<?= html_escape($model) ?>" placeholder="gpt-4o-mini" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
+                    <datalist id="ai-model-options">
+                        <?php foreach ($suggestions as $suggestion): ?>
+                            <option value="<?= html_escape($suggestion) ?>"></option>
+                        <?php endforeach; ?>
+                    </datalist>
+                    <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_model_hint', 'Model name required by the provider.')) ?></p>
+                </div>
+            </div>
+        </section>
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <label class="flex items-start gap-3">
+                <input type="checkbox" name="verify_enabled" value="1" class="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" <?= $enabled ? 'checked' : '' ?> <?= $can_update ? '' : 'disabled' ?>>
+                <span>
+                    <span class="block text-sm font-semibold text-slate-900"><?= html_escape($t('ai_verify_toggle', 'Verify new identity submissions with AI')) ?></span>
+                    <span class="mt-1 block text-sm text-slate-600"><?= html_escape($t('ai_verify_hint', 'When off, every submission waits for manual review.')) ?></span>
+                </span>
+            </label>
+            <div class="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+                <?= html_escape($t('ai_fallback_note', 'If the AI request fails, times out, or returns an unclear answer, the submission is left pending for manual review.')) ?>
+            </div>
+            <p class="mt-2 text-xs text-slate-500"><?= html_escape($t('ai_confidence_note', 'A submission is approved automatically only when the model is confident; unclear results go to manual review.')) ?></p>
+        </section>
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 class="text-sm font-semibold text-slate-900"><?= html_escape($t('ai_last_check', 'Last test')) ?></h2>
+            <?php if ($last_at !== ''): ?>
+                <p class="mt-1 text-sm <?= $last_status === 'ok' ? 'text-emerald-700' : 'text-rose-700' ?>">
+                    <?= html_escape($last_at) ?><?= $last_message !== '' ? ' — ' . html_escape($last_message) : '' ?>
+                </p>
+            <?php else: ?>
+                <p class="mt-1 text-sm text-slate-500"><?= html_escape($t('ai_never', 'Never tested')) ?></p>
+            <?php endif; ?>
+            <p class="mt-2 text-xs text-slate-500"><?= html_escape($t('ai_redirect_note', 'Saving or testing reloads this page.')) ?></p>
+        </section>
+
+        <?php if ($can_update): ?>
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="submit" class="inline-flex min-h-11 items-center rounded-lg bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+                    <?= html_escape($t('ai_save', 'Save configuration')) ?>
+                </button>
+                <span class="text-xs text-slate-500"><?= html_escape($t('ai_test_hint', 'Save first, then test. The test uses the saved key.')) ?></span>
+            </div>
+        <?php endif; ?>
+    </form>
+
+    <?php if ($can_update): ?>
+        <form method="post" action="/admin/application/ai/test" class="mt-4">
+            <input type="hidden" name="<?= html_escape($csrf_name) ?>" value="<?= html_escape($csrf_hash) ?>">
+            <button type="submit" class="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+                <?= html_escape($t('ai_test', 'Test connection')) ?>
+            </button>
+        </form>
+    <?php endif; ?>
+</main>

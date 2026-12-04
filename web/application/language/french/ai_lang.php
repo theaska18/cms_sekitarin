@@ -1,0 +1,38 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+$lang['sek_ai_config_heading'] = 'Configuration IA';
+$lang['sek_ai_config_description'] = 'Connectez un fournisseur IA compatible OpenAI pour vérifier automatiquement les nouvelles demandes d\'identité.';
+$lang['sek_ai_config_focus'] = 'URL du fournisseur, clé API, modèle et activation de la vérification automatique.';
+$lang['ai_intro'] = 'La vérification d\'identité peut être examinée par l\'IA dès l\'envoi. Si elle est désactivée, non configurée ou en erreur, la demande reste en revue manuelle.';
+$lang['ai_provider_title'] = 'Fournisseur IA';
+$lang['ai_provider_hint'] = 'Utilisez un point de terminaison chat completions compatible OpenAI. Saisissez l\'URL de base ou l\'URL /chat/completions complète.';
+$lang['ai_api_url'] = 'URL API';
+$lang['ai_api_url_hint'] = 'URL de base ou point de terminaison complet.';
+$lang['ai_api_key'] = 'Clé API';
+$lang['ai_api_key_hint'] = 'La clé est stockée chiffrée et ne sera plus affichée en entier.';
+$lang['ai_api_key_keep'] = 'Laissez vide pour conserver la clé enregistrée.';
+$lang['ai_api_key_missing'] = 'Aucune clé enregistrée.';
+$lang['ai_model'] = 'Modèle';
+$lang['ai_model_hint'] = 'Nom du modèle requis par le fournisseur.';
+$lang['ai_model_custom'] = 'Saisissez un modèle ou choisissez une suggestion.';
+$lang['ai_verify_toggle'] = 'Vérifier les nouvelles demandes d\'identité avec l\'IA';
+$lang['ai_verify_hint'] = 'Désactivé, chaque demande attend une revue manuelle.';
+$lang['ai_save'] = 'Enregistrer';
+$lang['ai_test'] = 'Tester la connexion';
+$lang['ai_test_hint'] = 'Enregistrez d\'abord, puis testez. Le test utilise la clé enregistrée.';
+$lang['ai_last_check'] = 'Dernier test';
+$lang['ai_never'] = 'Jamais testé';
+$lang['ai_enabled_badge'] = 'Vérification IA activée';
+$lang['ai_disabled_badge'] = 'Vérification IA désactivée';
+$lang['ai_fallback_note'] = 'Si la requête IA échoue, expire ou répond de façon ambiguë, la demande reste en revue manuelle.';
+$lang['ai_status_saved'] = 'Configuration IA enregistrée.';
+$lang['ai_status_save_failed'] = 'Impossible d\'enregistrer la configuration IA.';
+$lang['ai_status_test_ok'] = 'Test de connexion réussi.';
+$lang['ai_status_test_failed'] = 'Test de connexion échoué.';
+$lang['ai_error_api_url_invalid'] = 'L\'URL API doit commencer par http:// ou https://.';
+$lang['ai_error_api_url_required'] = 'L\'URL API est requise lorsque la vérification IA est activée.';
+$lang['ai_error_model_required'] = 'Le modèle est requis lorsque la vérification IA est activée.';
+$lang['ai_error_api_key_required'] = 'La clé API est requise lorsque la vérification IA est activée.';
+$lang['ai_redirect_note'] = 'Enregistrer ou tester recharge cette page.';
+$lang['ai_confidence_note'] = 'Une demande n\'est approuvée automatiquement que si le modèle est sûr ; les résultats ambigus vont en revue manuelle.';

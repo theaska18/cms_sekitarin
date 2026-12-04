@@ -273,3 +273,10 @@ $lang['admin_sek_areas'] = 'Bereiche';
 $lang['sek_areas_description'] = 'Zeichne Gebäude und Zonen, damit ihre Geschäfte auf der Karte als ein Symbol erscheinen.';
 $lang['sek_areas_focus'] = 'Polygonbereiche, Mitgliedsgeschäfte und manuelle Overrides.';
 $lang['sek_areas_heading'] = 'Bereiche';
+
+$lang['sek_verification_ai'] = 'KI-Prüfung';
+$lang['sek_verification_ai_status'] = 'KI-Status';
+$lang['sek_verification_ai_score'] = 'Konfidenz';
+$lang['sek_verification_ai_model'] = 'Modell';
+$lang['sek_verification_ai_reason'] = 'Grund';
+$lang['sek_verification_ai_checked'] = 'Geprüft';

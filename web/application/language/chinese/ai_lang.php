@@ -1,0 +1,38 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+$lang['sek_ai_config_heading'] = 'AI 配置';
+$lang['sek_ai_config_description'] = '连接兼容 OpenAI 的 AI 提供商，使新的身份验证申请可以自动审核。';
+$lang['sek_ai_config_focus'] = '提供商 URL、API 密钥、模型和自动验证开关。';
+$lang['ai_intro'] = '身份验证提交后可由 AI 立即审核。若未启用、未配置或出错，申请将保留在人工审核队列中。';
+$lang['ai_provider_title'] = 'AI 提供商';
+$lang['ai_provider_hint'] = '使用兼容 OpenAI 的 chat completions 接口。填写基础 URL 或完整的 /chat/completions URL。';
+$lang['ai_api_url'] = 'API URL';
+$lang['ai_api_url_hint'] = '基础 URL 或完整接口地址。';
+$lang['ai_api_key'] = 'API 密钥';
+$lang['ai_api_key_hint'] = '密钥加密保存，之后不再完整显示。';
+$lang['ai_api_key_keep'] = '留空以保留已保存的密钥。';
+$lang['ai_api_key_missing'] = '尚未保存密钥。';
+$lang['ai_model'] = '模型';
+$lang['ai_model_hint'] = '按提供商要求填写模型名称。';
+$lang['ai_model_custom'] = '输入模型名称或选择建议。';
+$lang['ai_verify_toggle'] = '使用 AI 验证新的身份申请';
+$lang['ai_verify_hint'] = '关闭后所有申请都等待人工审核。';
+$lang['ai_save'] = '保存配置';
+$lang['ai_test'] = '测试连接';
+$lang['ai_test_hint'] = '请先保存再测试。测试使用已保存的密钥。';
+$lang['ai_last_check'] = '上次测试';
+$lang['ai_never'] = '尚未测试';
+$lang['ai_enabled_badge'] = 'AI 验证已开启';
+$lang['ai_disabled_badge'] = 'AI 验证已关闭';
+$lang['ai_fallback_note'] = '如果 AI 请求失败、超时或回答不明确，申请将保留待人工审核。';
+$lang['ai_status_saved'] = 'AI 配置已保存。';
+$lang['ai_status_save_failed'] = 'AI 配置保存失败。';
+$lang['ai_status_test_ok'] = '连接测试成功。';
+$lang['ai_status_test_failed'] = '连接测试失败。';
+$lang['ai_error_api_url_invalid'] = 'API URL 必须以 http:// 或 https:// 开头。';
+$lang['ai_error_api_url_required'] = '启用 AI 验证时必须填写 API URL。';
+$lang['ai_error_model_required'] = '启用 AI 验证时必须填写模型。';
+$lang['ai_error_api_key_required'] = '启用 AI 验证时必须填写 API 密钥。';
+$lang['ai_redirect_note'] = '保存或测试后页面会重新加载。';
+$lang['ai_confidence_note'] = '仅当模型有把握时自动批准；不明确的结果转人工审核。';

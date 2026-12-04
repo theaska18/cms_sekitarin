@@ -311,3 +311,10 @@ $lang['sek_areas_dt_search'] = 'Search areas';
 $lang['sek_areas_dt_zero'] = 'No matching areas';
 $lang['sek_areas_next'] = 'Next';
 $lang['sek_areas_previous'] = 'Previous';
+
+$lang['sek_verification_ai'] = 'AI review';
+$lang['sek_verification_ai_status'] = 'AI status';
+$lang['sek_verification_ai_score'] = 'Confidence';
+$lang['sek_verification_ai_model'] = 'Model';
+$lang['sek_verification_ai_reason'] = 'Reason';
+$lang['sek_verification_ai_checked'] = 'Checked';

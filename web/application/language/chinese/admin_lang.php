@@ -273,3 +273,10 @@ $lang['admin_sek_areas'] = '区域';
 $lang['sek_areas_description'] = '绘制建筑和区域，让其中的商家在地图上显示为一个图标。';
 $lang['sek_areas_focus'] = '多边形区域、成员商家和手动覆盖。';
 $lang['sek_areas_heading'] = '区域';
+
+$lang['sek_verification_ai'] = 'AI 审核';
+$lang['sek_verification_ai_status'] = 'AI 状态';
+$lang['sek_verification_ai_score'] = '置信度';
+$lang['sek_verification_ai_model'] = '模型';
+$lang['sek_verification_ai_reason'] = '原因';
+$lang['sek_verification_ai_checked'] = '检查时间';

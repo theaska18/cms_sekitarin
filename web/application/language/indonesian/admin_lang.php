@@ -381,3 +381,10 @@ $lang['sek_areas_dt_search'] = 'Cari area';
 $lang['sek_areas_dt_zero'] = 'Tidak ada area yang cocok';
 $lang['sek_areas_next'] = 'Berikutnya';
 $lang['sek_areas_previous'] = 'Sebelumnya';
+
+$lang['sek_verification_ai'] = 'Pemeriksaan AI';
+$lang['sek_verification_ai_status'] = 'Status AI';
+$lang['sek_verification_ai_score'] = 'Keyakinan';
+$lang['sek_verification_ai_model'] = 'Model';
+$lang['sek_verification_ai_reason'] = 'Alasan';
+$lang['sek_verification_ai_checked'] = 'Diperiksa';

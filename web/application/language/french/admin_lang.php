@@ -273,3 +273,10 @@ $lang['admin_sek_areas'] = 'Zones';
 $lang['sek_areas_description'] = 'Dessinez des bâtiments et des zones pour que leurs entreprises apparaissent comme une seule icône sur la carte.';
 $lang['sek_areas_focus'] = 'Zones polygonales, entreprises membres et dérogations manuelles.';
 $lang['sek_areas_heading'] = 'Zones';
+
+$lang['sek_verification_ai'] = 'Examen IA';
+$lang['sek_verification_ai_status'] = 'Statut IA';
+$lang['sek_verification_ai_score'] = 'Confiance';
+$lang['sek_verification_ai_model'] = 'Modèle';
+$lang['sek_verification_ai_reason'] = 'Raison';
+$lang['sek_verification_ai_checked'] = 'Vérifié';

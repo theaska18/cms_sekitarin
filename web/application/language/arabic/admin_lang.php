@@ -273,3 +273,10 @@ $lang['admin_sek_areas'] = 'المناطق';
 $lang['sek_areas_description'] = 'ارسم المباني والمناطق ليظهر نشاطها كأيقونة واحدة على الخريطة.';
 $lang['sek_areas_focus'] = 'مناطق المضلعات والأنشطة الأعضاء والتجاوزات اليدوية.';
 $lang['sek_areas_heading'] = 'المناطق';
+
+$lang['sek_verification_ai'] = 'مراجعة الذكاء الاصطناعي';
+$lang['sek_verification_ai_status'] = 'حالة الذكاء الاصطناعي';
+$lang['sek_verification_ai_score'] = 'الثقة';
+$lang['sek_verification_ai_model'] = 'الطراز';
+$lang['sek_verification_ai_reason'] = 'السبب';
+$lang['sek_verification_ai_checked'] = 'تم الفحص';
