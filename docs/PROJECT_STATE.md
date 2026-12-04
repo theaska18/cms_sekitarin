@@ -33,7 +33,8 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   port 5434), app staging `cms_sekitarin_app_pg` (8089), WebSocket staging
   `cms_sekitarin_ws_pg` (8091). Skema dan data dikonversi lewat
   `tools/mysql_to_postgres.py`; MySQL produksi belum diubah. Push worker masih
-  MySQL-only.
+  MySQL-only. Push PG: `tools/push_worker_pg.php`; backup PG harian:
+  `docker/pg_backup.sh` -> `database_backup/pg/`.
 - Migration terbaru: `20261204000100_sekitar_areas.sql`, `20261126000100_add_finance_revision.sql`,
   `20261125000100_add_notification_feed_indexes.sql`,
   `20261119001600_unique_api_secret.sql`, dan

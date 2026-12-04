@@ -344,8 +344,10 @@ Android screenshots and update the landing content:
 - Keep shared model SQL working on both databases until cutover: use
   `db_is_postgres()`, `geo_lat_expr()`/`geo_lng_expr()`, `db_ago_expr()` and
   `db_upsert_row()` instead of new MySQL-only syntax.
-- The push worker (`tools/push_worker.php`) is still MySQL-only; staging does
-  not send FCM pushes yet.
+- Push notifications for PostgreSQL use `tools/push_worker_pg.php`
+  (`sekitar-push-pg`); the old MySQL push worker is stopped while the public
+  host uses Postgres. Backups use `docker/pg_backup.sh` (`sekitar-backup-pg`)
+  into `database_backup/pg/`.
 
 ## Project conventions
 

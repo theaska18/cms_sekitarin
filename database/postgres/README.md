@@ -11,6 +11,8 @@ verified.
 | `cms-pg` | `cms_sekitarin_pg` | `127.0.0.1:5434` |
 | `cms-app-pg` | `cms_sekitarin_app_pg` | `127.0.0.1:8089` |
 | `sekitar-ws-pg` | `cms_sekitarin_ws_pg` | `127.0.0.1:8091` |
+| `sekitar-push-pg` | `cms_sekitarin_push_pg` | — |
+| `sekitar-backup-pg` | `cms_sekitarin_backup_pg` | — |
 
 Environment values live in `.env` (`CMS_PG_NAME`, `CMS_PG_USER`,
 `CMS_PG_PASSWORD`).
