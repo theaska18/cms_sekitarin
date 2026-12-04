@@ -212,6 +212,26 @@ $lang['admin_sek_business_verification'] = 'Verifikasi Bisnis';
 $lang['sek_business_verification_description'] = 'Tinjau verifikasi driver dan kurir: STNK, foto kendaraan dengan plat, dan selfie bersama kendaraan.';
 $lang['sek_business_verification_focus'] = 'Pengajuan menunggu tinjauan, hasil AI, dan gambar dokumen lengkap.';
 
+$lang['admin_sek_gps_blocks'] = 'Blokir GPS';
+$lang['sek_gps_blocks_heading'] = 'Blokir GPS';
+$lang['sek_gps_blocks_description'] = 'Tinjau akun yang ditandai lokasi palsu/tidak wajar dan cabut blokir driver bila keliru.';
+$lang['sek_gps_blocks_focus'] = 'Blokir aktif, alasan penandaan, dan tindakan pencabutan.';
+$lang['sek_gps_blocks_intro'] = 'Akun yang ditandai karena lokasi palsu atau perpindahan tidak wajar. Driver diblokir menerima order selama 24 jam; cabut blokir di sini bila keliru.';
+$lang['sek_gps_blocks_empty'] = 'Tidak ada akun pada filter ini.';
+$lang['sek_gps_blocks_account'] = 'Akun';
+$lang['sek_gps_blocks_owner'] = 'Pemilik';
+$lang['sek_gps_blocks_reason'] = 'Alasan';
+$lang['sek_gps_blocks_until'] = 'Diblokir sampai';
+$lang['sek_gps_blocks_remaining'] = 'Sisa';
+$lang['sek_gps_blocks_clear'] = 'Cabut blokir';
+$lang['sek_gps_blocks_cleared'] = 'Blokir GPS dicabut.';
+$lang['sek_gps_blocks_filter_active'] = 'Aktif';
+$lang['sek_gps_blocks_filter_expired'] = 'Kedaluwarsa';
+$lang['sek_gps_blocks_plate'] = 'Plat';
+$lang['sek_gps_blocks_note'] = 'Alasan pencabutan';
+$lang['sek_gps_blocks_readonly'] = 'Hanya baca';
+$lang['sek_gps_blocks_search'] = 'Cari akun, handle, atau email';
+
 $lang['sek_business_verification_heading'] = 'Verifikasi Bisnis';
 $lang['sek_business_verification_intro'] = 'Semua akun bisnis diverifikasi di halaman ini. Saat ini driver dan kurir mengunggah STNK, foto kendaraan dengan plat terlihat, dan selfie bersama kendaraan; tipe bisnis lain menyusul dengan dokumen masing-masing.';
 $lang['sek_business_verification_account'] = 'Akun bisnis';

@@ -18,6 +18,7 @@ class Admin_verification extends Admin
     {
         parent::__construct();
         $this->load->model('sek_identity_model');
+        $this->load->model('sek_trust_model');
     }
 
     private function require_verification_access($access = '', $menu = 'sek_verification')
@@ -110,6 +111,7 @@ class Admin_verification extends Admin
             $this->db->where('a.business_verify_status', $status);
         }
         $rows = $this->db->get()->result_array();
+        $this->sek_trust_model->purge_business_documents();
         $flash = $this->session->flashdata('admin_verification_status');
         $this->render_admin('admin/verification/business_index', 'sek_business_verification_heading', '/admin/application/verification/business', array(
             'business_rows' => $rows,
@@ -143,6 +145,7 @@ class Admin_verification extends Admin
         $this->render_admin('admin/verification/business_detail', 'sek_business_verification_heading', '/admin/application/verification/business', array(
             'business' => $account,
             'business_media' => $media,
+            'business_events' => $this->sek_trust_model->events((int) $account_id),
             'verification_status_key' => is_string($flash) ? $flash : '',
             'verification_can_review' => $this->has_admin_access_code('sek_verification_update'),
         ));
@@ -167,6 +170,12 @@ class Admin_verification extends Admin
             show_404();
             return;
         }
+        $this->sek_trust_model->event(
+            (int) $account_id,
+            isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL,
+            'media_viewed',
+            'Dokumen ' . $kind . ' dibuka.'
+        );
         $path = (string) $media['path'];
         $root = realpath(FCPATH . 'data/sekitar-media');
         $file = realpath(FCPATH . $path);
@@ -200,6 +209,12 @@ class Admin_verification extends Admin
             'verified_at' => $now,
             'updated_at' => $now,
         ));
+        $this->sek_trust_model->event(
+            (int) $account_id,
+            isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL,
+            'approved',
+            'Verifikasi bisnis disetujui admin.'
+        );
         $this->notify((int) $account['user_id'], 'Verifikasi bisnis disetujui',
             'Akun bisnis ' . (string) $account['display_name'] . ' kini berbadge hijau.',
             array('status' => 'approved', 'account_id' => (int) $account_id));
@@ -230,6 +245,12 @@ class Admin_verification extends Admin
             'verified_at' => NULL,
             'updated_at' => $now,
         ));
+        $this->sek_trust_model->event(
+            (int) $account_id,
+            isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL,
+            'rejected',
+            $reason
+        );
         $this->notify((int) $account['user_id'], 'Verifikasi bisnis ditolak', $reason,
             array('status' => 'rejected', 'account_id' => (int) $account_id));
         $this->set_status('rejected');

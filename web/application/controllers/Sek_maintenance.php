@@ -19,7 +19,9 @@ class Sek_maintenance extends CI_Controller
     public function purge()
     {
         $this->load->model('sek_identity_model');
-        $count = $this->sek_identity_model->purge_documents();
-        echo 'purged=' . (int) $count . "\n";
+        $count = (int) $this->sek_identity_model->purge_documents();
+        $this->load->model('sek_trust_model');
+        $business = (int) $this->sek_trust_model->purge_business_documents();
+        echo 'purged=' . $count . ' business_purged=' . $business . "\n";
     }
 }

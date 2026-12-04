@@ -89,4 +89,22 @@ $can_review = !empty($verification_can_review);
             </form>
         </section>
     <?php endif; ?>
+
+    <section class="mt-6 rounded-xl border border-slate-200 bg-white p-5">
+        <h2 class="text-lg font-semibold text-slate-900"><?= html_escape($t('sek_business_verification_history', 'History')) ?></h2>
+        <?php $events = isset($business_events) ? $business_events : array(); ?>
+        <?php if (!$events): ?>
+            <p class="mt-2 text-sm text-slate-500"><?= html_escape($t('sek_business_verification_no_history', 'No activity yet.')) ?></p>
+        <?php else: ?>
+            <ol class="mt-3 space-y-2 text-sm">
+                <?php foreach ($events as $event): ?>
+                    <li class="flex flex-wrap justify-between gap-2 border-b border-slate-100 pb-2 last:border-0">
+                        <span class="font-medium text-slate-800"><?= html_escape((string) $event['action']) ?></span>
+                        <span class="text-xs text-slate-500"><?= html_escape((string) $event['created_at']) ?> UTC<?= !empty($event['actor_user_id']) ? ' · admin #' . (int) $event['actor_user_id'] : '' ?></span>
+                        <?php if (!empty($event['notes'])): ?><span class="w-full text-slate-600"><?= html_escape((string) $event['notes']) ?></span><?php endif; ?>
+                    </li>
+                <?php endforeach; ?>
+            </ol>
+        <?php endif; ?>
+    </section>
 </main>

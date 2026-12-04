@@ -213,6 +213,26 @@ $lang['admin_sek_business_verification'] = 'Geschäftsverifizierung';
 $lang['sek_business_verification_description'] = 'Prüfen Sie Fahrer-Verifizierungen: Fahrzeugschein, Fahrzeugfoto mit Kennzeichen und Selfie mit dem Fahrzeug.';
 $lang['sek_business_verification_focus'] = 'Offene Einreichungen, KI-Ergebnisse und vollständige Dokumentbilder.';
 
+$lang['admin_sek_gps_blocks'] = 'GPS blocks';
+$lang['sek_gps_blocks_heading'] = 'GPS blocks';
+$lang['sek_gps_blocks_description'] = 'Review accounts flagged with a mocked or impossible location and lift driver blocks.';
+$lang['sek_gps_blocks_focus'] = 'Active blocks, flag reasons and the clear action.';
+$lang['sek_gps_blocks_intro'] = 'Accounts flagged with a mocked or impossible location. Drivers are blocked from accepting orders for 24 hours; lift the block here when it was a mistake.';
+$lang['sek_gps_blocks_empty'] = 'No accounts match this filter.';
+$lang['sek_gps_blocks_account'] = 'Account';
+$lang['sek_gps_blocks_owner'] = 'Owner';
+$lang['sek_gps_blocks_reason'] = 'Reason';
+$lang['sek_gps_blocks_until'] = 'Blocked until';
+$lang['sek_gps_blocks_remaining'] = 'Remaining';
+$lang['sek_gps_blocks_clear'] = 'Clear block';
+$lang['sek_gps_blocks_cleared'] = 'GPS block cleared.';
+$lang['sek_gps_blocks_filter_active'] = 'Active';
+$lang['sek_gps_blocks_filter_expired'] = 'Expired';
+$lang['sek_gps_blocks_plate'] = 'Plate';
+$lang['sek_gps_blocks_note'] = 'Reason for clearing';
+$lang['sek_gps_blocks_readonly'] = 'Read only';
+$lang['sek_gps_blocks_search'] = 'Search account, handle, or email';
+
 $lang['sek_business_verification_heading'] = 'Business verification';
 $lang['sek_business_verification_intro'] = 'Alle Geschäftskonten werden auf dieser Seite verifiziert. Fahrer laden derzeit Fahrzeugschein, Fahrzeugfoto mit Kennzeichen und ein Selfie mit dem Fahrzeug hoch; weitere Geschäftstypen folgen mit eigenen Dokumenten.';
 $lang['sek_business_verification_account'] = 'Business account';

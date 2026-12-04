@@ -101,6 +101,7 @@ $route['api/v1/conversations/(:num)/chat-orders'] = 'api/v1/sek_chat_orders/inde
 $route['api/v1/chat-orders/(:num)/offer'] = 'api/v1/sek_chat_orders/offer/$1';
 $route['api/v1/chat-orders/(:num)/counter'] = 'api/v1/sek_chat_orders/counter/$1';
 $route['api/v1/chat-orders/(:num)/accept'] = 'api/v1/sek_chat_orders/accept/$1';
+$route['api/v1/chat-orders/(:num)/destination-report'] = 'api/v1/sek_chat_orders/destination_report/$1';
 $route['api/v1/chat-orders/(:num)/phase'] = 'api/v1/sek_chat_orders/phase/$1';
 $route['api/v1/chat-orders/(:num)/request-cancel'] = 'api/v1/sek_chat_orders/request_cancel/$1';
 $route['api/v1/chat-orders/(:num)/approve-cancel'] = 'api/v1/sek_chat_orders/approve_cancel/$1';
@@ -182,6 +183,8 @@ $route['admin/finance/(:any)'] = 'admin_finance/index/$1';
 
 // Sekitar identity verification (manual review in the CMS).
 // Sekitar account reports (review, block, reactivate).
+$route['admin/application/gps-blocks/(:num)/clear'] = 'admin_gps_blocks/gps_clear/$1';
+$route['admin/application/gps-blocks'] = 'admin_gps_blocks/gps_index';
 $route['admin/application/areas/data'] = 'admin_areas/areas_data';
 $route['admin/application/areas/reports'] = 'admin_areas/areas_reports';
 $route['admin/application/areas/reports/(:num)/resolve'] = 'admin_areas/areas_report_resolve/$1';

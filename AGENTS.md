@@ -540,7 +540,21 @@ Android screenshots and update the landing content:
 - **Fake GPS:** presence with `mock_location=true`, or a jump faster than
   55 m/s, sets `location_suspect` on the account. Driver/courier accounts also
   get `location_block_until = now + 24 h` and cannot create/accept chat orders
-  until it expires. Do not clear the block without an explicit admin action.
+  until it expires. Admins review and lift blocks at
+  `/admin/application/gps-blocks` (menu `sek_gps_blocks`); every clear is logged.
+- **Business document privacy:** opening STNK/vehicle/selfie in the CMS records
+  a `media_viewed` event in `sek_account_trust_event`, together with
+  `approved`/`rejected`/`gps_block_cleared`. Documents are purged after 90 days
+  (approved), 30 (rejected) or 180 (pending) by `sek_maintenance purge`
+  (`Sek_trust_model::purge_business_documents()`); the status and badge stay.
+- **Order coordinates:** `start_mode=current` must be within 500 m of the
+  requester's fresh server-side location (presence or location row, max 10 min
+  old) or the order is rejected (`start_point_far`). The app-sent distance is
+  compared with the server route; a >20% difference sets `route_mismatch` and
+  the driver app shows a warning. Drivers can report a destination that does
+  not match (`POST /chat-orders/{id}/destination-report`): the order is
+  cancelled, `destination_reported` is set and the requester's
+  `destination_mismatch_count` increases.
 
 ## Calls (Jitsi)
 

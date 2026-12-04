@@ -276,6 +276,36 @@ class Sek_chat_orders extends Sek_api_base
                 $requester_account_id = $personal_id;
             }
         }
+        $start_mode = (($body['start_mode'] ?? '') === 'current') ? 'current' : 'picked';
+        $this->load->model('sek_route_model');
+        if ($start_mode === 'current') {
+            // Personal accounts publish their position through the location
+            // endpoint; business accounts through presence.
+            $here = $this->sek_account_model->presence($requester_account_id);
+            if (!is_array($here) || $here['lat'] === NULL) {
+                $here = $this->sek_account_model->location($requester_account_id);
+            }
+            $updated = is_array($here) && !empty($here['updated_at'])
+                ? strtotime((string) $here['updated_at'] . ' UTC') : FALSE;
+            $fresh = $updated !== FALSE && (time() - $updated) <= 600;
+            if ($fresh && isset($here['lat'], $here['lng'])
+                && $here['lat'] !== NULL && $here['lng'] !== NULL) {
+                $gap = $this->sek_route_model->haversine_m(
+                    (float) $here['lat'],
+                    (float) $here['lng'],
+                    (float) $start_lat,
+                    (float) $start_lng
+                );
+                if ($gap > 500) {
+                    $this->api_response->error(
+                        'start_point_far',
+                        'Titik jemput terlalu jauh dari lokasi Anda saat ini (maksimal 500 m).',
+                        422
+                    );
+                    return;
+                }
+            }
+        }
         if (!empty($driver['location_block_until'])
             && (string) $driver['location_block_until'] > gmdate('Y-m-d H:i:s')) {
             $this->api_response->error('driver_blocked', 'Driver sedang diblokir sementara karena lokasi tidak valid.', 423);
@@ -285,8 +315,14 @@ class Sek_chat_orders extends Sek_api_base
         if (!preg_match('/^[A-Z]{3}$/', $currency)) {
             $currency = 'IDR';
         }
-        $this->load->model('sek_route_model');
         $route = $this->sek_route_model->estimate($start_lat, $start_lng, $end_lat, $end_lng);
+        $client_distance = max(0, (int) ($body['distance_m'] ?? 0));
+        $route_mismatch = 0;
+        if ($client_distance > 0 && (int) $route['distance_m'] > 0) {
+            $delta = abs($client_distance - (int) $route['distance_m'])
+                / (float) $route['distance_m'];
+            $route_mismatch = $delta > 0.20 ? 1 : 0;
+        }
         $now = gmdate('Y-m-d H:i:s');
         $this->db->insert('sek_chat_order', array(
             'conversation_id' => (int) $conversation_id,
@@ -296,12 +332,14 @@ class Sek_chat_orders extends Sek_api_base
             'start_label' => isset($body['start_label']) ? mb_substr(trim((string) $body['start_label']), 0, 255) : NULL,
             'start_lat' => (float) $start_lat,
             'start_lng' => (float) $start_lng,
-            'start_mode' => (($body['start_mode'] ?? '') === 'current') ? 'current' : 'picked',
+            'start_mode' => $start_mode,
             'end_label' => isset($body['end_label']) ? mb_substr(trim((string) $body['end_label']), 0, 255) : NULL,
             'end_lat' => (float) $end_lat,
             'end_lng' => (float) $end_lng,
             'distance_m' => (int) $route['distance_m'],
             'duration_s' => (int) $route['duration_s'],
+            'client_distance_m' => $client_distance > 0 ? $client_distance : NULL,
+            'route_mismatch' => $route_mismatch,
             'currency_code' => $currency,
             'expires_at' => gmdate('Y-m-d H:i:s', time() + 300),
             'requester_price' => $price,
@@ -673,6 +711,48 @@ class Sek_chat_orders extends Sek_api_base
         $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
+    /**
+     * Driver reports that the destination is not what was agreed (a requester
+     * can pick a closer destination to lower the price). The order is cancelled
+     * and the requester's account gets a mismatch counter for fraud scoring.
+     */
+    public function destination_report($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (!$this->is_driver($order)) {
+            $this->api_response->error('forbidden', 'Hanya driver yang dapat melaporkan tujuan.', 403);
+            return;
+        }
+        if (!in_array((string) $order['status'], array('disetujui'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Order belum disetujui.', 422);
+            return;
+        }
+        $body = $this->body();
+        $reason = is_array($body) && isset($body['reason'])
+            ? mb_substr(trim((string) $body['reason']), 0, 255) : '';
+        if ($reason === '') {
+            $reason = 'Tujuan tidak sesuai dengan kesepakatan.';
+        }
+        $this->update_order($order, array(
+            'status' => 'dibatalkan',
+            'cancel_reason' => $reason,
+            'cancelled_by' => 'driver',
+            'destination_reported' => 1,
+        ));
+        $this->db->set('destination_mismatch_count', 'destination_mismatch_count + 1', FALSE)
+            ->where('account_id', (int) $order['requester_account_id'])
+            ->update('sek_account');
+        $fresh = $this->find((int) $order['order_id']);
+        $this->notify_cancelled($fresh, 'driver');
+        $this->api_response->ok(array('order' => $this->payload($fresh)));
+    }
+
     private function cancel_action($order_id, $driver_only)
     {
         if (!$this->require_method('POST') || !$this->require_auth()) {
@@ -900,6 +980,10 @@ class Sek_chat_orders extends Sek_api_base
             ),
             'distance_m' => (int) $order['distance_m'],
             'duration_s' => (int) $order['duration_s'],
+            'route_mismatch' => !empty($order['route_mismatch']),
+            'client_distance_m' => isset($order['client_distance_m']) && $order['client_distance_m'] !== NULL
+                ? (int) $order['client_distance_m'] : NULL,
+            'destination_reported' => !empty($order['destination_reported']),
             'currency' => (string) $order['currency_code'],
             'expires_at' => isset($order['expires_at']) ? $this->utc($order['expires_at']) : NULL,
             'requester_price' => $order['requester_price'] !== NULL ? (int) $order['requester_price'] : NULL,
