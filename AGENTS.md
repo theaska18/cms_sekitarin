@@ -386,8 +386,9 @@ Android screenshots and update the landing content:
 - `sek_ai_config.price_enabled` enables **AI order pricing**. The app calls
   `POST /api/v1/chat-orders/estimate` when the requester continues to the order
   review; the backend reverse-geocodes start/end (Photon), passes distance,
-  duration, average speed (terrain/congestion proxy), vehicle, city, region,
-  country and currency to the model, and clamps the answer to a distance/time
+  duration, average speed (terrain/congestion proxy), local time, current
+  weather (Open-Meteo), vehicle (motor/mobil/kurir), city, region, country and
+  currency to the model, and clamps the answer to a distance/time
   formula range. Disabled or failed AI returns a formula estimate (or
   `enabled=false` when the toggle is off).
 - The **Muat model dari API** button uses `GET /admin/application/ai/models`
@@ -399,6 +400,10 @@ Android screenshots and update the landing content:
   content, `Authorization: Bearer`). `Sek_ai_model::review()` sends the e-KTP
   and selfie images plus the submitted NIK/name/birth date and expects strict
   JSON `{verified, confidence, nik_match, face_match, reason}`.
+- Identity verification accepts `document_type=ktp|sim`; e-KTP numbers must be
+  16 digits, SIM numbers 8–20 digits. The number is stored in the existing
+  encrypted NIK fields and `sek_verification.document_type` /
+  `sek_identity.document_type` record the document.
 - `POST /me/verification` calls the reviewer inline. `verified=true` with
   confidence >= 0.6 approves the submission. Auto-reject (`ai_rejected`) only
   happens for a clear mismatch (`verified=false`, confidence >= 0.75,

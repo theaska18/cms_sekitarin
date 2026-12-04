@@ -251,13 +251,16 @@ class Sek_ai_model extends CI_Model
 
         $this->load->model('sek_identity_model');
         $full_nik = $this->sek_identity_model->full_nik($verification);
-        $data = 'NIK: ' . ($full_nik !== NULL && $full_nik !== '' ? (string) $full_nik : (string) $verification['nik_masked'])
+        $document_type = isset($verification['document_type']) ? (string) $verification['document_type'] : 'ktp';
+        $document_label = $document_type === 'sim' ? 'SIM (surat izin mengemudi)' : 'e-KTP';
+        $number_label = $document_type === 'sim' ? 'Nomor SIM' : 'NIK';
+        $data = $number_label . ': ' . ($full_nik !== NULL && $full_nik !== '' ? (string) $full_nik : (string) $verification['nik_masked'])
             . "\nNama: " . (string) $verification['full_name']
             . "\nTanggal lahir: " . (string) ($verification['birth_date'] ?: '-');
         $prompt = "Periksa verifikasi identitas berikut.\n"
-            . "Gambar 1 adalah foto e-KTP, gambar 2 adalah selfie memegang e-KTP.\n"
-            . "Cocokkan NIK, nama, dan tanggal lahir pada KTP dengan data pengguna; "
-            . "pastikan foto KTP jelas dan wajah pada selfie sama dengan wajah pada KTP.\n"
+            . "Gambar 1 adalah foto " . $document_label . ", gambar 2 adalah selfie memegang " . $document_label . ".\n"
+            . "Cocokkan nomor, nama, dan tanggal lahir pada dokumen dengan data pengguna; "
+            . "pastikan foto dokumen jelas dan wajah pada selfie sama dengan wajah pada dokumen.\n"
             . $data . "\n"
             . "Jika gambar jelas bukan e-KTP/selfie, atau wajah jelas berbeda, tetap beri keputusan tegas. "
             . "Set manual_review=true HANYA jika foto terlalu buram/terpotong atau wajah tidak bisa dibandingkan. "
@@ -453,7 +456,10 @@ class Sek_ai_model extends CI_Model
         if (!preg_match('/^[A-Z]{3}$/', $currency)) {
             $currency = 'IDR';
         }
-        $vehicle = (string) ($data['vehicle'] ?? 'motor');
+        $vehicle = strtolower(trim((string) ($data['vehicle'] ?? 'motor')));
+        if (!in_array($vehicle, array('motor', 'mobil', 'kurir'), TRUE)) {
+            $vehicle = 'motor';
+        }
         $formula = $this->price_formula($km, $minutes, $vehicle, $currency);
         $config = $this->price_config();
         if (!is_array($config)) {
@@ -470,11 +476,12 @@ class Sek_ai_model extends CI_Model
                 'duration_min' => (int) round($minutes),
                 'city' => '',
                 'country' => '',
+                'vehicle' => $vehicle,
             );
         }
         $api_key = $this->decrypt_secret($config['api_key_enc']);
         if ($api_key === NULL || $api_key === '') {
-            return $this->price_fallback($formula, $currency, $km, $minutes, 'api_key_unreadable');
+            return $this->price_fallback($formula, $currency, $km, $minutes, 'api_key_unreadable', '', '', NULL, $vehicle);
         }
         $start = $this->reverse_geo((float) ($data['start_lat'] ?? 0), (float) ($data['start_lng'] ?? 0));
         $end = $this->reverse_geo((float) ($data['end_lat'] ?? 0), (float) ($data['end_lng'] ?? 0));
@@ -488,15 +495,20 @@ class Sek_ai_model extends CI_Model
             $country = trim((string) ($start['country'] ?? ''));
         }
         $speed = $duration_s > 0 ? ($km / ($duration_s / 3600)) : 0;
+        $weather = $this->weather_at((float) ($data['start_lat'] ?? 0), (float) ($data['start_lng'] ?? 0));
+        $local_hour = ((int) gmdate('G') + (int) round(((float) ($data['start_lng'] ?? 0)) / 15) + 24) % 24;
+        $local_time = gmdate('l', time()) . ' ' . str_pad((string) $local_hour, 2, '0', STR_PAD_LEFT) . ':00';
         $prompt = "Anda penentu tarif awal jasa antar/ojek.\n"
             . "Negara: " . ($country !== '' ? $country : '-') . "\n"
             . "Kota/wilayah: " . trim($city . ($region !== '' ? ', ' . $region : '')) . "\n"
             . "Jarak: " . number_format($km, 1, '.', '') . " km\n"
             . "Durasi: " . (int) round($minutes) . " menit\n"
             . "Kecepatan rata-rata: " . number_format($speed, 1, '.', '') . " km/jam (indikasi medan/kemacetan)\n"
-            . "Kendaraan: " . ($vehicle === 'mobil' ? 'mobil' : 'motor') . "\n"
+            . "Waktu lokal (perkiraan): " . $local_time . "\n"
+            . "Cuaca saat ini: " . $weather . "\n"
+            . "Kendaraan: " . ($vehicle === 'mobil' ? 'mobil' : ($vehicle === 'kurir' ? 'kurir (antar paket)' : 'motor')) . "\n"
             . "Mata uang: " . $currency . "\n"
-            . "Tentukan harga awal yang wajar (bukan tarif final), mempertimbangkan biaya hidup setempat, medan, kepadatan, dan jarak. "
+            . "Tentukan harga awal yang wajar (bukan tarif final), mempertimbangkan biaya hidup setempat, medan, kepadatan, jam sibuk, cuaca, dan jarak. "
             . "Balas HANYA JSON valid: {\"price\": angka, \"min\": angka, \"max\": angka, \"reason\": \"alasan singkat\"} "
             . "tanpa pemisah ribuan.";
         $messages = array(
@@ -505,12 +517,12 @@ class Sek_ai_model extends CI_Model
         );
         $response = $this->request($config, $api_key, $messages, 45);
         if (!$response['ok']) {
-            return $this->price_fallback($formula, $currency, $km, $minutes, $response['error'], $city, $country, $config['model']);
+            return $this->price_fallback($formula, $currency, $km, $minutes, $response['error'], $city, $country, $config['model'], $vehicle);
         }
         $decision = $this->decode_json($response['content']);
         $price = is_array($decision) ? (int) ($decision['price'] ?? 0) : 0;
         if ($price <= 0) {
-            return $this->price_fallback($formula, $currency, $km, $minutes, 'invalid_response', $city, $country, $config['model']);
+            return $this->price_fallback($formula, $currency, $km, $minutes, 'invalid_response', $city, $country, $config['model'], $vehicle);
         }
         $min = isset($decision['min']) && (int) $decision['min'] > 0 ? (int) $decision['min'] : $formula['min'];
         $max = isset($decision['max']) && (int) $decision['max'] > 0 ? (int) $decision['max'] : $formula['max'];
@@ -529,13 +541,15 @@ class Sek_ai_model extends CI_Model
             'duration_min' => (int) round($minutes),
             'city' => $city,
             'country' => $country,
+            'vehicle' => $vehicle,
         );
     }
 
     private function price_formula($km, $minutes, $vehicle, $currency)
     {
         $is_car = $vehicle === 'mobil';
-        $base = $is_car ? 12000 : 7000;
+        $is_courier = $vehicle === 'kurir';
+        $base = $is_car ? 12000 : ($is_courier ? 8000 : 7000);
         $per_km = $is_car ? 4500 : 2500;
         $per_min = $is_car ? 350 : 250;
         $price = $base + ($per_km * max(0, $km)) + ($per_min * max(0, $minutes));
@@ -555,7 +569,7 @@ class Sek_ai_model extends CI_Model
         return (int) round($value);
     }
 
-    private function price_fallback($formula, $currency, $km, $minutes, $reason = '', $city = '', $country = '', $model = NULL)
+    private function price_fallback($formula, $currency, $km, $minutes, $reason = '', $city = '', $country = '', $model = NULL, $vehicle = 'motor')
     {
         return array(
             'enabled' => TRUE,
@@ -570,7 +584,51 @@ class Sek_ai_model extends CI_Model
             'duration_min' => (int) round($minutes),
             'city' => $city,
             'country' => $country,
+            'vehicle' => $vehicle,
         );
+    }
+
+    private function weather_at($lat, $lng)
+    {
+        if ($lat == 0 && $lng == 0) {
+            return 'tidak diketahui';
+        }
+        $url = 'https://api.open-meteo.com/v1/forecast?latitude=' . rawurlencode((string) $lat)
+            . '&longitude=' . rawurlencode((string) $lng)
+            . '&current=temperature_2m,precipitation,rain,weather_code,wind_speed_10m';
+        $handle = curl_init($url);
+        curl_setopt_array($handle, array(
+            CURLOPT_RETURNTRANSFER => TRUE,
+            CURLOPT_TIMEOUT => 4,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_HTTPHEADER => array('Accept: application/json', 'User-Agent: Sekitarin/1.0'),
+        ));
+        $raw = curl_exec($handle);
+        curl_close($handle);
+        $decoded = json_decode((string) $raw, TRUE);
+        $current = $decoded['current'] ?? NULL;
+        if (!is_array($current)) {
+            return 'tidak diketahui';
+        }
+        $code = (int) ($current['weather_code'] ?? -1);
+        $labels = array(
+            0 => 'cerah', 1 => 'sebagian cerah', 2 => 'berawan', 3 => 'mendung',
+            45 => 'berkabut', 48 => 'berkabut beku', 51 => 'gerimis ringan',
+            53 => 'gerimis', 55 => 'gerimis lebat', 61 => 'hujan ringan',
+            63 => 'hujan', 65 => 'hujan lebat', 71 => 'salju ringan', 73 => 'salju',
+            75 => 'salju lebat', 80 => 'hujan lokal', 81 => 'hujan lokal lebat',
+            82 => 'hujan sangat lebat', 95 => 'badai petir', 96 => 'badai petir hujan es',
+            99 => 'badai petir hebat',
+        );
+        $label = isset($labels[$code]) ? $labels[$code] : 'kondisi tidak diketahui';
+        $temp = isset($current['temperature_2m']) ? (float) $current['temperature_2m'] : NULL;
+        $rain = isset($current['rain']) ? (float) $current['rain'] : 0.0;
+        $wind = isset($current['wind_speed_10m']) ? (float) $current['wind_speed_10m'] : NULL;
+        $text = $label;
+        if ($temp !== NULL) $text .= ', ' . number_format($temp, 1, '.', '') . '°C';
+        if ($rain > 0) $text .= ', hujan ' . number_format($rain, 1, '.', '') . ' mm';
+        if ($wind !== NULL) $text .= ', angin ' . number_format($wind, 1, '.', '') . ' km/j';
+        return $text;
     }
 
     private function reverse_geo($lat, $lng)

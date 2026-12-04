@@ -73,7 +73,8 @@ $reasons = array(
         <section class="rounded-xl border border-slate-200 bg-white p-5">
             <h2 class="text-lg font-semibold text-slate-900"><?= html_escape($t('sek_verification_identity', 'Identity')) ?></h2>
             <dl class="mt-4 grid grid-cols-1 gap-3 text-sm">
-                <div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_full_name', 'Name on e-KTP')) ?></dt><dd class="font-medium text-slate-900"><?= html_escape((string) $v['full_name']) ?></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_document', 'Document')) ?></dt><dd class="font-medium text-slate-900"><?= html_escape((isset($v['document_type']) && $v['document_type'] === 'sim') ? 'SIM' : 'e-KTP') ?></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_full_name', 'Name on document')) ?></dt><dd class="font-medium text-slate-900"><?= html_escape((string) $v['full_name']) ?></dd></div>
                 <div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_nik', 'NIK')) ?></dt><dd class="font-mono"><span id="nik-masked"><?= html_escape((string) $v['nik_masked']) ?></span><span id="nik-full" class="hidden"><?= html_escape($nik_full !== NULL && $nik_full !== '' ? (string) $nik_full : '-') ?></span></dd></div>
                 <div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_submitted', 'Submitted')) ?></dt><dd class="font-medium text-slate-900"><?= html_escape((string) $v['submitted_at']) ?> UTC</dd></div>
                 <div class="flex justify-between gap-4"><dt class="text-slate-500"><?= html_escape($t('sek_verification_attempts', 'Attempt')) ?></dt><dd class="font-medium text-slate-900"><?= (int) $v['attempts'] ?></dd></div>

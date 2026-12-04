@@ -54,7 +54,9 @@ class Sek_chat_orders extends Sek_api_base
             'end_lng' => $end_lng,
             'distance_m' => $distance_m,
             'duration_s' => $duration_s,
-            'vehicle' => strpos((string) $driver['type_code'], 'mobil') !== FALSE ? 'mobil' : 'motor',
+            'vehicle' => strpos((string) $driver['type_code'], 'mobil') !== FALSE
+                ? 'mobil'
+                : ((string) $driver['type_code'] === 'courier' ? 'kurir' : 'motor'),
             'currency' => (string) ($driver['currency_code'] ?? 'IDR'),
         ));
         $this->api_response->ok(array('estimate' => $estimate));

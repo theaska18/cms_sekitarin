@@ -286,3 +286,4 @@ $lang['sek_verification_ai_ai_review_hint'] = '再次运行 AI 审核。若仍�
 $lang['sek_verification_ai_ai_error'] = 'AI 审核失败。申请继续等待人工审核。';
 $lang['sek_verification_ai_ai_unavailable'] = 'AI 验证未配置或已停用。';
 $lang['sek_verification_ai_manual'] = 'AI 对照片或人脸不确定。申请转人工审核。';
+$lang['sek_verification_document'] = '证件';

@@ -286,3 +286,4 @@ $lang['sek_verification_ai_ai_review_hint'] = 'KI-Prüfung erneut starten. Bei e
 $lang['sek_verification_ai_ai_error'] = 'KI-Prüfung fehlgeschlagen. Der Antrag bleibt zur manuellen Prüfung.';
 $lang['sek_verification_ai_ai_unavailable'] = 'KI-Prüfung ist nicht konfiguriert oder deaktiviert.';
 $lang['sek_verification_ai_manual'] = 'Die KI ist sich bei Foto oder Gesicht unsicher. Der Antrag geht zur manuellen Prüfung.';
+$lang['sek_verification_document'] = 'Dokument';

@@ -394,3 +394,4 @@ $lang['sek_verification_ai_ai_review_hint'] = 'Jalankan pemeriksaan AI lagi. Jik
 $lang['sek_verification_ai_ai_error'] = 'Pemeriksaan AI gagal. Pengajuan tetap menunggu peninjauan manual.';
 $lang['sek_verification_ai_ai_unavailable'] = 'Verifikasi AI belum dikonfigurasi atau sedang dinonaktifkan.';
 $lang['sek_verification_ai_manual'] = 'AI ragu tentang foto atau wajah. Pengajuan diteruskan ke peninjauan manual.';
+$lang['sek_verification_document'] = 'Dokumen';

@@ -286,3 +286,4 @@ $lang['sek_verification_ai_ai_review_hint'] = 'Ejecuta de nuevo la revisión IA.
 $lang['sek_verification_ai_ai_error'] = 'La revisión IA falló. La solicitud queda en revisión manual.';
 $lang['sek_verification_ai_ai_unavailable'] = 'La verificación IA no está configurada o está desactivada.';
 $lang['sek_verification_ai_manual'] = 'La IA no está segura de la foto o el rostro. La solicitud pasa a revisión manual.';
+$lang['sek_verification_document'] = 'Documento';

@@ -286,3 +286,4 @@ $lang['sek_verification_ai_ai_review_hint'] = 'AI 審査をもう一度実行し
 $lang['sek_verification_ai_ai_error'] = 'AI 審査に失敗しました。申請は手動審査に残ります。';
 $lang['sek_verification_ai_ai_unavailable'] = 'AI 検証が未設定または無効です。';
 $lang['sek_verification_ai_manual'] = 'AI が写真または顔について確信できません。手動審査に回します。';
+$lang['sek_verification_document'] = '書類';
