@@ -825,12 +825,15 @@ CREATE TABLE "sek_ai_config" (
   "model" varchar(120) NOT NULL DEFAULT '',
   "verify_enabled" smallint NOT NULL DEFAULT 0,
   "price_enabled" smallint NOT NULL DEFAULT 0,
+  "place_provider" varchar(24) NOT NULL DEFAULT 'osm',
   "last_check_status" varchar(24),
   "last_check_message" varchar(255),
   "last_checked_at" timestamp(0),
   "updated_by" bigint,
   "created_at" timestamp(0) NOT NULL,
-  "updated_at" timestamp(0) NOT NULL
+  "updated_at" timestamp(0) NOT NULL,
+  "place_api_key_enc" text,
+  "place_api_key_masked" varchar(32)
 );
 
 CREATE TABLE "sek_area" (

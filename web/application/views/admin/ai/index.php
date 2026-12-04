@@ -14,6 +14,9 @@ $price_enabled = !empty($ai_price_enabled);
 $has_key = !empty($ai_has_key);
 $masked = isset($ai_key_masked) ? (string) $ai_key_masked : '';
 $key_plain = isset($ai_key_plain) ? (string) $ai_key_plain : '';
+$place_provider = isset($ai_place_provider) ? (string) $ai_place_provider : 'osm';
+$place_key_plain = isset($ai_place_key_plain) ? (string) $ai_place_key_plain : '';
+$place_key_masked = isset($ai_place_key_masked) ? (string) $ai_place_key_masked : '';
 $api_url = isset($config['api_url']) ? (string) $config['api_url'] : '';
 $model = isset($config['model']) ? (string) $config['model'] : '';
 $last_status = isset($config['last_check_status']) ? (string) $config['last_check_status'] : '';
@@ -299,6 +302,26 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                 <span class="block text-sm font-semibold text-slate-900"><?= html_escape($t('ai_price_toggle', 'Let AI suggest the initial order price')) ?></span>
             </label>
             <p class="mt-2 text-xs text-slate-500"><?= html_escape($t('ai_price_note', 'Uses the same provider and model above. If AI is off or fails, the app leaves the price empty/uses a basic distance estimate.')) ?></p>
+        </section>
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 class="text-lg font-semibold text-slate-900"><?= html_escape($t('ai_place_title', 'Area name verification')) ?></h2>
+            <p class="mt-1 text-sm text-slate-600"><?= html_escape($t('ai_place_hint', 'Before AI renames or archives an area, the worker checks the name against map sources.')) ?></p>
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label class="block text-sm font-semibold text-slate-800" for="ai-place-provider"><?= html_escape($t('ai_place_provider', 'Map source')) ?></label>
+                    <select id="ai-place-provider" name="place_provider" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm" <?= $can_update ? '' : 'disabled' ?>>
+                        <option value="osm" <?= $place_provider === 'osm' ? 'selected' : '' ?>><?= html_escape($t('ai_place_osm', 'OpenStreetMap (Photon/Nominatim)')) ?></option>
+                        <option value="google" <?= $place_provider === 'google' ? 'selected' : '' ?>><?= html_escape($t('ai_place_google', 'Google Places')) ?></option>
+                        <option value="foursquare" <?= $place_provider === 'foursquare' ? 'selected' : '' ?>><?= html_escape($t('ai_place_foursquare', 'Foursquare')) ?></option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-slate-800" for="ai-place-key"><?= html_escape($t('ai_place_key', 'Map API key (Google/Foursquare)')) ?></label>
+                    <input id="ai-place-key" name="place_api_key" type="text" value="<?= html_escape($place_key_plain) ?>" autocomplete="off" spellcheck="false" placeholder="<?= html_escape($place_key_masked !== '' ? $place_key_masked : $t('ai_api_key_missing', 'No key saved yet.')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm" <?= $can_update ? '' : 'disabled' ?>>
+                    <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_place_key_hint', 'Leave blank to keep the saved key. OSM needs no key.')) ?></p>
+                </div>
+            </div>
         </section>
 
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">

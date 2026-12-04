@@ -55,3 +55,12 @@ $lang['ai_price_title'] = 'AI initial order price';
 $lang['ai_price_toggle'] = 'Let AI suggest the initial order price';
 $lang['ai_price_hint'] = 'When the requester continues to the order review, AI fills the initial price from distance, duration, terrain, city and country. The requester can still change it.';
 $lang['ai_price_note'] = 'Uses the same provider and model above. If AI is off or fails, the app uses a basic distance estimate.';
+
+$lang['ai_place_title'] = 'Area name verification';
+$lang['ai_place_hint'] = 'Before AI renames or archives an area, the worker checks the name against map sources.';
+$lang['ai_place_provider'] = 'Map source';
+$lang['ai_place_osm'] = 'OpenStreetMap (Photon/Nominatim)';
+$lang['ai_place_google'] = 'Google Places';
+$lang['ai_place_foursquare'] = 'Foursquare';
+$lang['ai_place_key'] = 'Map API key (Google/Foursquare)';
+$lang['ai_place_key_hint'] = 'Leave blank to keep the saved key. OSM needs no key.';

@@ -436,8 +436,10 @@ Android screenshots and update the landing content:
   for `rename|archive|manual|no_change`: rename auto-applies only with
   confidence >= 0.85 and a valid new name; archive (never hard delete) only with
   confidence >= 0.90 and report reason `missing`. Before applying either action
-  the worker cross-checks the name against OSM/Photon around the area anchor
-  (800 m for rename, 300 m for archive); no match/still found means manual.
+  the worker cross-checks the name against the configured map source around
+  the area anchor (800 m for rename, 300 m for archive). Sources: OSM
+  (Photon + Nominatim fallback, no key), Google Places, or Foursquare (key in
+  `sek_ai_config.place_api_key_enc`). No match/still found means manual.
   Location/polygon changes stay manual. Every result is
   stored in `sek_area_report.ai_*` and shown in the CMS reports page.
 - Jobs retry 3 times with exponential backoff and stale `processing` jobs are

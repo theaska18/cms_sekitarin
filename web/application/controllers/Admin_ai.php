@@ -61,6 +61,11 @@ class Admin_ai extends Admin
             $api_key = trim((string) $this->input->post('api_key', TRUE));
             $enabled = $this->input->post('verify_enabled', TRUE) !== NULL;
             $price_enabled = $this->input->post('price_enabled', TRUE) !== NULL;
+            $place_provider = (string) $this->input->post('place_provider', TRUE);
+            if (!in_array($place_provider, array('osm', 'google', 'foursquare'), TRUE)) {
+                $place_provider = 'osm';
+            }
+            $place_api_key = trim((string) $this->input->post('place_api_key', TRUE));
             $existing = $this->sek_ai_model->config($tenant_id);
             $resolved_url = $this->sek_ai_model->provider_url($provider, $api_url);
             if ($resolved_url !== '' && !preg_match('#^https?://#i', $resolved_url)) {
@@ -84,6 +89,8 @@ class Admin_ai extends Admin
                     'model' => $model,
                     'verify_enabled' => $enabled,
                     'price_enabled' => $price_enabled,
+                    'place_provider' => $place_provider,
+                    'place_api_key' => $place_api_key,
                 ), isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL);
                 $this->session->set_flashdata(
                     'admin_ai_status',
@@ -99,9 +106,13 @@ class Admin_ai extends Admin
         $current_provider = is_array($config) && !empty($config['provider']) && isset($providers[$config['provider']])
             ? (string) $config['provider'] : 'custom';
         $key_plain = is_array($config) ? $this->sek_ai_model->decrypt_secret($config['api_key_enc']) : NULL;
+        $place_key_plain = is_array($config) ? $this->sek_ai_model->decrypt_secret($config['place_api_key_enc']) : NULL;
         $this->render_admin('admin/ai/index', 'sek_ai_config_heading', '/admin/application/ai', array(
             'ai_config' => is_array($config) ? $config : array(),
             'ai_key_plain' => $key_plain !== NULL ? $key_plain : '',
+            'ai_place_provider' => is_array($config) && !empty($config['place_provider']) ? (string) $config['place_provider'] : 'osm',
+            'ai_place_key_plain' => $place_key_plain !== NULL ? $place_key_plain : '',
+            'ai_place_key_masked' => is_array($config) && !empty($config['place_api_key_masked']) ? (string) $config['place_api_key_masked'] : '',
             'ai_providers' => $providers,
             'ai_provider' => $current_provider,
             'ai_key_masked' => is_array($config) && !empty($config['api_key_masked'])

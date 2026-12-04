@@ -55,7 +55,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 - **AI job queue** (2026-12-04): `sek_job_queue` + worker `sekitar-ai-pg`
   (`php index.php sek_ai_worker run`). Verifikasi dokumen tidak lagi menunggu
   AI di request; laporan area juga masuk antrian dan AI hanya menerapkan rename
-  (confidence ≥0.85) atau archive (≥0.90), sisanya manual.
+  (confidence ≥0.85) atau archive (≥0.90), sisanya manual. Sebelum menerapkan,
+  worker mencocokkan nama ke sumber peta yang dipilih (OSM/Photon+Nominatim,
+  Google Places, atau Foursquare).
 - Migration terbaru: `20261204000100_sekitar_areas.sql`, `20261126000100_add_finance_revision.sql`,
   `20261125000100_add_notification_feed_indexes.sql`,
   `20261119001600_unique_api_secret.sql`, dan

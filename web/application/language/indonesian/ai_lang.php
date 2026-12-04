@@ -55,3 +55,12 @@ $lang['ai_price_title'] = 'Harga awal order dengan AI';
 $lang['ai_price_toggle'] = 'Biarkan AI menyarankan harga awal order';
 $lang['ai_price_hint'] = 'Saat pemesan menekan Berikutnya, AI mengisi harga awal berdasarkan jarak, durasi, medan, kota, dan negara. Pemesan tetap bisa mengubahnya.';
 $lang['ai_price_note'] = 'Memakai penyedia dan model yang sama di atas. Jika AI nonaktif atau gagal, aplikasi memakai perkiraan jarak dasar.';
+
+$lang['ai_place_title'] = 'Verifikasi nama area';
+$lang['ai_place_hint'] = 'Sebelum AI mengganti nama atau mengarsipkan area, worker mengecek nama ke sumber peta.';
+$lang['ai_place_provider'] = 'Sumber peta';
+$lang['ai_place_osm'] = 'OpenStreetMap (Photon/Nominatim)';
+$lang['ai_place_google'] = 'Google Places';
+$lang['ai_place_foursquare'] = 'Foursquare';
+$lang['ai_place_key'] = 'Kunci API peta (Google/Foursquare)';
+$lang['ai_place_key_hint'] = 'Kosongkan untuk mempertahankan kunci. OSM tidak butuh kunci.';

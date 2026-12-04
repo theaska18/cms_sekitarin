@@ -55,3 +55,12 @@ $lang['ai_price_title'] = 'KI-Startpreis für Bestellungen';
 $lang['ai_price_toggle'] = 'KI den Startpreis vorschlagen lassen';
 $lang['ai_price_hint'] = 'Beim Weiter zur Bestellprüfung füllt die KI den Startpreis anhand von Entfernung, Dauer, Gelände, Stadt und Land. Der Besteller kann ihn ändern.';
 $lang['ai_price_note'] = 'Verwendet denselben Anbieter und dasselbe Modell oben. Ist die KI aus oder schlägt fehl, nutzt die App eine einfache Entfernungsschätzung.';
+
+$lang['ai_place_title'] = 'Gebietsnamen-Prüfung';
+$lang['ai_place_hint'] = 'Bevor die KI ein Gebiet umbenennt oder archiviert, prüft der Worker den Namen bei Kartenquellen.';
+$lang['ai_place_provider'] = 'Kartenquelle';
+$lang['ai_place_osm'] = 'OpenStreetMap';
+$lang['ai_place_google'] = 'Google Places';
+$lang['ai_place_foursquare'] = 'Foursquare';
+$lang['ai_place_key'] = 'Karten-API-Schlüssel';
+$lang['ai_place_key_hint'] = 'Leer lassen, um den Schlüssel zu behalten. OSM braucht keinen Schlüssel.';

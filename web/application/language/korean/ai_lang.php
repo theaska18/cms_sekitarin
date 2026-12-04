@@ -55,3 +55,12 @@ $lang['ai_price_title'] = 'AI 초기 주문 가격';
 $lang['ai_price_toggle'] = 'AI가 초기 가격을 제안하도록 허용';
 $lang['ai_price_hint'] = '주문 검토로 넘어가면 AI가 거리, 시간, 지형, 도시, 국가를 바탕으로 초기 가격을 채웁니다. 요청자는 수정할 수 있습니다.';
 $lang['ai_price_note'] = '위와 같은 공급자와 모델을 사용합니다. AI가 꺼져 있거나 실패하면 앱은 기본 거리 추정을 사용합니다.';
+
+$lang['ai_place_title'] = '지역 이름 확인';
+$lang['ai_place_hint'] = 'AI가 지역 이름을 변경하거나 보관하기 전에 워커가 지도 소스에서 이름을 확인합니다.';
+$lang['ai_place_provider'] = '지도 소스';
+$lang['ai_place_osm'] = 'OpenStreetMap';
+$lang['ai_place_google'] = 'Google Places';
+$lang['ai_place_foursquare'] = 'Foursquare';
+$lang['ai_place_key'] = '지도 API 키';
+$lang['ai_place_key_hint'] = '비워 두면 저장된 키를 유지합니다. OSM은 키가 필요 없습니다.';

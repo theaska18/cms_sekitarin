@@ -55,3 +55,12 @@ $lang['ai_price_title'] = 'Precio inicial del pedido con IA';
 $lang['ai_price_toggle'] = 'Dejar que la IA sugiera el precio inicial';
 $lang['ai_price_hint'] = 'Al continuar a la revisión, la IA rellena el precio inicial según distancia, duración, terreno, ciudad y país. El solicitante puede cambiarlo.';
 $lang['ai_price_note'] = 'Usa el mismo proveedor y modelo de arriba. Si la IA está desactivada o falla, la app usa una estimación básica por distancia.';
+
+$lang['ai_place_title'] = 'Verificación del nombre de área';
+$lang['ai_place_hint'] = 'Antes de renombrar o archivar un área, el worker comprueba el nombre en fuentes de mapas.';
+$lang['ai_place_provider'] = 'Fuente de mapa';
+$lang['ai_place_osm'] = 'OpenStreetMap';
+$lang['ai_place_google'] = 'Google Places';
+$lang['ai_place_foursquare'] = 'Foursquare';
+$lang['ai_place_key'] = 'Clave API de mapas';
+$lang['ai_place_key_hint'] = 'Déjalo vacío para conservar la clave. OSM no necesita clave.';

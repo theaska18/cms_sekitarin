@@ -178,6 +178,11 @@ class Sek_ai_model extends CI_Model
         if (!isset($providers[$provider])) {
             $provider = 'custom';
         }
+        $place_provider = (string) ($data['place_provider'] ?? 'osm');
+        if (!in_array($place_provider, array('osm', 'google', 'foursquare'), TRUE)) {
+            $place_provider = 'osm';
+        }
+        $place_key = trim((string) ($data['place_api_key'] ?? ''));
         $row = array(
             'tenant_id' => $tenant_id,
             'provider' => $provider,
@@ -185,10 +190,18 @@ class Sek_ai_model extends CI_Model
             'model' => mb_substr(trim((string) ($data['model'] ?? '')), 0, 120),
             'verify_enabled' => !empty($data['verify_enabled']) ? 1 : 0,
             'price_enabled' => !empty($data['price_enabled']) ? 1 : 0,
+            'place_provider' => $place_provider,
             'updated_by' => $user_id !== NULL ? (int) $user_id : NULL,
             'created_at' => is_array($existing) ? (string) $existing['created_at'] : $now,
             'updated_at' => $now,
         );
+        if ($place_key !== '') {
+            $row['place_api_key_enc'] = $this->encrypt_secret($place_key);
+            $row['place_api_key_masked'] = $this->mask_key($place_key);
+        } else {
+            $row['place_api_key_enc'] = is_array($existing) ? $existing['place_api_key_enc'] : NULL;
+            $row['place_api_key_masked'] = is_array($existing) ? $existing['place_api_key_masked'] : NULL;
+        }
         if ($api_key !== '') {
             $row['api_key_enc'] = $this->encrypt_secret($api_key);
             $row['api_key_masked'] = $this->mask_key($api_key);
@@ -730,53 +743,165 @@ class Sek_ai_model extends CI_Model
     public function verify_area_name($name, $lat, $lng, $radius_m = 800)
     {
         $name = trim((string) $name);
-        if ($name === '' || (float) $lat == 0.0 && (float) $lng == 0.0) {
-            return array('found' => FALSE, 'matched_name' => NULL, 'distance_m' => NULL, 'city' => '');
+        if ($name === '' || ((float) $lat == 0.0 && (float) $lng == 0.0)) {
+            return array('found' => FALSE, 'matched_name' => NULL, 'distance_m' => NULL, 'city' => '', 'source' => NULL);
         }
-        $url = 'https://photon.komoot.io/api/?q=' . rawurlencode($name)
-            . '&limit=10&lat=' . rawurlencode((string) $lat)
-            . '&lon=' . rawurlencode((string) $lng);
-        $handle = curl_init($url);
-        curl_setopt_array($handle, array(
-            CURLOPT_RETURNTRANSFER => TRUE,
-            CURLOPT_TIMEOUT => 6,
-            CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_HTTPHEADER => array('Accept: application/json', 'User-Agent: Sekitarin/1.0'),
-        ));
-        $raw = curl_exec($handle);
-        curl_close($handle);
-        $decoded = json_decode((string) $raw, TRUE);
-        if (!is_array($decoded) || empty($decoded['features'])) {
-            return array('found' => FALSE, 'matched_name' => NULL, 'distance_m' => NULL, 'city' => '');
+        $config = $this->db->order_by('config_id', 'ASC')->limit(1)->get('sek_ai_config')->row_array();
+        $provider = is_array($config) ? (string) ($config['place_provider'] ?? 'osm') : 'osm';
+        $key = is_array($config) ? $this->decrypt_secret($config['place_api_key_enc']) : NULL;
+        $candidates = array();
+        if ($provider === 'google' && $key !== NULL && $key !== '') {
+            $candidates = $this->google_places_lookup($name, $lat, $lng, $radius_m, $key);
+        } elseif ($provider === 'foursquare' && $key !== NULL && $key !== '') {
+            $candidates = $this->foursquare_lookup($name, $lat, $lng, $radius_m, $key);
+        }
+        if (!$candidates) {
+            $candidates = $this->photon_lookup($name, $lat, $lng);
+        }
+        if (!$candidates) {
+            $candidates = $this->nominatim_lookup($name, $lat, $lng);
         }
         $needle = $this->normalize_place_name($name);
         $best = NULL;
-        foreach ($decoded['features'] as $feature) {
-            $props = $feature['properties'] ?? array();
-            $coords = $feature['geometry']['coordinates'] ?? NULL;
-            if (!is_array($props) || !is_array($coords) || count($coords) < 2) {
+        foreach ($candidates as $candidate) {
+            $candidateName = trim((string) ($candidate['name'] ?? ''));
+            if ($candidateName === '') {
                 continue;
             }
-            $candidate = trim((string) ($props['name'] ?? ''));
-            if ($candidate === '') {
-                continue;
-            }
-            $haystack = $this->normalize_place_name($candidate);
-            $similar = similar_text($needle, $haystack, $percent);
+            $haystack = $this->normalize_place_name($candidateName);
+            $percent = 0.0;
+            similar_text($needle, $haystack, $percent);
             if ($haystack === '' || ($percent < 70 && strpos($haystack, $needle) === FALSE && strpos($needle, $haystack) === FALSE)) {
                 continue;
             }
-            $distance = $this->haversine_m((float) $lat, (float) $lng, (float) $coords[1], (float) $coords[0]);
+            $distance = $this->haversine_m((float) $lat, (float) $lng, (float) $candidate['lat'], (float) $candidate['lng']);
             if ($distance <= (float) $radius_m && ($best === NULL || $distance < $best['distance_m'])) {
                 $best = array(
                     'found' => TRUE,
-                    'matched_name' => $candidate,
+                    'matched_name' => $candidateName,
                     'distance_m' => (int) round($distance),
-                    'city' => trim((string) ($props['city'] ?? '')),
+                    'city' => trim((string) ($candidate['city'] ?? '')),
+                    'source' => (string) ($candidate['source'] ?? 'unknown'),
                 );
             }
         }
-        return $best !== NULL ? $best : array('found' => FALSE, 'matched_name' => NULL, 'distance_m' => NULL, 'city' => '');
+        return $best !== NULL ? $best : array('found' => FALSE, 'matched_name' => NULL, 'distance_m' => NULL, 'city' => '', 'source' => NULL);
+    }
+
+    private function photon_lookup($name, $lat, $lng)
+    {
+        $url = 'https://photon.komoot.io/api/?q=' . rawurlencode($name)
+            . '&limit=10&lat=' . rawurlencode((string) $lat)
+            . '&lon=' . rawurlencode((string) $lng);
+        $decoded = $this->fetch_json($url);
+        $out = array();
+        foreach (($decoded['features'] ?? array()) as $feature) {
+            $props = $feature['properties'] ?? array();
+            $coords = $feature['geometry']['coordinates'] ?? NULL;
+            if (!is_array($props) || !is_array($coords) || count($coords) < 2) continue;
+            $out[] = array('name' => $props['name'] ?? '', 'lat' => $coords[1], 'lng' => $coords[0], 'city' => $props['city'] ?? '', 'source' => 'OSM/Photon');
+        }
+        return $out;
+    }
+
+    private function nominatim_lookup($name, $lat, $lng)
+    {
+        $url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10'
+            . '&q=' . rawurlencode($name) . '&lat=' . rawurlencode((string) $lat) . '&lon=' . rawurlencode((string) $lng);
+        $decoded = $this->fetch_json($url);
+        $out = array();
+        foreach ($decoded as $row) {
+            if (!is_array($row) || !isset($row['lat'], $row['lon'])) continue;
+            $display = (string) ($row['display_name'] ?? '');
+            $out[] = array('name' => trim(explode(',', $display)[0]), 'lat' => $row['lat'], 'lng' => $row['lon'], 'city' => '', 'source' => 'OSM/Nominatim');
+        }
+        return $out;
+    }
+
+    private function google_places_lookup($name, $lat, $lng, $radius, $key)
+    {
+        $body = array(
+            'textQuery' => $name,
+            'maxResultCount' => 10,
+            'locationBias' => array('circle' => array(
+                'center' => array('latitude' => (float) $lat, 'longitude' => (float) $lng),
+                'radius' => (float) $radius,
+            )),
+        );
+        $raw = $this->post_json('https://places.googleapis.com/v1/places:searchText', $body, array(
+            'X-Goog-Api-Key: ' . $key,
+            'X-Goog-FieldMask: places.displayName,places.location,places.formattedAddress',
+        ));
+        $decoded = json_decode((string) $raw, TRUE);
+        $out = array();
+        foreach (($decoded['places'] ?? array()) as $place) {
+            $loc = $place['location'] ?? NULL;
+            if (!is_array($loc) || !isset($loc['latitude'], $loc['longitude'])) continue;
+            $out[] = array(
+                'name' => $place['displayName']['text'] ?? '',
+                'lat' => $loc['latitude'], 'lng' => $loc['longitude'],
+                'city' => '', 'source' => 'Google Places',
+            );
+        }
+        return $out;
+    }
+
+    private function foursquare_lookup($name, $lat, $lng, $radius, $key)
+    {
+        $url = 'https://api.foursquare.com/v3/places/search?limit=10'
+            . '&query=' . rawurlencode($name)
+            . '&ll=' . rawurlencode($lat . ',' . $lng)
+            . '&radius=' . (int) min(100000, max(1, $radius));
+        $raw = $this->get_with_headers($url, array('Authorization: ' . $key, 'Accept: application/json'));
+        $decoded = json_decode((string) $raw, TRUE);
+        $out = array();
+        foreach (($decoded['results'] ?? array()) as $place) {
+            $geo = $place['geocodes']['main'] ?? NULL;
+            if (!is_array($geo) || !isset($geo['latitude'], $geo['longitude'])) continue;
+            $out[] = array(
+                'name' => $place['name'] ?? '',
+                'lat' => $geo['latitude'], 'lng' => $geo['longitude'],
+                'city' => $place['location']['locality'] ?? '', 'source' => 'Foursquare',
+            );
+        }
+        return $out;
+    }
+
+    private function fetch_json($url)
+    {
+        $raw = $this->get_with_headers($url, array('Accept: application/json'));
+        $decoded = json_decode((string) $raw, TRUE);
+        return is_array($decoded) ? $decoded : array();
+    }
+
+    private function get_with_headers($url, array $headers)
+    {
+        $handle = curl_init($url);
+        curl_setopt_array($handle, array(
+            CURLOPT_RETURNTRANSFER => TRUE,
+            CURLOPT_TIMEOUT => 8,
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_HTTPHEADER => array_merge($headers, array('User-Agent: Sekitarin/1.0')),
+        ));
+        $raw = curl_exec($handle);
+        curl_close($handle);
+        return $raw === FALSE ? '' : $raw;
+    }
+
+    private function post_json($url, array $body, array $headers)
+    {
+        $handle = curl_init($url);
+        curl_setopt_array($handle, array(
+            CURLOPT_POST => TRUE,
+            CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            CURLOPT_HTTPHEADER => array_merge(array('Content-Type: application/json'), $headers),
+            CURLOPT_RETURNTRANSFER => TRUE,
+            CURLOPT_TIMEOUT => 8,
+            CURLOPT_CONNECTTIMEOUT => 4,
+        ));
+        $raw = curl_exec($handle);
+        curl_close($handle);
+        return $raw === FALSE ? '' : $raw;
     }
 
     private function normalize_place_name($value)
