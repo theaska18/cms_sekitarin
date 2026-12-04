@@ -117,8 +117,10 @@ class Admin_ai extends Admin
         if (!$this->access_allowed()) {
             return;
         }
-        if ($this->input->method(TRUE) !== 'POST') {
-            $this->output->set_header('Allow: POST')->set_status_header(405);
+        // Read-only endpoint: allow GET so a rotated CSRF token can never break
+        // the "load models" button after another POST on the same page.
+        if (!in_array($this->input->method(TRUE), array('GET', 'POST'), TRUE)) {
+            $this->output->set_header('Allow: GET, POST')->set_status_header(405);
             return;
         }
         if (!$this->has_admin_access_code('sek_ai_config_update')) {

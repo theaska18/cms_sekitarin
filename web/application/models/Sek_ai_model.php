@@ -300,7 +300,7 @@ class Sek_ai_model extends CI_Model
     /** Fetch the model catalog from the provider (GET /models). */
     public function list_models($config, $api_key)
     {
-        if (!is_array($config) || trim((string) $config['api_url']) === '' || (string) $api_key === '') {
+        if (!is_array($config) || trim((string) $config['api_url']) === '') {
             return array('ok' => FALSE, 'models' => array(), 'message' => 'Konfigurasi belum lengkap.');
         }
         $base = $this->base_url($config['api_url']);
@@ -352,10 +352,11 @@ class Sek_ai_model extends CI_Model
         $handle = curl_init($endpoint);
         curl_setopt_array($handle, array(
             CURLOPT_HTTPGET => TRUE,
-            CURLOPT_HTTPHEADER => array_merge(array(
-                'Accept: application/json',
-                'Authorization: Bearer ' . $api_key,
-            ), $this->provider_headers($provider)),
+            CURLOPT_HTTPHEADER => array_merge(
+                array('Accept: application/json'),
+                (string) $api_key !== '' ? array('Authorization: Bearer ' . $api_key) : array(),
+                $this->provider_headers($provider)
+            ),
             CURLOPT_RETURNTRANSFER => TRUE,
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT => max(5, (int) $timeout),

@@ -152,13 +152,13 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                     loadButton.addEventListener('click', function () {
                         loadButton.disabled = true;
                         status.textContent = <?= json_encode($t('ai_models_loading', 'Loading models…')) ?>;
-                        var body = new URLSearchParams();
-                        body.set(csrfName, csrfHash);
                         fetch('/admin/application/ai/models', {
-                            method: 'POST',
-                            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                            body: body.toString()
+                            method: 'GET',
+                            headers: {'Accept': 'application/json'}
                         }).then(function (response) {
+                            if (!response.ok) {
+                                throw new Error('HTTP ' + response.status);
+                            }
                             return response.json();
                         }).then(function (payload) {
                             if (payload.ok && payload.models && payload.models.length) {
@@ -172,8 +172,8 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                             } else {
                                 status.textContent = <?= json_encode($t('ai_models_error', 'Could not load models.')) ?> + (payload.message ? ' — ' + payload.message : '');
                             }
-                        }).catch(function () {
-                            status.textContent = <?= json_encode($t('ai_models_error', 'Could not load models.')) ?>;
+                        }).catch(function (error) {
+                            status.textContent = <?= json_encode($t('ai_models_error', 'Could not load models.')) ?> + (error && error.message ? ' — ' + error.message : '');
                         }).finally(function () {
                             loadButton.disabled = false;
                         });
