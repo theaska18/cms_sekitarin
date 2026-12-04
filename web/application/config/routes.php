@@ -183,6 +183,12 @@ $route['admin/finance/(:any)'] = 'admin_finance/index/$1';
 
 // Sekitar identity verification (manual review in the CMS).
 // Sekitar account reports (review, block, reactivate).
+$route['admin/ops/orders/data'] = 'admin_ops/ops_orders_data';
+$route['admin/ops/ai-queue/data'] = 'admin_ops/ops_ai_queue_data';
+$route['admin/ops/push-queue/data'] = 'admin_ops/ops_push_queue_data';
+$route['admin/ops/calls/data'] = 'admin_ops/ops_calls_data';
+$route['admin/ops/reviews/data'] = 'admin_ops/ops_reviews_data';
+$route['admin/ops/media/data'] = 'admin_ops/ops_media_data';
 $route['admin/ops/orders/(:num)/cancel'] = 'admin_ops/ops_order_cancel/$1';
 $route['admin/ops/orders/(:num)'] = 'admin_ops/ops_order/$1';
 $route['admin/ops/orders'] = 'admin_ops/ops_orders';

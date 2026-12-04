@@ -4,17 +4,17 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 require_once APPPATH . 'controllers/Admin.php';
 
 /**
- * Operational tools for the Sekitarin app: orders, AI queue, push queue,
- * calls/diagnostics, reviews, media, app releases and broadcasts.
+ * Operational tools: orders, AI/push queues, calls, reviews, media, releases
+ * and broadcasts. List pages use the shared filter panel + server-side
+ * DataTables (same layout as the property list).
  */
 class Admin_ops extends Admin
 {
-    private $per_page = 30;
-
     public function __construct()
     {
         parent::__construct();
         $this->load->model('sek_media_model');
+        $this->load->library(array('finance_filter_panel', 'finance_list_table', 'datatable_server'));
     }
 
     private function access($menu, $access = '')
@@ -42,15 +42,130 @@ class Admin_ops extends Admin
         return isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL;
     }
 
-    private function page()
+    private function esc($value)
     {
-        return max(1, (int) $this->input->get('page', TRUE));
+        return html_escape((string) $value);
     }
 
-    private function search()
+    private function dt_csrf_field()
     {
-        $search = trim((string) $this->input->get('search', TRUE));
-        return mb_strlen($search) > 120 ? mb_substr($search, 0, 120) : $search;
+        return '<input type="hidden" name="' . $this->esc($this->security->get_csrf_token_name())
+            . '" value="' . $this->esc($this->security->get_csrf_hash()) . '">';
+    }
+
+    private function filter_config($target, array $fields, $date = TRUE)
+    {
+        return $this->finance_filter_panel->config(array(
+            'date' => $date,
+            'date_preset' => 'none',
+            'date_fields' => $date
+                ? array(array('key' => 'created', 'label_key' => 'sek_filter_created', 'default' => FALSE))
+                : array(),
+            'status_preset' => 'none',
+            'flag' => FALSE,
+            'export' => FALSE,
+            'target' => $target,
+            'field_filters' => $fields,
+        ));
+    }
+
+    private function apply_date($filters, $alias, $column = 'created_at')
+    {
+        $range = isset($filters['date_ranges']['created']) ? $filters['date_ranges']['created'] : NULL;
+        if (!is_array($range)) {
+            return;
+        }
+        if (!empty($range['start'])) {
+            $this->db->where($alias . $column . ' >=', $range['start'] . ' 00:00:00');
+        }
+        if (!empty($range['end'])) {
+            $this->db->where($alias . $column . ' <=', $range['end'] . ' 23:59:59');
+        }
+    }
+
+    private function field($filters, $name)
+    {
+        return isset($filters['fields'][$name]) ? trim((string) $filters['fields'][$name]) : '';
+    }
+
+    private function range($filters, $name)
+    {
+        $value = isset($filters['fields'][$name]) ? $filters['fields'][$name] : array();
+        return array(
+            'min' => isset($value['min']) ? trim((string) $value['min']) : '',
+            'max' => isset($value['max']) ? trim((string) $value['max']) : '',
+        );
+    }
+
+    private function status_label($value)
+    {
+        $map = array(
+            'mengirim' => 'Mengirim', 'terkirim' => 'Terkirim', 'ditawar' => 'Ditawar',
+            'disetujui' => 'Disetujui', 'batal_diminta' => 'Minta batal',
+            'dibatalkan' => 'Dibatalkan', 'selesai' => 'Selesai',
+            'pending' => 'Pending', 'processing' => 'Processing', 'done' => 'Done',
+            'failed' => 'Failed', 'skipped' => 'Skipped', 'sent' => 'Sent',
+            'ringing' => 'Ringing', 'answered' => 'Answered', 'declined' => 'Declined',
+            'missed' => 'Missed', 'canceled' => 'Canceled', 'ended' => 'Ended',
+            'active' => 'Active', 'ready' => 'Ready', 'rejected' => 'Rejected',
+        );
+        return isset($map[(string) $value]) ? $map[(string) $value] : (string) $value;
+    }
+
+    private function badge($value)
+    {
+        $value = (string) $value;
+        $good = array('selesai', 'done', 'sent', 'answered', 'ready', 'ended');
+        $bad = array('dibatalkan', 'failed', 'declined', 'missed', 'canceled', 'rejected');
+        $warn = array('mengirim', 'terkirim', 'ditawar', 'batal_diminta', 'pending', 'processing', 'ringing', 'active');
+        $class = 'border-slate-200 bg-slate-50 text-slate-700';
+        if (in_array($value, $good, TRUE)) {
+            $class = 'border-emerald-200 bg-emerald-50 text-emerald-800';
+        } elseif (in_array($value, $bad, TRUE)) {
+            $class = 'border-rose-200 bg-rose-50 text-rose-800';
+        } elseif (in_array($value, $warn, TRUE)) {
+            $class = 'border-amber-200 bg-amber-50 text-amber-800';
+        }
+        return '<span class="inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ' . $class . '">'
+            . $this->esc($this->status_label($value)) . '</span>';
+    }
+
+    private function dt_language()
+    {
+        $labels = $this->lang->language;
+        $label = function ($key, $fallback) use ($labels) {
+            return isset($labels[$key]) && $labels[$key] !== '' ? $labels[$key] : $fallback;
+        };
+        return array(
+            'emptyTable' => $label('property_dt_empty', 'No data'),
+            'info' => $label('property_dt_info', 'Showing _START_ to _END_ of _TOTAL_ entries'),
+            'infoEmpty' => $label('property_dt_info_empty', 'Showing 0 entries'),
+            'infoFiltered' => $label('property_dt_info_filtered', '(filtered from _MAX_ total)'),
+            'lengthMenu' => $label('property_dt_length', '_MENU_ per page'),
+            'loadingRecords' => $label('property_dt_loading', 'Loading…'),
+            'processing' => $label('property_dt_processing', 'Loading…'),
+            'search' => $label('property_dt_search', 'Search'),
+            'zeroRecords' => $label('property_dt_zero', 'No matching records'),
+            'paginate' => array(
+                'first' => $label('property_dt_first', 'First'),
+                'last' => $label('property_dt_last', 'Last'),
+                'next' => $label('property_next', 'Next'),
+                'previous' => $label('property_previous', 'Previous'),
+            ),
+        );
+    }
+
+    private function render_list($view, $heading_key, $path, $config, array $headers, array $columns, $ajax, array $extra = array())
+    {
+        $this->render_admin($view, $heading_key, $path, array_merge(array(
+            'ops_filter_config' => $config,
+            'ops_headers' => $headers,
+            'ops_columns' => $columns,
+            'ops_ajax' => $ajax,
+            'ops_table_id' => 'ops-data-table',
+            'ops_dt_language' => $this->dt_language(),
+            'ops_dt_order' => array(0, 'desc'),
+        ), $extra));
     }
 
     // ---------------------------------------------------------------- overview
@@ -68,11 +183,7 @@ class Admin_ops extends Admin
             }
             if (is_array($where)) {
                 foreach ($where as $field => $value) {
-                    if ($value === NULL) {
-                        $this->db->where($field . ' IS NULL', NULL, FALSE);
-                    } else {
-                        $this->db->where($field, $value);
-                    }
+                    $this->db->where($field, $value);
                 }
             }
             return (int) $this->db->count_all_results($table);
@@ -107,51 +218,135 @@ class Admin_ops extends Admin
             'ops_recent_orders' => $recent,
         ));
     }
-
     // ------------------------------------------------------------------ orders
+
+    private function orders_config()
+    {
+        return $this->filter_config('#ops-data-table', array(
+            array('type' => 'select', 'name' => 'status', 'label' => 'Status', 'options' => array(
+                'mengirim' => 'Mengirim', 'terkirim' => 'Terkirim', 'ditawar' => 'Ditawar',
+                'disetujui' => 'Disetujui', 'batal_diminta' => 'Minta batal',
+                'dibatalkan' => 'Dibatalkan', 'selesai' => 'Selesai',
+            )),
+            array('type' => 'select', 'name' => 'mismatch', 'label' => 'Jarak beda', 'options' => array('1' => 'Ya', '0' => 'Tidak')),
+            array('type' => 'select', 'name' => 'reported', 'label' => 'Tujuan dilaporkan', 'options' => array('1' => 'Ya', '0' => 'Tidak')),
+            array('type' => 'text', 'name' => 'requester', 'label' => 'Pemesan'),
+            array('type' => 'text', 'name' => 'driver', 'label' => 'Driver'),
+            array('type' => 'text', 'name' => 'destination', 'label' => 'Tujuan'),
+            array('type' => 'range', 'name' => 'price', 'label' => 'Harga'),
+        ));
+    }
+
+    private function orders_query($filters, $search = '', $length = NULL, $start = 0, $order = 'o.order_id', $direction = 'DESC')
+    {
+        $this->db->select('o.*, ra.display_name AS requester_name, ra.handle AS requester_handle, '
+                . 'da.display_name AS driver_name, da.handle AS driver_handle, da.vehicle_plate')
+            ->from('sek_chat_order o')
+            ->join('sek_account ra', 'ra.account_id = o.requester_account_id', 'left')
+            ->join('sek_account da', 'da.account_id = o.driver_account_id', 'left');
+        $this->apply_date($filters, 'o.');
+        $status = $this->field($filters, 'status');
+        if ($status !== '') {
+            $this->db->where('o.status', $status);
+        }
+        $mismatch = $this->field($filters, 'mismatch');
+        if ($mismatch !== '') {
+            $this->db->where('o.route_mismatch', (int) $mismatch);
+        }
+        $reported = $this->field($filters, 'reported');
+        if ($reported !== '') {
+            $this->db->where('o.destination_reported', (int) $reported);
+        }
+        foreach (array('requester' => array('ra.display_name', 'ra.handle'),
+                       'driver' => array('da.display_name', 'da.handle'),
+                       'destination' => array('o.end_label'),) as $name => $columns) {
+            $value = $this->field($filters, $name);
+            if ($value !== '') {
+                $this->db->group_start();
+                foreach ($columns as $column) {
+                    $this->db->or_like($column, $value);
+                }
+                $this->db->group_end();
+            }
+        }
+        $price = $this->range($filters, 'price');
+        if ($price['min'] !== '') {
+            $this->db->where('COALESCE(o.driver_price, o.requester_price, 0) >=', (float) $price['min'], FALSE);
+        }
+        if ($price['max'] !== '') {
+            $this->db->where('COALESCE(o.driver_price, o.requester_price, 0) <=', (float) $price['max'], FALSE);
+        }
+        if ($search !== '') {
+            $this->db->group_start()
+                ->like('ra.display_name', $search)->or_like('ra.handle', $search)
+                ->or_like('da.display_name', $search)->or_like('da.handle', $search)
+                ->or_like('o.end_label', $search)
+                ->group_end();
+        }
+        if ($length === NULL) {
+            return (int) $this->db->count_all_results();
+        }
+        return $this->db->order_by($order, $direction)
+            ->limit((int) $length, (int) $start)->get()->result_array();
+    }
 
     public function ops_orders()
     {
         if (!$this->access('sek_orders')) {
             return;
         }
-        $status = (string) $this->input->get('status', TRUE);
-        $allowed = array('', 'mengirim', 'terkirim', 'ditawar', 'disetujui', 'batal_diminta', 'dibatalkan', 'selesai');
-        if (!in_array($status, $allowed, TRUE)) {
-            $status = '';
+        $config = $this->orders_config();
+        $this->render_list('admin/ops/orders', 'sek_orders_heading', '/admin/ops/orders', $config,
+            array('ID', 'Status', 'Pemesan', 'Driver', 'Rute', 'Jarak', 'Harga', 'Penanda', 'Dibuat', ''),
+            array(
+                array('data' => 'order_id', 'name' => 'o.order_id', 'className' => 'whitespace-nowrap px-3 py-3 font-mono text-xs'),
+                array('data' => 'status_html', 'name' => 'o.status', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3'),
+                array('data' => 'requester_html', 'name' => 'ra.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'driver_html', 'name' => 'da.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'route_html', 'name' => 'o.end_label', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'distance_m', 'name' => 'o.distance_m', 'type' => 'km', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'price_value', 'name' => 'COALESCE(o.driver_price, o.requester_price, 0)', 'type' => 'money', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'flags_html', 'name' => 'o.route_mismatch', 'type' => 'html', 'orderable' => FALSE, 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'created_at', 'name' => 'o.created_at', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'actions_html', 'name' => 'o.order_id', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-right'),
+            ), '/admin/ops/orders/data');
+    }
+
+    public function ops_orders_data()
+    {
+        if (!$this->has_admin_menu_code('sek_orders')) {
+            $this->datatable_server->error(403);
+            return;
         }
-        $search = $this->search();
-        $page = $this->page();
-        $this->db->select('o.*, ra.display_name AS requester_name, ra.handle AS requester_handle, '
-                . 'da.display_name AS driver_name, da.handle AS driver_handle, da.vehicle_plate')
-            ->from('sek_chat_order o')
-            ->join('sek_account ra', 'ra.account_id = o.requester_account_id', 'left')
-            ->join('sek_account da', 'da.account_id = o.driver_account_id', 'left');
-        if ($status !== '') {
-            $this->db->where('o.status', $status);
-        }
-        if ($search !== '') {
-            $this->db->group_start()
-                ->like('ra.display_name', $search)
-                ->or_like('ra.handle', $search)
-                ->or_like('da.display_name', $search)
-                ->or_like('da.handle', $search)
-                ->or_like('o.end_label', $search)
-                ->group_end();
-        }
-        $total = (int) $this->db->count_all_results('', FALSE);
-        $rows = $this->db->order_by('o.order_id', 'DESC')
-            ->limit($this->per_page, max(0, ($page - 1) * $this->per_page))
-            ->get()->result_array();
-        $this->render_admin('admin/ops/orders', 'sek_orders_heading', '/admin/ops/orders', array(
-            'ops_rows' => $rows,
-            'ops_status' => $status,
-            'ops_search' => $search,
-            'ops_total' => $total,
-            'ops_page' => $page,
-            'ops_pages' => max(1, (int) ceil($total / $this->per_page)),
-            'ops_statuses' => array('mengirim', 'terkirim', 'ditawar', 'disetujui', 'batal_diminta', 'dibatalkan', 'selesai'),
-        ));
+        $config = $this->orders_config();
+        $filters = $this->finance_filter_panel->filters($config);
+        $columns = array(1 => 'o.order_id', 2 => 'o.status', 3 => 'ra.display_name', 4 => 'da.display_name',
+            5 => 'o.end_label', 6 => 'o.distance_m', 7 => 'COALESCE(o.driver_price, o.requester_price, 0)', 9 => 'o.created_at');
+        $this->datatable_server->respond(
+            $columns,
+            function () use ($filters) { return $this->orders_query($filters); },
+            function ($search) use ($filters) { return $this->orders_query($filters, $search); },
+            function ($search, $length, $start, $order, $direction) use ($filters) {
+                $rows = $this->orders_query($filters, $search, $length, $start, $order, $direction);
+                foreach ($rows as &$row) {
+                    $price = $row['driver_price'] !== NULL ? (int) $row['driver_price'] : (int) ($row['requester_price'] ?? 0);
+                    $flags = array();
+                    if (!empty($row['route_mismatch'])) $flags[] = '<span class="text-amber-700">jarak</span>';
+                    if (!empty($row['destination_reported'])) $flags[] = '<span class="text-rose-700">tujuan</span>';
+                    $row['status_html'] = $this->badge($row['status']);
+                    $row['requester_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['requester_name'] ?? '-') . '</div><div class="text-slate-400">@' . $this->esc($row['requester_handle'] ?? '') . '</div>';
+                    $row['driver_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['driver_name'] ?? '-') . '</div><div class="text-slate-400">' . $this->esc($row['vehicle_plate'] ?? '') . '</div>';
+                    $row['route_html'] = '<div>' . $this->esc($row['start_label'] ?? '-') . ' → ' . $this->esc($row['end_label'] ?? '-') . '</div>';
+                    $row['price_value'] = $price;
+                    $row['flags_html'] = $flags ? implode(' · ', $flags) : '<span class="text-slate-300">—</span>';
+                    $row['actions_html'] = '<a class="text-xs font-semibold text-slate-900 underline" href="/admin/ops/orders/' . (int) $row['order_id'] . '">Lihat</a>';
+                    unset($row['requester_handle'], $row['driver_handle']);
+                }
+                unset($row);
+                return $rows;
+            },
+            array('max_length' => 200, 'default_order' => 'o.order_id')
+        );
     }
 
     public function ops_order($order_id = 0)
@@ -159,9 +354,8 @@ class Admin_ops extends Admin
         if (!$this->access('sek_orders')) {
             return;
         }
-        $order = $this->db->select('o.*, ra.display_name AS requester_name, ra.handle AS requester_handle, ra.user_id AS requester_user_id, '
-                . 'da.display_name AS driver_name, da.handle AS driver_handle, da.user_id AS driver_user_id, da.vehicle_plate, '
-                . 'da.location_block_until')
+        $order = $this->db->select('o.*, ra.display_name AS requester_name, ra.handle AS requester_handle, '
+                . 'da.display_name AS driver_name, da.handle AS driver_handle, da.vehicle_plate, da.location_block_until')
             ->from('sek_chat_order o')
             ->join('sek_account ra', 'ra.account_id = o.requester_account_id', 'left')
             ->join('sek_account da', 'da.account_id = o.driver_account_id', 'left')
@@ -198,12 +392,11 @@ class Admin_ops extends Admin
                 'updated_at' => gmdate('Y-m-d H:i:s'),
             ));
             $this->load->library('sek_notifier');
-            foreach (array_unique(array((int) $order['requester_user_id'])) as $user_id) {
-                $this->sek_notifier->notify_user($user_id, 'order_cancelled', 'Order dibatalkan admin',
-                    'Order #' . (int) $order['order_id'] . ' dibatalkan oleh admin.',
-                    array('kind' => 'chat_order_cancelled', 'order_id' => (int) $order['order_id'],
-                          'conversation_id' => (int) $order['conversation_id'], 'status' => 'dibatalkan'));
-            }
+            $this->sek_notifier->notify_user((int) $order['requester_user_id'], 'order_cancelled',
+                'Order dibatalkan admin',
+                'Order #' . (int) $order['order_id'] . ' dibatalkan oleh admin.',
+                array('kind' => 'chat_order_cancelled', 'order_id' => (int) $order['order_id'],
+                      'conversation_id' => (int) $order['conversation_id'], 'status' => 'dibatalkan'));
         }
         $this->session->set_flashdata('admin_ops_status', 'cancelled');
         redirect('/admin/ops/orders/' . (int) $order_id);
@@ -211,39 +404,89 @@ class Admin_ops extends Admin
 
     // ---------------------------------------------------------------- AI queue
 
+    private function ai_config_filters()
+    {
+        return $this->filter_config('#ops-data-table', array(
+            array('type' => 'select', 'name' => 'kind', 'label' => 'Jenis', 'options' => array(
+                'identity_verification' => 'identity_verification',
+                'business_verification' => 'business_verification',
+                'area_report' => 'area_report',
+            )),
+            array('type' => 'select', 'name' => 'status', 'label' => 'Status', 'options' => array(
+                'pending' => 'pending', 'processing' => 'processing', 'done' => 'done',
+                'failed' => 'failed', 'skipped' => 'skipped',
+            )),
+            array('type' => 'text', 'name' => 'ref_id', 'label' => 'Ref ID'),
+        ));
+    }
+
+    private function ai_query($filters, $search = '', $length = NULL, $start = 0, $order = 'job_id', $direction = 'DESC')
+    {
+        $this->db->from('sek_job_queue');
+        $this->apply_date($filters, '');
+        $kind = $this->field($filters, 'kind');
+        if ($kind !== '') $this->db->where('kind', $kind);
+        $status = $this->field($filters, 'status');
+        if ($status !== '') $this->db->where('status', $status);
+        $ref = $this->field($filters, 'ref_id');
+        if ($ref !== '') $this->db->where('ref_id', (int) $ref);
+        if ($search !== '') {
+            $this->db->group_start()->like('kind', $search)->or_like('last_error', $search)->group_end();
+        }
+        if ($length === NULL) return (int) $this->db->count_all_results();
+        return $this->db->order_by($order, $direction)->limit((int) $length, (int) $start)->get()->result_array();
+    }
+
     public function ops_ai_queue()
     {
-        if (!$this->access('sek_ai_queue')) {
-            return;
-        }
-        $status = (string) $this->input->get('status', TRUE);
-        if (!in_array($status, array('', 'pending', 'processing', 'done', 'failed', 'skipped'), TRUE)) {
-            $status = '';
-        }
-        $page = $this->page();
-        $this->db->from('sek_job_queue');
-        if ($status !== '') {
-            $this->db->where('status', $status);
-        }
-        $total = (int) $this->db->count_all_results('', FALSE);
-        $rows = $this->db->order_by('job_id', 'DESC')
-            ->limit($this->per_page, max(0, ($page - 1) * $this->per_page))
-            ->get()->result_array();
-        $this->render_admin('admin/ops/ai_queue', 'sek_ai_queue_heading', '/admin/ops/ai-queue', array(
-            'ops_rows' => $rows,
-            'ops_status' => $status,
-            'ops_total' => $total,
-            'ops_page' => $page,
-            'ops_pages' => max(1, (int) ceil($total / $this->per_page)),
-            'ops_can_update' => $this->has_admin_access_code('sek_ai_queue_update'),
-        ));
+        if (!$this->access('sek_ai_queue')) return;
+        $this->render_list('admin/ops/ai_queue', 'sek_ai_queue_heading', '/admin/ops/ai-queue',
+            $this->ai_config_filters(),
+            array('ID', 'Jenis', 'Ref', 'Status', 'Percobaan', 'Error', 'Jadwal', ''),
+            array(
+                array('data' => 'job_id', 'name' => 'job_id', 'className' => 'whitespace-nowrap px-3 py-3 font-mono text-xs'),
+                array('data' => 'kind', 'name' => 'kind', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'ref_id', 'name' => 'ref_id', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'status_html', 'name' => 'status', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3'),
+                array('data' => 'attempts', 'name' => 'attempts', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'last_error', 'name' => 'last_error', 'className' => 'px-3 py-3 text-xs text-rose-700'),
+                array('data' => 'available_at', 'name' => 'available_at', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'actions_html', 'name' => 'job_id', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-right'),
+            ), '/admin/ops/ai-queue/data');
+    }
+
+    public function ops_ai_queue_data()
+    {
+        if (!$this->has_admin_menu_code('sek_ai_queue')) { $this->datatable_server->error(403); return; }
+        $config = $this->ai_config_filters();
+        $filters = $this->finance_filter_panel->filters($config);
+        $can = $this->has_admin_access_code('sek_ai_queue_update');
+        $this->datatable_server->respond(
+            array(1 => 'job_id', 2 => 'kind', 3 => 'ref_id', 4 => 'status', 5 => 'attempts', 6 => 'last_error', 7 => 'available_at'),
+            function () use ($filters) { return $this->ai_query($filters); },
+            function ($search) use ($filters) { return $this->ai_query($filters, $search); },
+            function ($search, $length, $start, $order, $direction) use ($filters, $can) {
+                $rows = $this->ai_query($filters, $search, $length, $start, $order, $direction);
+                foreach ($rows as &$row) {
+                    $row['status_html'] = $this->badge($row['status']);
+                    $actions = '';
+                    if ($can && in_array((string) $row['status'], array('failed', 'done', 'skipped'), TRUE)) {
+                        $actions = '<form method="post" action="/admin/ops/ai-queue/' . (int) $row['job_id'] . '/retry" class="inline">'
+                            . $this->dt_csrf_field()
+                            . '<button class="min-h-8 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white">Ulangi</button></form>';
+                    }
+                    $row['actions_html'] = $actions;
+                }
+                unset($row);
+                return $rows;
+            },
+            array('max_length' => 200, 'default_order' => 'job_id')
+        );
     }
 
     public function ops_ai_retry($job_id = 0)
     {
-        if (!$this->access('sek_ai_queue', 'sek_ai_queue_update') || !$this->require_post()) {
-            return;
-        }
+        if (!$this->access('sek_ai_queue', 'sek_ai_queue_update') || !$this->require_post()) return;
         $this->db->where('job_id', (int) $job_id)->update('sek_job_queue', array(
             'status' => 'pending',
             'available_at' => gmdate('Y-m-d H:i:s'),
@@ -255,41 +498,91 @@ class Admin_ops extends Admin
 
     // -------------------------------------------------------------- push queue
 
-    public function ops_push_queue()
+    private function push_config_filters()
     {
-        if (!$this->access('sek_push_queue')) {
-            return;
-        }
-        $status = (string) $this->input->get('status', TRUE);
-        if (!in_array($status, array('', 'pending', 'sent', 'failed', 'skipped'), TRUE)) {
-            $status = '';
-        }
-        $page = $this->page();
+        return $this->filter_config('#ops-data-table', array(
+            array('type' => 'select', 'name' => 'status', 'label' => 'Status', 'options' => array(
+                'pending' => 'pending', 'sent' => 'sent', 'failed' => 'failed', 'skipped' => 'skipped',
+            )),
+            array('type' => 'text', 'name' => 'user', 'label' => 'Pengguna'),
+            array('type' => 'text', 'name' => 'title', 'label' => 'Judul'),
+        ));
+    }
+
+    private function push_query($filters, $search = '', $length = NULL, $start = 0, $order = 'q.queue_id', $direction = 'DESC')
+    {
         $this->db->select('q.*, u.display_name, u.email')
             ->from('sek_push_queue q')
             ->join('sek_user u', 'u.user_id = q.user_id', 'left');
-        if ($status !== '') {
-            $this->db->where('q.status', $status);
+        $this->apply_date($filters, 'q.');
+        $status = $this->field($filters, 'status');
+        if ($status !== '') $this->db->where('q.status', $status);
+        $user = $this->field($filters, 'user');
+        if ($user !== '') {
+            $this->db->group_start()->like('u.display_name', $user)->or_like('u.email', $user)->group_end();
         }
-        $total = (int) $this->db->count_all_results('', FALSE);
-        $rows = $this->db->order_by('q.queue_id', 'DESC')
-            ->limit($this->per_page, max(0, ($page - 1) * $this->per_page))
-            ->get()->result_array();
-        $this->render_admin('admin/ops/push_queue', 'sek_push_queue_heading', '/admin/ops/push-queue', array(
-            'ops_rows' => $rows,
-            'ops_status' => $status,
-            'ops_total' => $total,
-            'ops_page' => $page,
-            'ops_pages' => max(1, (int) ceil($total / $this->per_page)),
-            'ops_can_update' => $this->has_admin_access_code('sek_push_queue_update'),
-        ));
+        $title = $this->field($filters, 'title');
+        if ($title !== '') $this->db->like('q.title', $title);
+        if ($search !== '') {
+            $this->db->group_start()->like('q.title', $search)->or_like('q.body', $search)
+                ->or_like('u.display_name', $search)->or_like('u.email', $search)->group_end();
+        }
+        if ($length === NULL) return (int) $this->db->count_all_results();
+        return $this->db->order_by($order, $direction)->limit((int) $length, (int) $start)->get()->result_array();
+    }
+
+    public function ops_push_queue()
+    {
+        if (!$this->access('sek_push_queue')) return;
+        $this->render_list('admin/ops/push_queue', 'sek_push_queue_heading', '/admin/ops/push-queue',
+            $this->push_config_filters(),
+            array('ID', 'Pengguna', 'Judul', 'Status', 'Percobaan', 'Error', 'Dibuat', ''),
+            array(
+                array('data' => 'queue_id', 'name' => 'q.queue_id', 'className' => 'whitespace-nowrap px-3 py-3 font-mono text-xs'),
+                array('data' => 'user_html', 'name' => 'u.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'message_html', 'name' => 'q.title', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'status_html', 'name' => 'q.status', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3'),
+                array('data' => 'attempts', 'name' => 'q.attempts', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'last_error', 'name' => 'q.last_error', 'className' => 'px-3 py-3 text-xs text-rose-700'),
+                array('data' => 'created_at', 'name' => 'q.created_at', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'actions_html', 'name' => 'q.queue_id', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-right'),
+            ), '/admin/ops/push-queue/data');
+    }
+
+    public function ops_push_queue_data()
+    {
+        if (!$this->has_admin_menu_code('sek_push_queue')) { $this->datatable_server->error(403); return; }
+        $config = $this->push_config_filters();
+        $filters = $this->finance_filter_panel->filters($config);
+        $can = $this->has_admin_access_code('sek_push_queue_update');
+        $this->datatable_server->respond(
+            array(1 => 'q.queue_id', 2 => 'u.display_name', 3 => 'q.title', 4 => 'q.status', 5 => 'q.attempts', 6 => 'q.last_error', 7 => 'q.created_at'),
+            function () use ($filters) { return $this->push_query($filters); },
+            function ($search) use ($filters) { return $this->push_query($filters, $search); },
+            function ($search, $length, $start, $order, $direction) use ($filters, $can) {
+                $rows = $this->push_query($filters, $search, $length, $start, $order, $direction);
+                foreach ($rows as &$row) {
+                    $row['status_html'] = $this->badge($row['status']);
+                    $row['user_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['display_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['email'] ?? '') . '</div>';
+                    $row['message_html'] = '<div>' . $this->esc(mb_substr((string) $row['title'], 0, 60)) . '</div><div class="text-slate-400">' . $this->esc(mb_substr((string) $row['body'], 0, 90)) . '</div>';
+                    $actions = '';
+                    if ($can && (string) $row['status'] === 'failed') {
+                        $actions = '<form method="post" action="/admin/ops/push-queue/' . (int) $row['queue_id'] . '/retry" class="inline">'
+                            . $this->dt_csrf_field()
+                            . '<button class="min-h-8 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white">Ulangi</button></form>';
+                    }
+                    $row['actions_html'] = $actions;
+                }
+                unset($row);
+                return $rows;
+            },
+            array('max_length' => 200, 'default_order' => 'q.queue_id')
+        );
     }
 
     public function ops_push_retry($queue_id = 0)
     {
-        if (!$this->access('sek_push_queue', 'sek_push_queue_update') || !$this->require_post()) {
-            return;
-        }
+        if (!$this->access('sek_push_queue', 'sek_push_queue_update') || !$this->require_post()) return;
         $this->db->where('queue_id', (int) $queue_id)->update('sek_push_queue', array(
             'status' => 'pending',
             'next_attempt_at' => gmdate('Y-m-d H:i:s'),
@@ -300,61 +593,113 @@ class Admin_ops extends Admin
 
     // ------------------------------------------------------------------- calls
 
-    public function ops_calls()
+    private function calls_config_filters()
     {
-        if (!$this->access('sek_calls')) {
-            return;
-        }
-        $status = (string) $this->input->get('status', TRUE);
-        if (!in_array($status, array('', 'ringing', 'answered', 'declined', 'missed', 'canceled', 'ended', 'active'), TRUE)) {
-            $status = '';
-        }
-        $page = $this->page();
+        return $this->filter_config('#ops-data-table', array(
+            array('type' => 'select', 'name' => 'status', 'label' => 'Status', 'options' => array(
+                'ringing' => 'ringing', 'answered' => 'answered', 'declined' => 'declined',
+                'missed' => 'missed', 'canceled' => 'canceled', 'ended' => 'ended', 'active' => 'active',
+            )),
+            array('type' => 'select', 'name' => 'kind', 'label' => 'Jenis', 'options' => array('voice' => 'Suara', 'video' => 'Video')),
+            array('type' => 'text', 'name' => 'caller', 'label' => 'Penelepon'),
+            array('type' => 'text', 'name' => 'callee', 'label' => 'Penerima'),
+        ));
+    }
+
+    private function calls_query($filters, $search = '', $length = NULL, $start = 0, $order = 'c.call_id', $direction = 'DESC')
+    {
         $this->db->select('c.*, cu.display_name AS caller_name, du.display_name AS callee_name, cu.email AS caller_email, du.email AS callee_email')
             ->from('sek_call c')
             ->join('sek_user cu', 'cu.user_id = c.caller_user_id', 'left')
             ->join('sek_user du', 'du.user_id = c.callee_user_id', 'left');
-        if ($status !== '') {
-            $this->db->where('c.status', $status);
+        $this->apply_date($filters, 'c.');
+        $status = $this->field($filters, 'status');
+        if ($status !== '') $this->db->where('c.status', $status);
+        $kind = $this->field($filters, 'kind');
+        if ($kind !== '') $this->db->where('c.kind', $kind);
+        $caller = $this->field($filters, 'caller');
+        if ($caller !== '') {
+            $this->db->group_start()->like('cu.display_name', $caller)->or_like('cu.email', $caller)->group_end();
         }
-        $total = (int) $this->db->count_all_results('', FALSE);
-        $rows = $this->db->order_by('c.call_id', 'DESC')
-            ->limit($this->per_page, max(0, ($page - 1) * $this->per_page))
-            ->get()->result_array();
-        $debug_total = $this->db->count_all_results('sek_call_debug');
-        $this->render_admin('admin/ops/calls', 'sek_calls_heading', '/admin/ops/calls', array(
-            'ops_rows' => $rows,
-            'ops_status' => $status,
-            'ops_total' => $total,
-            'ops_page' => $page,
-            'ops_pages' => max(1, (int) ceil($total / $this->per_page)),
-            'ops_debug_total' => $debug_total,
-            'ops_can_update' => $this->has_admin_access_code('sek_calls_update'),
-        ));
+        $callee = $this->field($filters, 'callee');
+        if ($callee !== '') {
+            $this->db->group_start()->like('du.display_name', $callee)->or_like('du.email', $callee)->group_end();
+        }
+        if ($search !== '') {
+            $this->db->group_start()
+                ->like('cu.display_name', $search)->or_like('cu.email', $search)
+                ->or_like('du.display_name', $search)->or_like('du.email', $search)
+                ->group_end();
+        }
+        if ($length === NULL) return (int) $this->db->count_all_results();
+        return $this->db->order_by($order, $direction)->limit((int) $length, (int) $start)->get()->result_array();
+    }
+
+    public function ops_calls()
+    {
+        if (!$this->access('sek_calls')) return;
+        $debug_total = (int) $this->db->count_all_results('sek_call_debug');
+        $this->render_list('admin/ops/calls', 'sek_calls_heading', '/admin/ops/calls',
+            $this->calls_config_filters(),
+            array('ID', 'Penelepon', 'Penerima', 'Jenis', 'Status', 'Durasi', 'Dibuat', ''),
+            array(
+                array('data' => 'call_id', 'name' => 'c.call_id', 'className' => 'whitespace-nowrap px-3 py-3 font-mono text-xs'),
+                array('data' => 'caller_html', 'name' => 'cu.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'callee_html', 'name' => 'du.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'kind', 'name' => 'c.kind', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'status_html', 'name' => 'c.status', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3'),
+                array('data' => 'duration_html', 'name' => 'c.duration_seconds', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'created_at', 'name' => 'c.created_at', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'actions_html', 'name' => 'c.call_id', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-right'),
+            ), '/admin/ops/calls/data', array(
+                'ops_debug_total' => $debug_total,
+                'ops_can_update' => $this->has_admin_access_code('sek_calls_update'),
+                'ops_page_note' => 'Diagnostik tersedia per panggilan.',
+            ));
+    }
+
+    public function ops_calls_data()
+    {
+        if (!$this->has_admin_menu_code('sek_calls')) { $this->datatable_server->error(403); return; }
+        $config = $this->calls_config_filters();
+        $filters = $this->finance_filter_panel->filters($config);
+        $this->datatable_server->respond(
+            array(1 => 'c.call_id', 2 => 'cu.display_name', 3 => 'du.display_name', 4 => 'c.kind', 5 => 'c.status', 6 => 'c.duration_seconds', 7 => 'c.created_at'),
+            function () use ($filters) { return $this->calls_query($filters); },
+            function ($search) use ($filters) { return $this->calls_query($filters, $search); },
+            function ($search, $length, $start, $order, $direction) use ($filters) {
+                $rows = $this->calls_query($filters, $search, $length, $start, $order, $direction);
+                foreach ($rows as &$row) {
+                    $row['status_html'] = $this->badge($row['status']);
+                    $row['caller_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['caller_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['caller_email'] ?? '') . '</div>';
+                    $row['callee_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['callee_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['callee_email'] ?? '') . '</div>';
+                    $row['duration_html'] = (int) $row['duration_seconds'] . 's';
+                    $row['actions_html'] = '<a class="text-xs font-semibold text-slate-900 underline" href="/admin/ops/calls/debug?room=' . rawurlencode((string) $row['room']) . '">Diagnostik</a>';
+                }
+                unset($row);
+                return $rows;
+            },
+            array('max_length' => 200, 'default_order' => 'c.call_id')
+        );
     }
 
     public function ops_call_debug()
     {
-        if (!$this->access('sek_calls')) {
-            return;
-        }
+        if (!$this->access('sek_calls')) return;
         $room = trim((string) $this->input->get('room', TRUE));
         $this->db->from('sek_call_debug');
-        if ($room !== '') {
-            $this->db->where('room', $room);
-        }
+        if ($room !== '') $this->db->where('room', $room);
         $rows = $this->db->order_by('debug_id', 'DESC')->limit(200)->get()->result_array();
         $this->render_admin('admin/ops/call_debug', 'sek_calls_heading', '/admin/ops/calls', array(
             'ops_rows' => $rows,
             'ops_room' => $room,
+            'ops_can_update' => $this->has_admin_access_code('sek_calls_update'),
         ));
     }
 
     public function ops_call_debug_purge()
     {
-        if (!$this->access('sek_calls', 'sek_calls_update') || !$this->require_post()) {
-            return;
-        }
+        if (!$this->access('sek_calls', 'sek_calls_update') || !$this->require_post()) return;
         $days = max(1, min(90, (int) $this->input->post('days', TRUE)));
         $cutoff = gmdate('Y-m-d H:i:s', time() - ($days * 86400));
         $this->db->where('created_at <', $cutoff)->delete('sek_call_debug');
@@ -363,44 +708,113 @@ class Admin_ops extends Admin
 
     // ----------------------------------------------------------------- reviews
 
-    public function ops_reviews()
+    private function reviews_config_filters()
     {
-        if (!$this->access('sek_reviews')) {
-            return;
-        }
-        $filter = (string) $this->input->get('filter', TRUE);
-        if (!in_array($filter, array('', 'visible', 'hidden'), TRUE)) {
-            $filter = '';
-        }
-        $page = $this->page();
+        return $this->filter_config('#ops-data-table', array(
+            array('type' => 'select', 'name' => 'rating', 'label' => 'Rating', 'options' => array(
+                '1' => '1', '2' => '2', '3' => '3', '4' => '4', '5' => '5',
+            )),
+            array('type' => 'select', 'name' => 'hidden', 'label' => 'Disembunyikan', 'options' => array('1' => 'Ya', '0' => 'Tidak')),
+            array('type' => 'text', 'name' => 'account', 'label' => 'Bisnis'),
+            array('type' => 'text', 'name' => 'author', 'label' => 'Penulis'),
+        ));
+    }
+
+    private function reviews_query($filters, $search = '', $length = NULL, $start = 0, $order = 'r.review_id', $direction = 'DESC')
+    {
         $this->db->select('r.*, a.display_name AS account_name, a.handle AS account_handle, u.display_name AS author_name, u.email AS author_email')
             ->from('sek_review r')
             ->join('sek_account a', 'a.account_id = r.account_id', 'left')
             ->join('sek_user u', 'u.user_id = r.user_id', 'left');
-        if ($filter === 'visible') {
-            $this->db->where('r.hidden_at IS NULL', NULL, FALSE);
-        } elseif ($filter === 'hidden') {
+        $this->apply_date($filters, 'r.');
+        $rating = $this->field($filters, 'rating');
+        if ($rating !== '') $this->db->where('r.rating', (int) $rating);
+        $hidden = $this->field($filters, 'hidden');
+        if ($hidden === '1') {
             $this->db->where('r.hidden_at IS NOT NULL', NULL, FALSE);
+        } elseif ($hidden === '0') {
+            $this->db->where('r.hidden_at IS NULL', NULL, FALSE);
         }
-        $total = (int) $this->db->count_all_results('', FALSE);
-        $rows = $this->db->order_by('r.review_id', 'DESC')
-            ->limit($this->per_page, max(0, ($page - 1) * $this->per_page))
-            ->get()->result_array();
-        $this->render_admin('admin/ops/reviews', 'sek_reviews_heading', '/admin/ops/reviews', array(
-            'ops_rows' => $rows,
-            'ops_status' => $filter,
-            'ops_total' => $total,
-            'ops_page' => $page,
-            'ops_pages' => max(1, (int) ceil($total / $this->per_page)),
-            'ops_can_update' => $this->has_admin_access_code('sek_reviews_update'),
-        ));
+        $account = $this->field($filters, 'account');
+        if ($account !== '') {
+            $this->db->group_start()->like('a.display_name', $account)->or_like('a.handle', $account)->group_end();
+        }
+        $author = $this->field($filters, 'author');
+        if ($author !== '') {
+            $this->db->group_start()->like('u.display_name', $author)->or_like('u.email', $author)->group_end();
+        }
+        if ($search !== '') {
+            $this->db->group_start()
+                ->like('a.display_name', $search)->or_like('a.handle', $search)
+                ->or_like('u.display_name', $search)->or_like('u.email', $search)
+                ->or_like('r.body', $search)
+                ->group_end();
+        }
+        if ($length === NULL) return (int) $this->db->count_all_results();
+        return $this->db->order_by($order, $direction)->limit((int) $length, (int) $start)->get()->result_array();
+    }
+
+    public function ops_reviews()
+    {
+        if (!$this->access('sek_reviews')) return;
+        $this->render_list('admin/ops/reviews', 'sek_reviews_heading', '/admin/ops/reviews',
+            $this->reviews_config_filters(),
+            array('ID', 'Bisnis', 'Penulis', 'Rating', 'Ulasan', 'Status', 'Dibuat', ''),
+            array(
+                array('data' => 'review_id', 'name' => 'r.review_id', 'className' => 'whitespace-nowrap px-3 py-3 font-mono text-xs'),
+                array('data' => 'account_html', 'name' => 'a.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'author_html', 'name' => 'u.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'rating', 'name' => 'r.rating', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'body_html', 'name' => 'r.body', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'status_html', 'name' => 'r.hidden_at', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3'),
+                array('data' => 'created_at', 'name' => 'r.created_at', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'actions_html', 'name' => 'r.review_id', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-right'),
+            ), '/admin/ops/reviews/data');
+    }
+
+    public function ops_reviews_data()
+    {
+        if (!$this->has_admin_menu_code('sek_reviews')) { $this->datatable_server->error(403); return; }
+        $config = $this->reviews_config_filters();
+        $filters = $this->finance_filter_panel->filters($config);
+        $can = $this->has_admin_access_code('sek_reviews_update');
+        $this->datatable_server->respond(
+            array(1 => 'r.review_id', 2 => 'a.display_name', 3 => 'u.display_name', 4 => 'r.rating', 7 => 'r.created_at'),
+            function () use ($filters) { return $this->reviews_query($filters); },
+            function ($search) use ($filters) { return $this->reviews_query($filters, $search); },
+            function ($search, $length, $start, $order, $direction) use ($filters, $can) {
+                $rows = $this->reviews_query($filters, $search, $length, $start, $order, $direction);
+                foreach ($rows as &$row) {
+                    $hidden = !empty($row['hidden_at']);
+                    $row['account_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['account_name'] ?? '') . '</div><div class="text-slate-400">@' . $this->esc($row['account_handle'] ?? '') . '</div>';
+                    $row['author_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['author_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['author_email'] ?? '') . '</div>';
+                    $body = $this->esc(mb_substr((string) ($row['body'] ?? ''), 0, 120));
+                    if (!empty($row['reply_body'])) {
+                        $body .= '<div class="mt-1 text-slate-400">↳ ' . $this->esc(mb_substr((string) $row['reply_body'], 0, 80)) . '</div>';
+                    }
+                    $row['body_html'] = $body;
+                    $row['status_html'] = $hidden
+                        ? '<span class="inline-flex rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-800">Disembunyikan</span>'
+                        : '<span class="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Tampil</span>';
+                    $actions = '';
+                    if ($can) {
+                        $actions = '<form method="post" action="/admin/ops/reviews/' . (int) $row['review_id'] . '/toggle" class="inline">'
+                            . $this->dt_csrf_field()
+                            . '<button class="min-h-8 rounded-lg ' . ($hidden ? 'bg-emerald-600' : 'bg-rose-600') . ' px-3 text-xs font-semibold text-white">'
+                            . ($hidden ? 'Pulihkan' : 'Sembunyikan') . '</button></form>';
+                    }
+                    $row['actions_html'] = $actions;
+                }
+                unset($row);
+                return $rows;
+            },
+            array('max_length' => 200, 'default_order' => 'r.review_id')
+        );
     }
 
     public function ops_review_toggle($review_id = 0)
     {
-        if (!$this->access('sek_reviews', 'sek_reviews_update') || !$this->require_post()) {
-            return;
-        }
+        if (!$this->access('sek_reviews', 'sek_reviews_update') || !$this->require_post()) return;
         $review = $this->db->where('review_id', (int) $review_id)->limit(1)
             ->get('sek_review')->row_array();
         if (is_array($review)) {
@@ -416,56 +830,113 @@ class Admin_ops extends Admin
 
     // ------------------------------------------------------------------- media
 
-    public function ops_media()
+    private function media_config_filters()
     {
-        if (!$this->access('sek_media_admin')) {
-            return;
-        }
-        $purpose = (string) $this->input->get('purpose', TRUE);
-        if (!in_array($purpose, array('', 'avatar', 'cover', 'post', 'chat', 'document'), TRUE)) {
-            $purpose = '';
-        }
-        $orphans = $this->input->get('orphan', TRUE) === '1';
-        $page = $this->page();
+        return $this->filter_config('#ops-data-table', array(
+            array('type' => 'select', 'name' => 'purpose', 'label' => 'Tujuan', 'options' => array(
+                'avatar' => 'avatar', 'cover' => 'cover', 'post' => 'post', 'chat' => 'chat', 'document' => 'document',
+            )),
+            array('type' => 'select', 'name' => 'orphan', 'label' => 'Orphan', 'options' => array('1' => 'Ya', '0' => 'Tidak')),
+            array('type' => 'text', 'name' => 'owner', 'label' => 'Pemilik'),
+            array('type' => 'range', 'name' => 'size', 'label' => 'Ukuran (KB)'),
+        ));
+    }
+
+    private function media_query($filters, $search = '', $length = NULL, $start = 0, $order = 'm.media_id', $direction = 'DESC')
+    {
         $this->db->select('m.*, u.display_name AS owner_name, u.email AS owner_email')
             ->from('sek_media m')
             ->join('sek_user u', 'u.user_id = m.owner_user_id', 'left');
-        if ($purpose !== '') {
-            $this->db->where('m.purpose', $purpose);
-        }
-        if ($orphans) {
+        $this->apply_date($filters, 'm.');
+        $purpose = $this->field($filters, 'purpose');
+        if ($purpose !== '') $this->db->where('m.purpose', $purpose);
+        $orphan = $this->field($filters, 'orphan');
+        if ($orphan === '1') {
             $this->db->where('NOT EXISTS (SELECT 1 FROM sek_account a WHERE a.avatar_media_id = m.media_id OR a.cover_media_id = m.media_id)'
                 . ' AND NOT EXISTS (SELECT 1 FROM sek_post_media pm WHERE pm.media_id = m.media_id)'
                 . ' AND NOT EXISTS (SELECT 1 FROM sek_message msg WHERE msg.media_id = m.media_id)'
                 . ' AND NOT EXISTS (SELECT 1 FROM sek_account ba WHERE ba.stnk_media_id = m.media_id'
                 . ' OR ba.vehicle_photo_media_id = m.media_id OR ba.vehicle_selfie_media_id = m.media_id)', NULL, FALSE);
+        } elseif ($orphan === '0') {
+            $this->db->where('(EXISTS (SELECT 1 FROM sek_account a WHERE a.avatar_media_id = m.media_id OR a.cover_media_id = m.media_id)'
+                . ' OR EXISTS (SELECT 1 FROM sek_post_media pm WHERE pm.media_id = m.media_id)'
+                . ' OR EXISTS (SELECT 1 FROM sek_message msg WHERE msg.media_id = m.media_id)'
+                . ' OR EXISTS (SELECT 1 FROM sek_account ba WHERE ba.stnk_media_id = m.media_id'
+                . ' OR ba.vehicle_photo_media_id = m.media_id OR ba.vehicle_selfie_media_id = m.media_id))', NULL, FALSE);
         }
-        $total = (int) $this->db->count_all_results('', FALSE);
-        $rows = $this->db->order_by('m.media_id', 'DESC')
-            ->limit($this->per_page, max(0, ($page - 1) * $this->per_page))
-            ->get()->result_array();
+        $owner = $this->field($filters, 'owner');
+        if ($owner !== '') {
+            $this->db->group_start()->like('u.display_name', $owner)->or_like('u.email', $owner)->group_end();
+        }
+        $size = $this->range($filters, 'size');
+        if ($size['min'] !== '') $this->db->where('m.size_bytes >=', ((int) $size['min']) * 1024);
+        if ($size['max'] !== '') $this->db->where('m.size_bytes <=', ((int) $size['max']) * 1024);
+        if ($search !== '') {
+            $this->db->group_start()->like('u.display_name', $search)->or_like('u.email', $search)
+                ->or_like('m.path', $search)->group_end();
+        }
+        if ($length === NULL) return (int) $this->db->count_all_results();
+        return $this->db->order_by($order, $direction)->limit((int) $length, (int) $start)->get()->result_array();
+    }
+
+    public function ops_media()
+    {
+        if (!$this->access('sek_media_admin')) return;
         $stats = $this->db->select('COUNT(*) AS total, COALESCE(SUM(size_bytes),0) AS bytes', FALSE)
             ->get('sek_media')->row_array();
-        $this->render_admin('admin/ops/media', 'sek_media_admin_heading', '/admin/ops/media', array(
-            'ops_rows' => $rows,
-            'ops_status' => $purpose,
-            'ops_orphans' => $orphans,
-            'ops_total' => $total,
-            'ops_page' => $page,
-            'ops_pages' => max(1, (int) ceil($total / $this->per_page)),
-            'ops_stats' => is_array($stats) ? $stats : array('total' => 0, 'bytes' => 0),
-            'ops_can_update' => $this->has_admin_access_code('sek_media_admin_update'),
-        ));
+        $this->render_list('admin/ops/media', 'sek_media_admin_heading', '/admin/ops/media',
+            $this->media_config_filters(),
+            array('ID', 'Pemilik', 'Tujuan', 'Ukuran', 'Status', 'Dibuat', ''),
+            array(
+                array('data' => 'media_id', 'name' => 'm.media_id', 'className' => 'whitespace-nowrap px-3 py-3 font-mono text-xs'),
+                array('data' => 'owner_html', 'name' => 'u.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'purpose', 'name' => 'm.purpose', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'size_kb', 'name' => 'm.size_bytes', 'type' => 'kb', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'status_html', 'name' => 'm.status', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3'),
+                array('data' => 'created_at', 'name' => 'm.created_at', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'actions_html', 'name' => 'm.media_id', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-right'),
+            ), '/admin/ops/media/data', array(
+                'ops_media_stats' => is_array($stats) ? $stats : array('total' => 0, 'bytes' => 0),
+                'ops_can_update' => $this->has_admin_access_code('sek_media_admin_update'),
+            ));
+    }
+
+    public function ops_media_data()
+    {
+        if (!$this->has_admin_menu_code('sek_media_admin')) { $this->datatable_server->error(403); return; }
+        $config = $this->media_config_filters();
+        $filters = $this->finance_filter_panel->filters($config);
+        $can = $this->has_admin_access_code('sek_media_admin_update');
+        $this->datatable_server->respond(
+            array(1 => 'm.media_id', 2 => 'u.display_name', 3 => 'm.purpose', 4 => 'm.size_bytes', 5 => 'm.status', 6 => 'm.created_at'),
+            function () use ($filters) { return $this->media_query($filters); },
+            function ($search) use ($filters) { return $this->media_query($filters, $search); },
+            function ($search, $length, $start, $order, $direction) use ($filters, $can) {
+                $rows = $this->media_query($filters, $search, $length, $start, $order, $direction);
+                foreach ($rows as &$row) {
+                    $row['owner_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['owner_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['owner_email'] ?? '') . '</div>';
+                    $row['size_kb'] = (int) round(((int) $row['size_bytes']) / 1024);
+                    $row['status_html'] = $this->badge($row['status']);
+                    $actions = '';
+                    if ($can) {
+                        $actions = '<form method="post" action="/admin/ops/media/' . (int) $row['media_id'] . '/delete" class="inline" data-web-confirm data-web-confirm-title="Hapus media" data-web-confirm-message="Berkas dihapus dari disk. Media yang masih dipakai dipertahankan." data-web-confirm-accept="Hapus">'
+                            . $this->dt_csrf_field()
+                            . '<button class="min-h-8 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white">Hapus</button></form>';
+                    }
+                    $row['actions_html'] = $actions;
+                }
+                unset($row);
+                return $rows;
+            },
+            array('max_length' => 200, 'default_order' => 'm.media_id')
+        );
     }
 
     public function ops_media_delete($media_id = 0)
     {
-        if (!$this->access('sek_media_admin', 'sek_media_admin_update') || !$this->require_post()) {
-            return;
-        }
+        if (!$this->access('sek_media_admin', 'sek_media_admin_update') || !$this->require_post()) return;
         $media = $this->sek_media_model->find((int) $media_id);
-        if (is_array($media)
-            && (int) $this->sek_media_model->referenced_count((int) $media_id) === 0) {
+        if (is_array($media) && (int) $this->sek_media_model->referenced_count((int) $media_id) === 0) {
             $root = realpath(FCPATH . 'data/sekitar-media');
             $file = realpath(FCPATH . (string) $media['path']);
             if ($root !== FALSE && $file !== FALSE
@@ -481,16 +952,12 @@ class Admin_ops extends Admin
 
     public function ops_release()
     {
-        if (!$this->access('sek_app_release')) {
-            return;
-        }
+        if (!$this->access('sek_app_release')) return;
         $path = FCPATH . 'data/app/latest.json';
         $latest = array();
         if (is_file($path)) {
             $decoded = json_decode((string) file_get_contents($path), TRUE);
-            if (is_array($decoded)) {
-                $latest = $decoded;
-            }
+            if (is_array($decoded)) $latest = $decoded;
         }
         $this->render_admin('admin/ops/release', 'sek_app_release_heading', '/admin/ops/release', array(
             'ops_latest' => $latest,
@@ -504,9 +971,7 @@ class Admin_ops extends Admin
 
     public function ops_release_publish()
     {
-        if (!$this->access('sek_app_release', 'sek_app_release_update') || !$this->require_post()) {
-            return;
-        }
+        if (!$this->access('sek_app_release', 'sek_app_release_update') || !$this->require_post()) return;
         $version = trim((string) $this->input->post('version', TRUE));
         $build = (int) $this->input->post('build', TRUE);
         $notes = trim((string) $this->input->post('notes', TRUE));
@@ -525,9 +990,8 @@ class Admin_ops extends Admin
             $tmp = (string) $_FILES['apk']['tmp_name'];
             $size = (int) $_FILES['apk']['size'];
             $head = (string) file_get_contents($tmp, FALSE, NULL, 0, 2);
-            if (strtolower((string) $_FILES['apk']['name']) === ''
-                || !str_ends_with(strtolower((string) $_FILES['apk']['name']), '.apk')
-                || $size <= 0 || $size > 120 * 1024 * 1024 || $head !== 'PK') {
+            $name = strtolower((string) $_FILES['apk']['name']);
+            if (!str_ends_with($name, '.apk') || $size <= 0 || $size > 120 * 1024 * 1024 || $head !== 'PK') {
                 $this->session->set_flashdata('admin_ops_error', 'invalid_apk');
                 redirect('/admin/ops/release');
                 return;
@@ -566,9 +1030,7 @@ class Admin_ops extends Admin
 
     public function ops_broadcast()
     {
-        if (!$this->access('sek_broadcast')) {
-            return;
-        }
+        if (!$this->access('sek_broadcast')) return;
         $this->render_admin('admin/ops/broadcast', 'sek_broadcast_heading', '/admin/ops/broadcast', array(
             'ops_can_update' => $this->has_admin_access_code('sek_broadcast_update'),
             'ops_status' => (string) $this->session->flashdata('admin_ops_status'),
@@ -578,15 +1040,11 @@ class Admin_ops extends Admin
 
     public function ops_broadcast_send()
     {
-        if (!$this->access('sek_broadcast', 'sek_broadcast_update') || !$this->require_post()) {
-            return;
-        }
+        if (!$this->access('sek_broadcast', 'sek_broadcast_update') || !$this->require_post()) return;
         $title = trim((string) $this->input->post('title', TRUE));
         $body = trim((string) $this->input->post('body', TRUE));
         $audience = (string) $this->input->post('audience', TRUE);
-        if (!in_array($audience, array('all', 'drivers', 'personal'), TRUE)) {
-            $audience = 'all';
-        }
+        if (!in_array($audience, array('all', 'drivers', 'personal'), TRUE)) $audience = 'all';
         if ($title === '' || $body === '') {
             $this->session->set_flashdata('admin_ops_status', 'invalid');
             redirect('/admin/ops/broadcast');

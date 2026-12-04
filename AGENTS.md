@@ -517,6 +517,13 @@ routes under `/admin/ops/...`). It contains:
 - **Pesanan** (`sek_orders`) — chat order list/detail with route flags,
   `destination_reported`, cancel reason; force-cancel requires
   `sek_orders_update`.
+- **Lists use the shared server-side DataTables stack**: `finance_filter_panel`
+  for filters, `finance_list_table` for the table shell, `datatable_server` for
+  the `/data` endpoints, and `assets/js/admin-ops-datatables.js` for the client
+  initializer (`adminOpsTable`). Do not hand-roll pagination or plain tables for
+  these pages. Every data column needs a matching filter (text, select, range,
+  date range, or flag); action HTML is rendered server-side and returned in an
+  `actions_html` field.
 - **Verifikasi Identitas**, **Verifikasi Bisnis**, **Blokir GPS**, **Laporan
   Akun**, **Area**, and **AI Configuration** — moved here from Application on
   request; their routes and access codes are unchanged.
