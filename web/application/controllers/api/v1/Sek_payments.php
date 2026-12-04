@@ -82,9 +82,16 @@ class Sek_payments extends Sek_api_base
         if ($result_code === '00') {
             if ($this->sek_payment_model->mark_paid((int) $payment['payment_id'], $reference)) {
                 $this->settle_paid_order($payment, $reference);
+                $this->publish_payment_update($payment, 'paid');
             }
         } elseif (in_array($result_code, array('01', '02'), TRUE)) {
             $this->sek_payment_model->set_status((int) $payment['payment_id'], 'failed');
+            $this->db->where('order_id', (int) ($payment['order_id'] ?? 0))
+                ->update('sek_chat_order', array(
+                    'payment_status' => 'failed',
+                    'updated_at' => gmdate('Y-m-d H:i:s'),
+                ));
+            $this->publish_payment_update($payment, 'failed');
         }
 
         $this->output->set_status_header(200)->set_content_type('text/plain')->set_output('OK');
@@ -302,6 +309,53 @@ class Sek_payments extends Sek_api_base
             }
         }
         $this->api_response->ok(array('data' => $data ?: $fallback));
+    }
+
+    /** Tell both sides and refresh open lists when a payment changes. */
+    private function publish_payment_update(array $payment, $status)
+    {
+        $order_id = (int) ($payment['order_id'] ?? 0);
+        if ($order_id <= 0) {
+            return;
+        }
+        $order = $this->db->where('order_id', $order_id)->limit(1)
+            ->get('sek_chat_order')->row_array();
+        if (!is_array($order)) {
+            return;
+        }
+        $payload = array(
+            'order_id' => $order_id,
+            'conversation_id' => (int) $order['conversation_id'],
+            'requester_user_id' => (int) $order['requester_user_id'],
+            'driver_account_id' => (int) $order['driver_account_id'],
+            'status' => (string) $order['status'],
+            'payment_status' => $status,
+            'payment_channel' => isset($payment['channel']) ? $payment['channel'] : NULL,
+            'paid_at' => $status === 'paid' ? gmdate('Y-m-d\TH:i:s\Z') : NULL,
+        );
+        $this->load->library('sek_realtime');
+        $this->sek_realtime->publish((int) $order['conversation_id'], 'chat_order.updated', $payload);
+        $recipients = array((int) $order['requester_user_id']);
+        $driver = $this->sek_account_model->find((int) $order['driver_account_id']);
+        if (is_array($driver)) {
+            $recipients[] = (int) $driver['user_id'];
+        }
+        $recipients = array_values(array_unique(array_filter($recipients)));
+        foreach ($recipients as $user_id) {
+            $this->sek_realtime->publish_user($user_id, 'chat_order.updated', $payload);
+        }
+        $this->load->library('sek_notifier');
+        $title = $status === 'paid' ? 'Pembayaran diterima' : 'Pembayaran gagal';
+        $body = $status === 'paid'
+            ? 'Pembayaran order #' . $order_id . ' berhasil.'
+            : 'Pembayaran order #' . $order_id . ' gagal. Silakan coba lagi.';
+        foreach ($recipients as $user_id) {
+            $this->sek_notifier->notify_user($user_id, 'order_payment', $title, $body, array(
+                'kind' => 'chat_order_payment',
+                'order_id' => $order_id,
+                'status' => $status,
+            ));
+        }
     }
 
     private function payment_payload($payment)
