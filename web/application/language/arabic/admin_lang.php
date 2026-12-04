@@ -280,3 +280,8 @@ $lang['sek_verification_ai_score'] = 'الثقة';
 $lang['sek_verification_ai_model'] = 'الطراز';
 $lang['sek_verification_ai_reason'] = 'السبب';
 $lang['sek_verification_ai_checked'] = 'تم الفحص';
+
+$lang['sek_verification_ai_ai_review'] = 'إعادة المراجعة بالذكاء الاصطناعي';
+$lang['sek_verification_ai_ai_review_hint'] = 'شغّل مراجع الذكاء الاصطناعي مرة أخرى. إذا فشل، يبقى الطلب للمراجعة اليدوية.';
+$lang['sek_verification_ai_ai_error'] = 'فشلت مراجعة الذكاء الاصطناعي. يبقى الطلب للمراجعة اليدوية.';
+$lang['sek_verification_ai_ai_unavailable'] = 'التحقق بالذكاء الاصطناعي غير مهيأ أو معطّل.';

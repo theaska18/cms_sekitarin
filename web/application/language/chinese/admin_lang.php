@@ -280,3 +280,8 @@ $lang['sek_verification_ai_score'] = '置信度';
 $lang['sek_verification_ai_model'] = '模型';
 $lang['sek_verification_ai_reason'] = '原因';
 $lang['sek_verification_ai_checked'] = '检查时间';
+
+$lang['sek_verification_ai_ai_review'] = '用 AI 重新审核';
+$lang['sek_verification_ai_ai_review_hint'] = '再次运行 AI 审核。若仍失败，申请将继续等待人工审核。';
+$lang['sek_verification_ai_ai_error'] = 'AI 审核失败。申请继续等待人工审核。';
+$lang['sek_verification_ai_ai_unavailable'] = 'AI 验证未配置或已停用。';

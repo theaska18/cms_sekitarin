@@ -172,6 +172,47 @@ class Admin_verification extends Admin
         $this->finish($result, 'rejected', (int) $verification_id);
     }
 
+    /** Re-run the AI reviewer for a pending submission (e.g. after an error). */
+    public function verification_ai_review($verification_id = 0)
+    {
+        if (!$this->require_verification_access('sek_verification_update') || !$this->require_post()) {
+            return;
+        }
+        $verification = $this->sek_identity_model->find((int) $verification_id);
+        if (!is_array($verification)) {
+            $this->set_status('error');
+            redirect('/admin/application/verification');
+            return;
+        }
+        if ((string) $verification['status'] !== 'pending') {
+            $this->set_status('error');
+            redirect('/admin/application/verification/' . (int) $verification_id);
+            return;
+        }
+        $this->load->model('sek_ai_model');
+        $ai = $this->sek_ai_model->review($verification);
+        if ($ai['status'] !== 'skipped') {
+            $this->sek_ai_model->record_result((int) $verification_id, $ai);
+        }
+        $admin_id = isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL;
+        if ($ai['status'] === 'approved') {
+            $result = $this->sek_identity_model->approve((int) $verification_id, $admin_id);
+            $this->finish($result, 'approved', (int) $verification_id);
+            return;
+        }
+        if ($ai['status'] === 'rejected') {
+            $reason = trim((string) ($ai['reason'] ?? ''));
+            if ($reason === '') {
+                $reason = 'AI: identitas tidak cocok.';
+            }
+            $result = $this->sek_identity_model->reject((int) $verification_id, $admin_id, 'ai_rejected', $reason);
+            $this->finish($result, 'rejected', (int) $verification_id);
+            return;
+        }
+        $this->set_status($ai['status'] === 'skipped' ? 'ai_unavailable' : 'ai_error');
+        redirect('/admin/application/verification/' . (int) $verification_id);
+    }
+
     public function verification_revoke($verification_id = 0)
     {
         if (!$this->require_verification_access('sek_verification_revoke') || !$this->require_post()) {

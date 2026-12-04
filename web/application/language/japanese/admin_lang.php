@@ -280,3 +280,8 @@ $lang['sek_verification_ai_score'] = '信頼度';
 $lang['sek_verification_ai_model'] = 'モデル';
 $lang['sek_verification_ai_reason'] = '理由';
 $lang['sek_verification_ai_checked'] = '確認日時';
+
+$lang['sek_verification_ai_ai_review'] = 'AI で再審査';
+$lang['sek_verification_ai_ai_review_hint'] = 'AI 審査をもう一度実行します。失敗した場合は手動審査に残ります。';
+$lang['sek_verification_ai_ai_error'] = 'AI 審査に失敗しました。申請は手動審査に残ります。';
+$lang['sek_verification_ai_ai_unavailable'] = 'AI 検証が未設定または無効です。';

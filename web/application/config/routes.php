@@ -201,6 +201,7 @@ $route['admin/application/reports'] = 'admin_reports/reports_index';
 $route['admin/application/verification/(:num)/media/(:any)'] = 'admin_verification/verification_media/$1/$2';
 $route['admin/application/verification/(:num)/approve'] = 'admin_verification/verification_approve/$1';
 $route['admin/application/verification/(:num)/reject'] = 'admin_verification/verification_reject/$1';
+$route['admin/application/verification/(:num)/ai-review'] = 'admin_verification/verification_ai_review/$1';
 $route['admin/application/verification/(:num)/revoke'] = 'admin_verification/verification_revoke/$1';
 $route['admin/application/verification/(:num)'] = 'admin_verification/verification_detail/$1';
 

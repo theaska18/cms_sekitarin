@@ -388,3 +388,8 @@ $lang['sek_verification_ai_score'] = 'Keyakinan';
 $lang['sek_verification_ai_model'] = 'Model';
 $lang['sek_verification_ai_reason'] = 'Alasan';
 $lang['sek_verification_ai_checked'] = 'Diperiksa';
+
+$lang['sek_verification_ai_ai_review'] = 'Tinjau ulang dengan AI';
+$lang['sek_verification_ai_ai_review_hint'] = 'Jalankan pemeriksaan AI lagi. Jika masih gagal, pengajuan tetap menunggu peninjauan manual.';
+$lang['sek_verification_ai_ai_error'] = 'Pemeriksaan AI gagal. Pengajuan tetap menunggu peninjauan manual.';
+$lang['sek_verification_ai_ai_unavailable'] = 'Verifikasi AI belum dikonfigurasi atau sedang dinonaktifkan.';

@@ -280,3 +280,8 @@ $lang['sek_verification_ai_score'] = 'Konfidenz';
 $lang['sek_verification_ai_model'] = 'Modell';
 $lang['sek_verification_ai_reason'] = 'Grund';
 $lang['sek_verification_ai_checked'] = 'Geprüft';
+
+$lang['sek_verification_ai_ai_review'] = 'Erneut mit KI prüfen';
+$lang['sek_verification_ai_ai_review_hint'] = 'KI-Prüfung erneut starten. Bei erneutem Fehler bleibt der Antrag zur manuellen Prüfung.';
+$lang['sek_verification_ai_ai_error'] = 'KI-Prüfung fehlgeschlagen. Der Antrag bleibt zur manuellen Prüfung.';
+$lang['sek_verification_ai_ai_unavailable'] = 'KI-Prüfung ist nicht konfiguriert oder deaktiviert.';

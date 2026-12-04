@@ -280,3 +280,8 @@ $lang['sek_verification_ai_score'] = 'Confiance';
 $lang['sek_verification_ai_model'] = 'Modèle';
 $lang['sek_verification_ai_reason'] = 'Raison';
 $lang['sek_verification_ai_checked'] = 'Vérifié';
+
+$lang['sek_verification_ai_ai_review'] = 'Réexaminer avec l’IA';
+$lang['sek_verification_ai_ai_review_hint'] = 'Relancez l\'examen IA. En cas d\'échec, la demande reste en revue manuelle.';
+$lang['sek_verification_ai_ai_error'] = 'L\'examen IA a échoué. La demande reste en revue manuelle.';
+$lang['sek_verification_ai_ai_unavailable'] = 'La vérification IA n\'est pas configurée ou est désactivée.';
