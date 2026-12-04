@@ -395,3 +395,4 @@ $lang['sek_verification_ai_ai_error'] = 'Pemeriksaan AI gagal. Pengajuan tetap m
 $lang['sek_verification_ai_ai_unavailable'] = 'Verifikasi AI belum dikonfigurasi atau sedang dinonaktifkan.';
 $lang['sek_verification_ai_manual'] = 'AI ragu tentang foto atau wajah. Pengajuan diteruskan ke peninjauan manual.';
 $lang['sek_verification_document'] = 'Dokumen';
+$lang['sek_verification_ai_queued'] = 'Pemeriksaan AI dimasukkan ke antrian. Worker akan memperbarui pengajuan ini sebentar lagi.';

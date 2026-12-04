@@ -101,8 +101,14 @@ class Sek_areas extends Sek_api_base
             'reason' => $reason,
             'note' => $note !== '' ? $note : NULL,
             'status' => 'open',
+            'ai_status' => 'queued',
             'created_at' => gmdate('Y-m-d H:i:s'),
         ));
+        $report_id = (int) $this->db->insert_id();
+        if ($report_id > 0) {
+            $this->load->model('sek_job_model');
+            $this->sek_job_model->enqueue('area_report', $report_id);
+        }
         $this->api_response->ok(array('status' => 'reported'));
     }
 

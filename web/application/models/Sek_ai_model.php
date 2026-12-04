@@ -666,6 +666,63 @@ class Sek_ai_model extends CI_Model
         return is_array($decoded) ? $decoded : NULL;
     }
 
+    /**
+     * Review a user's area report. Returns action=rename|archive|manual|no_change
+     * plus confidence and a suggested name. Never applies anything itself.
+     */
+    public function review_area_report(array $report, array $area, $similar_count = 0)
+    {
+        $config = $this->enabled_config();
+        if (!is_array($config)) {
+            return array('status' => 'skipped', 'reason' => 'not_configured');
+        }
+        $api_key = $this->decrypt_secret($config['api_key_enc']);
+        if ($api_key === NULL || $api_key === '') {
+            return array('status' => 'error', 'reason' => 'api_key_unreadable');
+        }
+        $prompt = "Anda memeriksa laporan pengguna tentang area/bangunan di peta.\n"
+            . "Nama area saat ini: " . (string) ($area['name'] ?? '') . "\n"
+            . "Tipe: " . (string) ($area['type'] ?? 'building') . "\n"
+            . "Kota: " . (string) ($area['city_name'] ?? '') . ", "
+            . "Negara: " . (string) ($area['country_name'] ?? '') . "\n"
+            . "Alasan laporan: " . (string) ($report['reason'] ?? 'other') . "\n"
+            . "Catatan pengguna: " . (string) ($report['note'] ?? '') . "\n"
+            . "Jumlah laporan serupa: " . (int) $similar_count . "\n"
+            . "Tugas: tentukan tindakan paling aman.\n"
+            . "- rename: hanya jika catatan jelas menyebut nama baru.\n"
+            . "- archive: hanya jika bangunan/area jelas sudah tidak ada dan laporan meyakinkan.\n"
+            . "- manual: jika lokasi salah, polygon perlu diubah, atau bukti tidak cukup.\n"
+            . "- no_change: jika laporan tidak beralasan.\n"
+            . "Balas HANYA JSON valid: {\"action\":\"rename|archive|manual|no_change\","
+            . "\"confidence\":0.0-1.0,\"new_name\":\"\",\"reason\":\"singkat\"}";
+        $messages = array(
+            array('role' => 'system', 'content' => 'Anda moderator data peta yang konservatif.'),
+            array('role' => 'user', 'content' => $prompt),
+        );
+        $response = $this->request($config, $api_key, $messages, 45);
+        if (!$response['ok']) {
+            return array('status' => 'error', 'reason' => $response['error'], 'model' => $config['model']);
+        }
+        $decision = $this->decode_json($response['content']);
+        if (!is_array($decision) || !isset($decision['action'])) {
+            return array('status' => 'error', 'reason' => 'invalid_response', 'model' => $config['model']);
+        }
+        $action = strtolower(trim((string) $decision['action']));
+        if (!in_array($action, array('rename', 'archive', 'manual', 'no_change'), TRUE)) {
+            $action = 'manual';
+        }
+        $confidence = isset($decision['confidence']) ? (float) $decision['confidence'] : 0.0;
+        $new_name = isset($decision['new_name']) ? trim((string) $decision['new_name']) : '';
+        return array(
+            'status' => 'ok',
+            'action' => $action,
+            'confidence' => max(0, min(1, $confidence)),
+            'new_name' => mb_substr($new_name, 0, 120),
+            'reason' => mb_substr(trim((string) ($decision['reason'] ?? '')), 0, 255),
+            'model' => $config['model'],
+        );
+    }
+
     /** Quick provider check used by the CMS "Test connection" button. */
     public function test($config, $api_key)
     {

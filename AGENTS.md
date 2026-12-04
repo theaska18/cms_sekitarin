@@ -423,6 +423,24 @@ Android screenshots and update the landing content:
 - Test the flow with an OpenAI-compatible mock (approve/reject/HTTP error/low
   confidence) before enabling it in production.
 
+## AI job queue
+
+- AI work runs asynchronously through `sek_job_queue` (PostgreSQL/MySQL
+  `FOR UPDATE SKIP LOCKED`). `tools`-style worker: `php index.php sek_ai_worker run`
+  in container `sekitar-ai-pg` (`cms_sekitarin_ai_pg`), polling every 2 s.
+- `POST /me/verification` now only validates, stores the pending row, sets
+  `ai_status='queued'` and enqueues `identity_verification`; it returns in
+  milliseconds. The worker reviews, records `ai_*`, approves/rejects and sends
+  the push notification. Admin "review again with AI" also enqueues.
+- Area reports are enqueued as `area_report`. The worker asks the configured AI
+  for `rename|archive|manual|no_change`: rename auto-applies only with
+  confidence >= 0.85 and a valid new name; archive (never hard delete) only with
+  confidence >= 0.90; location/polygon changes stay manual. Every result is
+  stored in `sek_area_report.ai_*` and shown in the CMS reports page.
+- Jobs retry 3 times with exponential backoff and stale `processing` jobs are
+  reset after 10 minutes. Keep the worker idempotent: it must skip rows that are
+  no longer pending/open.
+
 ## Project conventions
 
 - Application code is under `web/application/` (`controllers`, `models`,

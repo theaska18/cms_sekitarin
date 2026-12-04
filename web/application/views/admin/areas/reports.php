@@ -58,7 +58,17 @@ $filter = isset($area_report_filter) ? (string) $area_report_filter : 'open';
                             <div class="text-xs text-slate-500"><?= html_escape(implode(', ', array_filter(array((string) ($report['city_name'] ?? ''), (string) ($report['country_name'] ?? ''))))) ?></div>
                         </td>
                         <td class="px-4 py-3"><?= html_escape($reasons[$report['reason']] ?? (string) $report['reason']) ?></td>
-                        <td class="max-w-xs px-4 py-3 text-slate-600"><?= html_escape((string) ($report['note'] ?? '')) ?></td>
+                        <td class="max-w-xs px-4 py-3 text-slate-600">
+                            <?= html_escape((string) ($report['note'] ?? '')) ?>
+                            <?php if (!empty($report['ai_status'])): ?>
+                                <div class="mt-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-xs text-indigo-900">
+                                    AI: <?= html_escape((string) $report['ai_status']) ?>
+                                    <?php if (!empty($report['ai_action'])): ?> · <?= html_escape((string) $report['ai_action']) ?><?php endif; ?>
+                                    <?php if ($report['ai_confidence'] !== NULL): ?> · <?= html_escape(number_format((float) $report['ai_confidence'], 2)) ?><?php endif; ?>
+                                    <?php if (!empty($report['ai_reason'])): ?><div class="mt-0.5"><?= html_escape((string) $report['ai_reason']) ?></div><?php endif; ?>
+                                </div>
+                            <?php endif; ?>
+                        </td>
                         <td class="px-4 py-3">
                             <div class="font-medium text-slate-800"><?= html_escape((string) $report['reporter_name']) ?></div>
                             <div class="text-xs text-slate-500"><?= html_escape((string) $report['reporter_email']) ?></div>

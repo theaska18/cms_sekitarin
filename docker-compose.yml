@@ -148,6 +148,31 @@ services:
       - ./database_backup:/backup
       - ./docker/pg_backup.sh:/backup-script/pg_backup.sh:ro
 
+  sekitar-ai-pg:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cms_sekitarin_ai_pg
+    depends_on:
+      cms-pg:
+        condition: service_healthy
+    entrypoint: ["php", "/var/www/html/index.php", "sek_ai_worker", "run"]
+    restart: unless-stopped
+    environment:
+      CI_ENV: production
+      CMS_DB_DRIVER: postgre
+      CMS_DB_HOST: cms-pg
+      CMS_DB_PORT: 5432
+      CMS_DB_NAME: ${CMS_PG_NAME:-cmsdb_sekitarin}
+      CMS_DB_USER: ${CMS_PG_USER:-cmsuser_sekitarin}
+      CMS_DB_PASSWORD: ${CMS_PG_PASSWORD:?Set CMS_PG_PASSWORD in .env}
+      SEKITAR_WS_PUBLISH_URL: http://sekitar-ws:8090/publish
+      SEKITAR_WS_SECRET: ${SEKITAR_WS_SECRET:?Set SEKITAR_WS_SECRET in .env}
+      TZ: UTC
+    volumes:
+      - ./web:/var/www/html
+      - ./docker/php/security.ini:/usr/local/etc/php/conf.d/zz-security.ini:ro
+
   cms-app-pg:
     build:
       context: .

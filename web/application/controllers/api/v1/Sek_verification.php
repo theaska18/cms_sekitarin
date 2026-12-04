@@ -71,58 +71,24 @@ class Sek_verification extends Sek_api_base
             $this->submission_error($result);
             return;
         }
-        // Automatic AI review. Any error/skip keeps the manual queue untouched.
-        $this->load->model('sek_ai_model');
-        $ai = $this->sek_ai_model->review($result);
+        // AI runs asynchronously in the queue so the user does not wait.
         $verification_id = (int) $result['verification_id'];
-        if ($ai['status'] !== 'skipped') {
-            $this->sek_ai_model->record_result($verification_id, $ai);
-        }
-        if ($ai['status'] === 'approved') {
-            $this->sek_identity_model->approve($verification_id, 0);
-        } elseif ($ai['status'] === 'rejected') {
-            $reason = (string) ($ai['reason'] ?? '');
-            if ($reason === '') {
-                $reason = 'AI: identitas tidak cocok.';
-            }
-            $this->sek_identity_model->reject($verification_id, 0, 'ai_rejected', $reason);
-        }
-        $fresh = $this->sek_identity_model->find($verification_id);
-        $status = is_array($fresh) ? (string) $fresh['status'] : 'pending';
-
+        $this->db->where('verification_id', $verification_id)
+            ->update('sek_verification', array('ai_status' => 'queued'));
+        $this->load->model('sek_job_model');
+        $this->sek_job_model->enqueue('identity_verification', $verification_id);
         $this->load->library('sek_notifier');
-        if ($status === 'approved') {
-            $this->sek_notifier->notify_user(
-                $user_id,
-                'identity_verification',
-                'Identitas terverifikasi',
-                'Verifikasi identitas Anda berhasil. Semua akun kini menampilkan badge terverifikasi.',
-                array('status' => 'approved')
-            );
-        } elseif ($status === 'rejected') {
-            $this->sek_notifier->notify_user(
-                $user_id,
-                'identity_verification',
-                'Pengajuan verifikasi ditolak',
-                (string) ($fresh['reject_reason'] ?? 'Periksa kembali data dan foto Anda.'),
-                array('status' => 'rejected')
-            );
-        } else {
-            $this->sek_notifier->notify_user(
-                $user_id,
-                'identity_verification',
-                'Pengajuan verifikasi diterima',
-                'Identitas Anda sedang ditinjau. Kami akan mengabari hasilnya.',
-                array('status' => 'pending')
-            );
-        }
+        $this->sek_notifier->notify_user(
+            $user_id,
+            'identity_verification',
+            'Pengajuan verifikasi diterima',
+            'Identitas Anda sedang diperiksa. Kami akan mengabari hasilnya.',
+            array('status' => 'pending')
+        );
         $this->api_response->json(array(
-            'status' => $status,
+            'status' => 'pending',
             'verification' => $this->status_payload($user_id),
-            'ai' => array(
-                'status' => (string) $ai['status'],
-                'reason' => isset($ai['reason']) ? (string) $ai['reason'] : '',
-            ),
+            'ai' => array('status' => 'queued', 'reason' => ''),
         ), 201);
     }
 

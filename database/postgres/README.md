@@ -86,6 +86,21 @@ docker exec -i cms_sekitarin_pg psql -U "$CMS_PG_USER" -d "$CMS_PG_NAME" \
   -v ON_ERROR_STOP=1 < database/postgres/migrations/20261204000200_sekitar_ai_config.sql
 ```
 
+## AI job queue
+
+Migration `20261204000500_sekitar_ai_jobs.sql` creates `sek_job_queue` and adds
+`sek_area_report.ai_*`. The worker is `sekitar-ai-pg`:
+
+```bash
+docker compose up -d sekitar-ai-pg
+docker logs -f cms_sekitarin_ai_pg
+```
+
+It runs `php /var/www/html/index.php sek_ai_worker run` and processes
+`identity_verification` and `area_report` jobs. Verification submissions return
+immediately with `ai_status=queued`; the worker applies the AI result and sends
+the push notification.
+
 ## Cutover status (2026-12-04)
 
 - The public host serves PostgreSQL: `cms-app-pg` (8089) and `sekitar-ws`

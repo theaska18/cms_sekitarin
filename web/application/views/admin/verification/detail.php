@@ -23,6 +23,7 @@ $status_messages = array(
     'ai_error' => array('err', $t('sek_verification_ai_error', 'AI review failed. The submission stays pending for manual review.')),
     'ai_unavailable' => array('err', $t('sek_verification_ai_unavailable', 'AI verification is not configured or disabled.')),
     'ai_manual' => array('err', $t('sek_verification_ai_manual', 'AI is unsure about the photo or face. The submission is left for manual review.')),
+    'ai_queued' => array('ok', $t('sek_verification_ai_queued', 'AI review queued. The worker will update this submission shortly.')),
 );
 $status = (string) $v['status'];
 $identity_verified = !empty($verification_identity);

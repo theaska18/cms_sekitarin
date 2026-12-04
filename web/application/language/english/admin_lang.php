@@ -325,3 +325,4 @@ $lang['sek_verification_ai_ai_error'] = 'AI review failed. The submission stays 
 $lang['sek_verification_ai_ai_unavailable'] = 'AI verification is not configured or disabled.';
 $lang['sek_verification_ai_manual'] = 'AI is unsure about the photo or face. The submission is left for manual review.';
 $lang['sek_verification_document'] = 'Document';
+$lang['sek_verification_ai_queued'] = 'AI review queued. The worker will update this submission shortly.';
