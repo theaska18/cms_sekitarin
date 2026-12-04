@@ -18,9 +18,9 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#04110e">
     <title>Sekitarin — Kenali sekitar Anda, percaya orang di sekitar Anda</title>
-    <meta name="description" content="Sekitarin membantu UMKM dan pengusaha kecil berjualan dari mana saja: tampil di peta, posting jualan gratis yang dilihat pengguna dalam radius 2 km, plus chat dan panggilan.">
+    <meta name="description" content="Sekitarin menghubungkan warga sekitar: chat, panggilan, peta, order aman dengan jarak dihitung server, serta verifikasi identitas dan bisnis untuk kepercayaan.">
     <meta property="og:title" content="Sekitarin — Aplikasi sekitar Anda">
-    <meta property="og:description" content="Chat, panggilan, peta, dan bisnis lokal. Satu orang satu akun, terverifikasi.">
+    <meta property="og:description" content="Chat, panggilan, peta, order aman, dan verifikasi identitas serta bisnis.">
     <meta property="og:type" content="website">
     <meta property="og:image" content="/assets/brand_app_icon.png">
     <?php $tailwind_css_path = FCPATH . 'assets/css/tailwind.css'; $tailwind_css_version = is_file($tailwind_css_path) ? (string) filemtime($tailwind_css_path) : '1'; ?>
@@ -58,6 +58,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#aplikasi">Aplikasi</a></li>
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#fitur">Fitur</a></li>
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#umkm">Untuk UMKM</a></li>
+                <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#keamanan">Keamanan</a></li>
                 
             </ul>
         </nav>
@@ -76,7 +77,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                     <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> Aplikasi warga sekitar
                 </span>
                 <h1 class="mt-6 text-4xl font-bold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-[3.4rem]">Kenali sekitar Anda.<br><span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-sky-300 bg-clip-text text-transparent">Percaya orang di sekitar Anda.</span></h1>
-                <p class="mt-6 text-base leading-7 text-slate-300 sm:text-lg">Chat, panggilan suara &amp; video, peta, dan bisnis lokal dalam satu aplikasi. <strong class="font-semibold text-white">UMKM bisa berjualan dari mana saja</strong> — tampil di peta dan posting jualan gratis yang dilihat orang dalam radius 2 km.</p>
+                <p class="mt-6 text-base leading-7 text-slate-300 sm:text-lg">Chat, panggilan suara &amp; video, peta, dan order dalam satu aplikasi. <strong class="font-semibold text-white">Identitas dan bisnis terverifikasi</strong>, jarak order dihitung server, dan lokasi palsu diblokir. UMKM bisa berjualan dari mana saja — tampil di peta dan menjangkau pembeli di sekitar.</p>
                 <div class="mt-8 flex flex-col gap-3 sm:flex-row">
                     <a href="/api/v1/app/download" class="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-500 px-6 py-3.5 text-sm font-bold text-emerald-950 glow transition hover:-translate-y-0.5 hover:bg-emerald-400">
                         Unduh aplikasi
@@ -86,6 +87,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                 </div>
                 <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-400">
                     <span class="inline-flex items-center gap-1.5"><span class="text-emerald-300">✓</span> Gratis untuk pengguna &amp; UMKM</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="text-emerald-300">✓</span> Order aman &amp; terverifikasi</span>
                     <span class="inline-flex items-center gap-1.5"><span class="text-emerald-300">✓</span> Android</span>
                     <span class="inline-flex items-center gap-1.5"><span class="text-emerald-300">✓</span> 16 bahasa</span>
                 </div>
@@ -94,11 +96,11 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <div class="relative mx-auto w-full max-w-[340px]">
                 <div class="absolute inset-6 -z-10 rounded-[3rem] bg-emerald-400/25 blur-3xl" aria-hidden="true"></div>
                 <div class="relative mx-auto w-[286px] overflow-hidden rounded-[2.5rem] border-[9px] border-slate-800 bg-slate-950 phone-shell">
-                    <img src="/assets/app/map.png?v=5" alt="Tampilan peta Sekitarin" class="w-full object-cover object-top" style="height:600px">
+                    <img src="/assets/app/map.png?v=6" alt="Tampilan peta Sekitarin" class="w-full object-cover object-top" style="height:600px">
                 </div>
                 <div class="absolute -left-4 top-16 hidden rounded-2xl border border-emerald-400/25 bg-[#071a16]/95 px-3 py-2 text-xs shadow-xl backdrop-blur sm:block">
                     <p class="font-semibold text-white">Badge hijau</p>
-                    <p class="text-[10px] text-emerald-300">Identitas terverifikasi</p>
+                    <p class="text-[10px] text-emerald-300">Identitas &amp; bisnis</p>
                 </div>
                 <div class="absolute -right-3 bottom-20 hidden rounded-2xl border border-white/10 bg-[#071a16]/95 px-3 py-2 text-xs shadow-xl backdrop-blur sm:block">
                     <p class="font-semibold text-white">2 km</p>
@@ -111,10 +113,10 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
     <section class="border-y border-white/10 bg-white/[.03]" aria-label="Ringkasan">
         <div class="mx-auto grid max-w-6xl gap-4 px-5 py-6 sm:grid-cols-2 sm:px-8 lg:grid-cols-4">
             <?php foreach (array(
-                array('1 orang, 1 akun', 'NIK unik mencegah akun ganda.'),
-                array('Peta & rute', 'Temukan bisnis aktif di sekitar.'),
+                array('Identitas & bisnis terverifikasi', 'Badge hijau untuk akun yang lolos verifikasi.'),
+                array('Order aman', 'Jarak dihitung server; GPS palsu diblokir.'),
+                array('Peta & rute', 'Temukan bisnis aktif dan navigasi suara.'),
                 array('Chat + panggilan', 'Pesan, suara, dan video.'),
-                array('Posting 2 km', 'Promosi gratis untuk UMKM.'),
             ) as $stat): ?>
                 <div class="flex items-start gap-3 rounded-xl px-2 py-2">
                     <span class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"></span>
@@ -128,12 +130,12 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
         <div class="max-w-2xl">
             <p class="text-xs font-bold uppercase tracking-[.2em] text-emerald-300">Tampilan aplikasi</p>
             <h2 class="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Sekilas di dalam Sekitarin.</h2>
-            <p class="mt-3 text-sm leading-6 text-slate-400 sm:text-base">Peta dengan pencarian usaha &amp; alamat, pilih titik tujuan presisi, simpan favorit, posting jualan radius 2 km, promo, rating, order chat &amp; marketplace lengkap dengan laporan PDF, serta verifikasi identitas dengan badge hijau.</p>
+            <p class="mt-3 text-sm leading-6 text-slate-400 sm:text-base">Peta dengan pencarian usaha &amp; alamat, pilih titik tujuan presisi, simpan favorit, posting jualan radius 2 km, promo, rating, order chat dengan negosiasi harga, serta verifikasi identitas dan verifikasi bisnis untuk driver/kurir.</p>
         </div>
-        <div class="mt-10 grid gap-6 sm:grid-cols-3">
+        <div class="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             <article class="soft-card rounded-3xl border border-white/10 p-4 transition hover:border-emerald-400/25">
                 <div class="overflow-hidden rounded-[1.6rem] border-4 border-slate-800 bg-slate-950">
-                    <img src="/assets/app/map.png?v=5" alt="Peta UMKM di Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
+                    <img src="/assets/app/map.png?v=6" alt="Peta UMKM di Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
                 </div>
                 <div class="mt-4 flex items-center justify-between gap-2">
                     <h3 class="text-sm font-bold text-white">Temukan usaha di peta</h3>
@@ -143,7 +145,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             </article>
             <article class="soft-card rounded-3xl border border-white/10 p-4 transition hover:border-emerald-400/25">
                 <div class="overflow-hidden rounded-[1.6rem] border-4 border-slate-800 bg-slate-950">
-                    <img src="/assets/app/business.png?v=1" alt="Daftar order bisnis di Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
+                    <img src="/assets/app/business.png?v=2" alt="Daftar order bisnis di Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
                 </div>
                 <div class="mt-4 flex items-center justify-between gap-2">
                     <h3 class="text-sm font-bold text-white">Kelola order bisnis</h3>
@@ -153,13 +155,23 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             </article>
             <article class="soft-card rounded-3xl border border-white/10 p-4 transition hover:border-emerald-400/25">
                 <div class="overflow-hidden rounded-[1.6rem] border-4 border-slate-800 bg-slate-950">
-                    <img src="/assets/app/verification.png?v=2" alt="Layar verifikasi identitas Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
+                    <img src="/assets/app/business_verification.png?v=1" alt="Verifikasi bisnis driver di Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
+                </div>
+                <div class="mt-4 flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold text-white">Verifikasi bisnis driver</h3>
+                    <span class="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">Baru</span>
+                </div>
+                <p class="mt-1 text-xs leading-5 text-slate-400">STNK, foto kendaraan dengan plat, dan selfie — dengan persetujuan dokumen.</p>
+            </article>
+            <article class="soft-card rounded-3xl border border-white/10 p-4 transition hover:border-emerald-400/25">
+                <div class="overflow-hidden rounded-[1.6rem] border-4 border-slate-800 bg-slate-950">
+                    <img src="/assets/app/verification.png?v=3" alt="Layar verifikasi identitas Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
                 </div>
                 <div class="mt-4 flex items-center justify-between gap-2">
                     <h3 class="text-sm font-bold text-white">Identitas terverifikasi</h3>
                     <span class="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">Asli</span>
                 </div>
-                <p class="mt-1 text-xs leading-5 text-slate-400">Sekali verifikasi, semua akun mendapat badge hijau.</p>
+                <p class="mt-1 text-xs leading-5 text-slate-400">Verifikasi dokumen resmi; akun bisnis diverifikasi terpisah.</p>
             </article>
         </div>
     </section>
@@ -181,6 +193,10 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                     array('<path stroke-linecap="round" stroke-linejoin="round" d="m12 3 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3Z"/>', 'Rating & ulasan', 'Pembeli melihat bintang dan ulasan sebelum datang ke usaha.'),
                     array('<path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H9l-5 4V5Z"/><path stroke-linecap="round" d="M8 9h8M8 12h5"/>', 'Promo & galeri', 'Posting promo dengan badge khusus dan galeri foto usaha.'),
                     array('<path stroke-linecap="round" stroke-linejoin="round" d="M6 4h12v16l-6-4-6 4V4Z"/>', 'Simpan & bagikan', 'Simpan post favorit dan bagikan ke teman atau keluarga.'),
+                    array('<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16v10H8l-4 3V6Z"/><path stroke-linecap="round" d="M8 10h8M8 13h5"/>', 'Verifikasi bisnis', 'Driver/kurir unggah STNK, foto kendaraan berplat, dan selfie.'),
+                    array('<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18M5 8h14M7 16h10"/><circle cx="12" cy="12" r="9"/>', 'Order aman', 'Jarak dihitung server, selisih jarak ditandai, tujuan bisa dilaporkan.'),
+                    array('<path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-6 7-12a7 7 0 1 0-14 0c0 6 7 12 7 12Z"/><path stroke-linecap="round" d="m9 9 2 2 4-4"/>', 'Anti GPS palsu', 'Lokasi mock terdeteksi; driver diblokir 24 jam dari order.'),
+                    array('<rect x="3" y="4" width="8" height="8" rx="1"/><rect x="13" y="4" width="8" height="8" rx="1"/><rect x="3" y="14" width="8" height="6" rx="1"/><rect x="13" y="14" width="8" height="6" rx="1"/>', 'Area & gedung', 'Usaha dalam satu gedung/wilayah dikelompokkan di peta.'),
                 ) as $feature): ?>
                     <article class="rounded-2xl border border-white/10 bg-[#071a16] p-5 transition hover:border-emerald-400/30 hover:bg-[#08201b]">
                         <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300" aria-hidden="true">
@@ -189,6 +205,30 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                         <h3 class="mt-4 text-base font-bold text-white"><?php echo $feature[1]; ?></h3>
                         <p class="mt-2 text-sm leading-6 text-slate-400"><?php echo $feature[2]; ?></p>
                     </article>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    </section>
+
+    <section id="keamanan" class="mx-auto max-w-6xl scroll-mt-24 px-5 py-16 sm:px-8 sm:py-20">
+        <div class="grid gap-8 lg:grid-cols-[.9fr_1.1fr] lg:items-center">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-[.2em] text-emerald-300">Kepercayaan &amp; keamanan</p>
+                <h2 class="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Order aman, identitas jelas.</h2>
+                <p class="mt-4 text-sm leading-7 text-slate-300 sm:text-base">Kami tidak hanya menampilkan badge. Setiap order dihitung servernya, setiap dokumen diaudit, dan penyalahgunaan lokasi atau tujuan dapat ditindak.</p>
+                <a href="/terms" class="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-emerald-300 underline decoration-emerald-400/40 underline-offset-4 hover:text-emerald-200">Baca Syarat &amp; Ketentuan</a>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <?php foreach (array(
+                    array('Jarak dihitung server', 'Rute dan durasi dihitung backend, bukan dari aplikasi. Jarak yang menyimpang ditandai.'),
+                    array('Anti GPS palsu', 'Mock location atau lompatan tidak wajar → driver diblokir menerima order 24 jam.'),
+                    array('Dokumen diaudit', 'Setiap pembukaan STNK/KTP oleh admin tercatat. Dokumen dihapus otomatis 90/30/180 hari.'),
+                    array('Laporkan tujuan', 'Driver dapat menolak tujuan yang tidak sesuai; laporan tercatat untuk peninjauan.'),
+                ) as $item): ?>
+                    <div class="rounded-2xl border border-white/10 bg-[#071a16] p-5">
+                        <h3 class="text-sm font-bold text-white"><?php echo $item[0]; ?></h3>
+                        <p class="mt-2 text-sm leading-6 text-slate-400"><?php echo $item[1]; ?></p>
+                    </div>
                 <?php endforeach; ?>
             </div>
         </div>
@@ -209,6 +249,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                         array('Rating & ulasan', 'Ulasan bintang membangun kepercayaan pembeli.'),
                         array('Menu, jam buka, galeri', 'Profil usaha lengkap sebelum pembeli memutuskan datang.'),
                         array('Cocok dengan kebiasaan kita', 'Masyarakat Indonesia suka jajan dan mencari yang dekat.'),
+                        array('Driver &amp; kurir terverifikasi', 'Kendaraan dan plat dicek agar layanan antar lebih dipercaya.'),
                     ) as $benefit): ?>
                         <li class="flex gap-3"><span class="mt-0.5 font-bold text-emerald-300">✓</span><span><strong class="text-white"><?php echo $benefit[0]; ?>.</strong> <?php echo $benefit[1]; ?></span></li>
                     <?php endforeach; ?>
@@ -232,7 +273,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
         <div class="mx-auto grid max-w-6xl gap-8 px-5 sm:grid-cols-3 sm:px-8">
             <?php foreach (array(
                 array('01', 'Unduh & daftar', 'Buat akun dengan email, lalu lengkapi profil.'),
-                array('02', 'Verifikasi (opsional)', 'Kirim e-KTP dan selfie untuk badge hijau.'),
+                array('02', 'Verifikasi (opsional)', 'Identitas untuk badge pribadi; STNK & kendaraan untuk akun bisnis driver.'),
                 array('03', 'Terhubung', 'Chat, panggil, dan temukan bisnis di sekitar.'),
             ) as $step): ?>
                 <div class="rounded-2xl border border-white/10 bg-[#071a16] p-5">
