@@ -476,35 +476,30 @@ class Sek_ai_model extends CI_Model
             // leave the visible JSON empty; low effort keeps room for content.
             $body['reasoning_effort'] = 'low';
         }
-        $handle = curl_init($endpoint);
-        curl_setopt_array($handle, array(
-            CURLOPT_POST => TRUE,
-            CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-            CURLOPT_HTTPHEADER => array_merge(array(
-                'Content-Type: application/json',
-                'Authorization: Bearer ' . $api_key,
-            ), $this->provider_headers(isset($config['provider']) ? (string) $config['provider'] : '')),
-            CURLOPT_RETURNTRANSFER => TRUE,
-            CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_TIMEOUT => max(5, (int) $timeout),
-            CURLOPT_SSL_VERIFYPEER => TRUE,
-        ));
-        $raw = curl_exec($handle);
-        $status = (int) curl_getinfo($handle, CURLINFO_HTTP_CODE);
-        $curl_error = curl_error($handle);
-        curl_close($handle);
-        if ($raw === FALSE) {
-            return array('ok' => FALSE, 'status' => $status, 'content' => '', 'error' => 'Koneksi gagal: ' . $curl_error);
-        }
-        $decoded = json_decode((string) $raw, TRUE);
-        if ($status < 200 || $status >= 300) {
-            $message = 'HTTP ' . $status;
-            if (is_array($decoded) && isset($decoded['error'])) {
-                $err = $decoded['error'];
-                $message .= ': ' . (is_array($err) ? (string) ($err['message'] ?? '') : (string) $err);
+        $result = array('ok' => FALSE, 'status' => 0, 'raw' => '', 'error' => '');
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $result = $this->execute_request($endpoint, $api_key, $body, $timeout, $provider);
+            if ($result['ok']) {
+                break;
             }
-            return array('ok' => FALSE, 'status' => $status, 'content' => '', 'error' => mb_substr($message, 0, 250));
+            $error = strtolower((string) $result['error']);
+            if ($result['status'] === 400 && strpos($error, 'max_completion_tokens') !== FALSE
+                && array_key_exists('max_tokens', $body)) {
+                unset($body['max_tokens']);
+                $body['max_completion_tokens'] = 4000;
+                continue;
+            }
+            if ($result['status'] === 400 && strpos($error, 'temperature') !== FALSE
+                && array_key_exists('temperature', $body)) {
+                unset($body['temperature']);
+                continue;
+            }
+            break;
         }
+        if (!$result['ok']) {
+            return array('ok' => FALSE, 'status' => $result['status'], 'content' => '', 'error' => $result['error']);
+        }
+        $decoded = json_decode((string) $result['raw'], TRUE);
         $content = '';
         $reasoning = '';
         if (is_array($decoded) && isset($decoded['choices'][0]['message'])) {
@@ -531,9 +526,43 @@ class Sek_ai_model extends CI_Model
             $content = $reasoning;
         }
         if (trim((string) $content) === '') {
-            return array('ok' => FALSE, 'status' => $status, 'content' => '', 'error' => 'Respons AI kosong.');
+            return array('ok' => FALSE, 'status' => $result['status'], 'content' => '', 'error' => 'Respons AI kosong.');
         }
-        return array('ok' => TRUE, 'status' => $status, 'content' => (string) $content, 'error' => '');
+        return array('ok' => TRUE, 'status' => $result['status'], 'content' => (string) $content, 'error' => '');
+    }
+
+    private function execute_request($endpoint, $api_key, array $body, $timeout, $provider)
+    {
+        $handle = curl_init($endpoint);
+        curl_setopt_array($handle, array(
+            CURLOPT_POST => TRUE,
+            CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            CURLOPT_HTTPHEADER => array_merge(array(
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $api_key,
+            ), $this->provider_headers($provider)),
+            CURLOPT_RETURNTRANSFER => TRUE,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => max(5, (int) $timeout),
+            CURLOPT_SSL_VERIFYPEER => TRUE,
+        ));
+        $raw = curl_exec($handle);
+        $status = (int) curl_getinfo($handle, CURLINFO_HTTP_CODE);
+        $curl_error = curl_error($handle);
+        curl_close($handle);
+        if ($raw === FALSE) {
+            return array('ok' => FALSE, 'status' => $status, 'raw' => '', 'error' => 'Koneksi gagal: ' . $curl_error);
+        }
+        $decoded = json_decode((string) $raw, TRUE);
+        if ($status < 200 || $status >= 300) {
+            $message = 'HTTP ' . $status;
+            if (is_array($decoded) && isset($decoded['error'])) {
+                $err = $decoded['error'];
+                $message .= ': ' . (is_array($err) ? (string) ($err['message'] ?? '') : (string) $err);
+            }
+            return array('ok' => FALSE, 'status' => $status, 'raw' => '', 'error' => mb_substr($message, 0, 250));
+        }
+        return array('ok' => TRUE, 'status' => $status, 'raw' => (string) $raw, 'error' => '');
     }
 
     private function decode_decision($content)
