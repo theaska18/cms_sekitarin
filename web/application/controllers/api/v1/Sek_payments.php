@@ -1,0 +1,296 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+require_once __DIR__ . '/Sek_api_base.php';
+
+/**
+ * Duitku payment gateway integration.
+ *
+ * The callback endpoint is public and signature-verified; payment intents are
+ * created by the order requester. Money is recorded in the internal ledger as
+ * escrow until the order is finished (payout phase comes next).
+ */
+class Sek_payments extends Sek_api_base
+{
+    private $duitku = array();
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->config->load('duitku', TRUE);
+        $this->duitku = (array) $this->config->item('duitku');
+        $this->load->model('sek_payment_model');
+        $this->load->model('sek_ledger_model');
+    }
+
+    /** Duitku callback. Public, signature verified, always 200 on valid POST. */
+    public function callback()
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        $payload = $this->input->post(NULL, TRUE);
+        if (!is_array($payload) || !$payload) {
+            $decoded = json_decode((string) $this->input->raw_input_stream, TRUE);
+            $payload = is_array($decoded) ? $decoded : array();
+        }
+        $merchant_code = (string) ($payload['merchantCode'] ?? '');
+        $amount = (string) ($payload['amount'] ?? '');
+        $merchant_order_id = (string) ($payload['merchantOrderId'] ?? '');
+        $signature = (string) ($payload['signature'] ?? '');
+        $api_key = (string) ($this->duitku['duitku_api_key'] ?? '');
+
+        if ($merchant_code === '' || $amount === '' || $merchant_order_id === '' || $signature === '') {
+            $this->api_response->error('validation_error', 'Bad Parameter', 400);
+            return;
+        }
+        if ($api_key === '') {
+            $this->api_response->error('not_configured', 'Duitku belum dikonfigurasi.', 503);
+            return;
+        }
+
+        $reference = (string) ($payload['reference'] ?? '');
+        $payment_code = (string) ($payload['paymentCode'] ?? '');
+        $result_code = (string) ($payload['resultCode'] ?? '');
+        $publisher_order_id = (string) ($payload['publisherOrderId'] ?? '');
+        $calc_v2 = hash_hmac('sha256', $merchant_code . $amount . $merchant_order_id
+            . $reference . $payment_code . $result_code . $publisher_order_id, $api_key);
+        $calc_v1 = hash_hmac('sha256', $merchant_code . $amount . $merchant_order_id, $api_key);
+        $signature_ok = hash_equals($calc_v2, $signature) || hash_equals($calc_v1, $signature);
+
+        $payment = $this->sek_payment_model->find_by_merchant_order($merchant_order_id);
+        $this->sek_payment_model->add_event(array(
+            'payment_id' => is_array($payment) ? (int) $payment['payment_id'] : NULL,
+            'merchant_order_id' => mb_substr($merchant_order_id, 0, 50),
+            'result_code' => mb_substr($result_code, 0, 8),
+            'amount' => (int) $amount,
+            'signature_ok' => $signature_ok ? 1 : 0,
+            'source_ip' => (string) $this->input->ip_address(),
+            'payload_json' => json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        ));
+
+        if (!$signature_ok) {
+            $this->api_response->error('invalid_signature', 'Bad Signature', 400);
+            return;
+        }
+        if (!is_array($payment)) {
+            // Unknown order: acknowledge so Duitku stops retrying, keep the log.
+            $this->output->set_status_header(200)->set_content_type('text/plain')->set_output('OK');
+            return;
+        }
+
+        if ($result_code === '00') {
+            if ($this->sek_payment_model->mark_paid((int) $payment['payment_id'], $reference)) {
+                $this->settle_paid_order($payment, $reference);
+            }
+        } elseif (in_array($result_code, array('01', '02'), TRUE)) {
+            $this->sek_payment_model->set_status((int) $payment['payment_id'], 'failed');
+        }
+
+        $this->output->set_status_header(200)->set_content_type('text/plain')->set_output('OK');
+    }
+
+    private function settle_paid_order(array $payment, $reference)
+    {
+        $order_id = (int) ($payment['order_id'] ?? 0);
+        $amount = (int) ($payment['amount'] ?? 0);
+        if ($order_id <= 0 || $amount <= 0) {
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $order = $this->db->where('order_id', $order_id)->limit(1)
+            ->get('sek_chat_order')->row_array();
+        $this->db->where('order_id', $order_id)->update('sek_chat_order', array(
+            'payment_status' => 'paid',
+            'paid_at' => $now,
+            'updated_at' => $now,
+        ));
+        $this->sek_ledger_model->post('order_payment', $order_id, array(
+            array('account' => 'escrow', 'debit' => $amount, 'credit' => 0),
+            array('account' => 'seller_payable', 'debit' => 0, 'credit' => $amount),
+        ), 'Pembayaran order #' . $order_id . ' (' . $reference . ')');
+        $this->db->insert('sek_invoice', array(
+            'invoice_no' => 'SKT-' . $order_id . '-' . gmdate('ymdHis'),
+            'order_id' => $order_id,
+            'amount' => $amount,
+            'currency' => 'IDR',
+            'issued_at' => $now,
+        ));
+        $this->load->library('sek_notifier');
+        if (is_array($order)) {
+            $this->sek_notifier->notify_user((int) $order['requester_user_id'], 'order_payment',
+                'Pembayaran diterima',
+                'Pembayaran order #' . $order_id . ' berhasil.',
+                array('kind' => 'chat_order_payment', 'order_id' => $order_id, 'status' => 'paid'));
+        }
+    }
+
+    /** Create a Duitku payment intent for an approved chat order. */
+    public function create($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->db->where('order_id', (int) $order_id)->limit(1)
+            ->get('sek_chat_order')->row_array();
+        if (!is_array($order)) {
+            $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
+            return;
+        }
+        if ((int) $order['requester_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat membayar.', 403);
+            return;
+        }
+        if ((string) $order['status'] !== 'disetujui') {
+            $this->api_response->error('unprocessable', 'Order belum disetujui.', 422);
+            return;
+        }
+        $amount = (int) ($order['driver_price'] ?? 0);
+        if ($amount <= 0) {
+            $amount = (int) ($order['requester_price'] ?? 0);
+        }
+        if ($amount <= 0) {
+            $this->api_response->error('unprocessable', 'Harga order belum ada.', 422);
+            return;
+        }
+        $merchant_code = (string) ($this->duitku['duitku_merchant_code'] ?? '');
+        $api_key = (string) ($this->duitku['duitku_api_key'] ?? '');
+        if ($merchant_code === '' || $api_key === '') {
+            $this->api_response->error('not_configured', 'Duitku merchant code/API key belum diatur.', 503);
+            return;
+        }
+        $existing = $this->sek_payment_model->for_order((int) $order_id);
+        if (is_array($existing) && (string) $existing['status'] === 'pending'
+            && !empty($existing['payment_url'])) {
+            $this->api_response->ok(array('payment' => $this->payment_payload($existing)));
+            return;
+        }
+
+        $body = $this->body();
+        $channel = is_array($body) && !empty($body['channel']) ? strtoupper(trim((string) $body['channel'])) : 'VA';
+        if (!preg_match('/^[A-Z0-9]{2}$/', $channel)) {
+            $channel = 'VA';
+        }
+        $device = $this->api_auth->device();
+        $email = '';
+        $user = $this->sek_user_model->find((int) $this->api_auth->user_id());
+        if (is_array($user) && !empty($user['email'])) {
+            $email = (string) $user['email'];
+        }
+        $merchant_order_id = 'SKT' . (int) $order_id . gmdate('ymdHis') . substr(bin2hex(random_bytes(2)), 0, 4);
+        $signature = hash_hmac('sha256',
+            $merchant_code . $merchant_order_id . $amount . $email . $channel, $api_key);
+        $payload = array(
+            'merchantCode' => $merchant_code,
+            'paymentAmount' => $amount,
+            'paymentMethod' => $channel,
+            'merchantOrderId' => $merchant_order_id,
+            'productDetails' => 'Order Sekitarin #' . (int) $order_id,
+            'email' => $email,
+            'customerVaName' => mb_substr((string) ($user['display_name'] ?? 'Sekitarin'), 0, 20),
+            'callbackUrl' => (string) $this->duitku['duitku_callback_url'],
+            'returnUrl' => (string) $this->duitku['duitku_return_url'],
+            'expiryPeriod' => 60,
+            'signature' => $signature,
+            'signatureVersion' => '2',
+        );
+        $response = $this->http_json((string) $this->duitku['duitku_inquiry_url'], $payload);
+        if (!is_array($response) || (string) ($response['statusCode'] ?? '') !== '00') {
+            $this->api_response->error('gateway_error',
+                (string) ($response['statusMessage'] ?? 'Gagal membuat pembayaran.'), 502);
+            return;
+        }
+        $payment_id = $this->sek_payment_model->create(array(
+            'order_id' => (int) $order_id,
+            'merchant_order_id' => $merchant_order_id,
+            'channel' => $channel,
+            'amount' => $amount,
+            'status' => 'pending',
+            'provider_reference' => isset($response['reference']) ? (string) $response['reference'] : NULL,
+            'payment_url' => isset($response['paymentUrl']) ? (string) $response['paymentUrl'] : NULL,
+            'va_number' => isset($response['vaNumber']) ? (string) $response['vaNumber'] : NULL,
+            'qr_string' => isset($response['qrString']) ? (string) $response['qrString'] : NULL,
+            'expires_at' => gmdate('Y-m-d H:i:s', time() + 3600),
+        ));
+        $payment = $this->sek_payment_model->find($payment_id);
+        $this->api_response->json(array('payment' => $this->payment_payload($payment)), 201);
+    }
+
+    public function show($payment_id = 0)
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $payment = $this->sek_payment_model->find((int) $payment_id);
+        if (!is_array($payment)) {
+            $this->api_response->error('not_found', 'Pembayaran tidak ditemukan.', 404);
+            return;
+        }
+        $order = $this->db->where('order_id', (int) ($payment['order_id'] ?? 0))->limit(1)
+            ->get('sek_chat_order')->row_array();
+        if (!is_array($order) || (int) $order['requester_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Tidak berhak melihat pembayaran ini.', 403);
+            return;
+        }
+        $this->api_response->ok(array('payment' => $this->payment_payload($payment)));
+    }
+
+    /** Static channel list; Duitku's project may restrict some channels. */
+    public function methods()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $this->api_response->ok(array('data' => array(
+            array('code' => 'VA', 'name' => 'Virtual Account'),
+            array('code' => 'QRIS', 'name' => 'QRIS'),
+            array('code' => 'OV', 'name' => 'OVO'),
+            array('code' => 'DA', 'name' => 'DANA'),
+            array('code' => 'SP', 'name' => 'ShopeePay'),
+        )));
+    }
+
+    private function payment_payload($payment)
+    {
+        if (!is_array($payment)) {
+            return NULL;
+        }
+        return array(
+            'payment_id' => (int) $payment['payment_id'],
+            'order_id' => $payment['order_id'] !== NULL ? (int) $payment['order_id'] : NULL,
+            'provider' => (string) $payment['provider'],
+            'channel' => $payment['channel'] !== NULL ? (string) $payment['channel'] : NULL,
+            'amount' => (int) $payment['amount'],
+            'status' => (string) $payment['status'],
+            'payment_url' => $payment['payment_url'] !== NULL ? (string) $payment['payment_url'] : NULL,
+            'va_number' => $payment['va_number'] !== NULL ? (string) $payment['va_number'] : NULL,
+            'qr_string' => $payment['qr_string'] !== NULL ? (string) $payment['qr_string'] : NULL,
+            'expires_at' => $this->utc($payment['expires_at']),
+            'paid_at' => $this->utc($payment['paid_at']),
+        );
+    }
+
+    private function http_json($url, array $payload)
+    {
+        $body = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (!function_exists('curl_init')) {
+            return NULL;
+        }
+        $ch = curl_init($url);
+        curl_setopt_array($ch, array(
+            CURLOPT_RETURNTRANSFER => TRUE,
+            CURLOPT_POST => TRUE,
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Content-Length: ' . strlen($body)),
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT => 20,
+        ));
+        $response = curl_exec($ch);
+        curl_close($ch);
+        if ($response === FALSE) {
+            return NULL;
+        }
+        $decoded = json_decode((string) $response, TRUE);
+        return is_array($decoded) ? $decoded : NULL;
+    }
+}

@@ -550,6 +550,24 @@ Every new menu must be added to `ops.xml` (or another group) **and** seeded into
 `sys_tenant_menu`, `sys_tenant_menu_access`, `app_role_menu` and
 `app_role_menu_access` in a migration, otherwise it never appears in the sidebar.
 
+## Payments (Duitku)
+
+- Credentials live only in `.env` (`DUITKU_ENV`, `DUITKU_MERCHANT_CODE`,
+  `DUITKU_API_KEY`, `DUITKU_CALLBACK_URL`) and are passed to the app container
+  by `docker-compose.yml`. Never commit the API key; `.env` stays ignored.
+- Public callback: `POST /api/v1/callback` (`Sek_payments::callback`). It
+  validates the Duitku HMAC-SHA256 signature (V2 and V1), stores every attempt
+  in `sek_payment_event` (including bad signatures), acknowledges unknown
+  orders with `200 OK`, and marks the payment paid only once.
+- On a paid callback the order gets `payment_status = paid`, an invoice row is
+  created and the ledger posts `escrow` debit / `seller_payable` credit.
+  `Sek_ledger_model::post()` refuses unbalanced entries.
+- Payment intents are created with `POST /api/v1/chat-orders/{id}/pay`
+  (requester only, order must be `disetujui`, amount = agreed price). It needs
+  the Duitku merchant code and returns `503` until configured.
+- No top-up or user-to-user balance: only pay-per-order escrow plus payable
+  balances. Do not add stored-value wallets without a BI-licensed partner.
+
 ## Trust & safety (orders, drivers, GPS)
 
 - **Verification consent:** identity submissions record `sek_consent` scope

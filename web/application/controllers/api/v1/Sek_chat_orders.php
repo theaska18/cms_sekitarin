@@ -980,6 +980,8 @@ class Sek_chat_orders extends Sek_api_base
             ),
             'distance_m' => (int) $order['distance_m'],
             'duration_s' => (int) $order['duration_s'],
+            'payment_status' => isset($order['payment_status']) ? (string) $order['payment_status'] : 'unpaid',
+            'paid_at' => isset($order['paid_at']) ? $this->utc($order['paid_at']) : NULL,
             'route_mismatch' => !empty($order['route_mismatch']),
             'client_distance_m' => isset($order['client_distance_m']) && $order['client_distance_m'] !== NULL
                 ? (int) $order['client_distance_m'] : NULL,
