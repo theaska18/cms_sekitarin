@@ -351,6 +351,26 @@ $lang['purpose'] = 'Purpose';
 $lang['page'] = 'Page';
 $lang['search'] = 'Search';
 
+$lang['admin_sek_payments'] = 'Payments';
+$lang['sek_payments_heading'] = 'Payments';
+$lang['sek_payments_description'] = 'Order payments processed through Duitku.';
+$lang['sek_payments_focus'] = 'Payment status, channel, callback log and ledger.';
+$lang['sek_payments_intro'] = 'Order payments via Duitku. Filter status, channel, order and date.';
+$lang['sek_payments_detail'] = 'Payment detail';
+$lang['sek_payments_info'] = 'Payment information';
+$lang['sek_payments_order'] = 'Order';
+$lang['sek_payments_requester'] = 'Requester';
+$lang['sek_payments_channel'] = 'Channel';
+$lang['sek_payments_amount'] = 'Amount';
+$lang['sek_payments_merchant_order'] = 'Merchant order';
+$lang['sek_payments_provider_ref'] = 'Reference';
+$lang['sek_payments_paid_at'] = 'Paid at';
+$lang['sek_payments_expires'] = 'Expires at';
+$lang['sek_payments_ledger'] = 'Ledger';
+$lang['sek_payments_no_ledger'] = 'No ledger entries for this payment yet.';
+$lang['sek_payments_events'] = 'Callback log';
+$lang['sek_payments_no_events'] = 'No callbacks yet.';
+
 $lang['admin_sek_business_verification'] = 'Business verification';
 $lang['sek_business_verification_description'] = 'Review driver and courier verification: vehicle registration, vehicle photo with plate, and a selfie with the vehicle.';
 $lang['sek_business_verification_focus'] = 'Submissions waiting for review, AI results, and full document images.';

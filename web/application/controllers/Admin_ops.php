@@ -429,6 +429,113 @@ class Admin_ops extends Admin
         redirect('/admin/ops/orders/' . (int) $order_id);
     }
 
+    // ---------------------------------------------------------------- payments
+
+    private function payments_config_filters()
+    {
+        return $this->filter_config('#ops-data-table', array(
+            array('type' => 'select', 'name' => 'status', 'label' => 'Status', 'options' => array(
+                'pending' => 'pending', 'paid' => 'paid', 'failed' => 'failed', 'expired' => 'expired',
+            )),
+            array('type' => 'text', 'name' => 'channel', 'label' => 'Channel'),
+            array('type' => 'text', 'name' => 'order_id', 'label' => 'Order ID'),
+        ));
+    }
+
+    private function payments_query($filters, $search = '', $length = NULL, $start = 0, $order = 'p.payment_id', $direction = 'DESC')
+    {
+        $this->db->select('p.*, o.requester_user_id, o.payment_status AS order_payment_status, '
+                . 'u.display_name AS requester_name, u.email AS requester_email')
+            ->from('sek_payment p')
+            ->join('sek_chat_order o', 'o.order_id = p.order_id', 'left')
+            ->join('sek_user u', 'u.user_id = o.requester_user_id', 'left');
+        $this->apply_date($filters, 'p.');
+        $status = $this->field($filters, 'status');
+        if ($status !== '') $this->db->where('p.status', $status);
+        $channel = $this->field($filters, 'channel');
+        if ($channel !== '') $this->db->where('p.channel', strtoupper($channel));
+        $order_id = $this->field($filters, 'order_id');
+        if ($order_id !== '') $this->db->where('p.order_id', (int) $order_id);
+        if ($search !== '') {
+            $this->db->group_start()
+                ->like('p.merchant_order_id', $search)->or_like('p.provider_reference', $search)
+                ->or_like('u.display_name', $search)->or_like('u.email', $search)
+                ->group_end();
+        }
+        if ($length === NULL) return (int) $this->db->count_all_results();
+        return $this->db->order_by($order, $direction)->limit((int) $length, (int) $start)->get()->result_array();
+    }
+
+    public function ops_payments()
+    {
+        if (!$this->access('sek_payments')) return;
+        $this->render_list('admin/ops/payments', 'sek_payments_heading', '/admin/ops/payments',
+            $this->payments_config_filters(),
+            array('ID', 'Order', 'Pemesan', 'Channel', 'Nominal', 'Status', 'Dibuat', ''),
+            array(
+                array('data' => 'payment_id', 'name' => 'p.payment_id', 'className' => 'whitespace-nowrap px-3 py-3 font-mono text-xs'),
+                array('data' => 'order_html', 'name' => 'p.order_id', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'requester_html', 'name' => 'u.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'channel', 'name' => 'p.channel', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'amount', 'name' => 'p.amount', 'type' => 'money', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'status_html', 'name' => 'p.status', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3'),
+                array('data' => 'created_at', 'name' => 'p.created_at', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'actions_html', 'name' => 'p.payment_id', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-right'),
+            ), '/admin/ops/payments/data');
+    }
+
+    public function ops_payments_data()
+    {
+        if (!$this->has_admin_menu_code('sek_payments')) { $this->datatable_server->error(403); return; }
+        $config = $this->payments_config_filters();
+        $filters = $this->finance_filter_panel->filters($config);
+        $this->datatable_server->respond(
+            array(1 => 'p.payment_id', 2 => 'p.order_id', 3 => 'u.display_name', 4 => 'p.channel',
+                5 => 'p.amount', 6 => 'p.status', 7 => 'p.created_at'),
+            function () use ($filters) { return $this->payments_query($filters); },
+            function ($search) use ($filters) { return $this->payments_query($filters, $search); },
+            function ($search, $length, $start, $order, $direction) use ($filters) {
+                $rows = $this->payments_query($filters, $search, $length, $start, $order, $direction);
+                foreach ($rows as &$row) {
+                    $row['status_html'] = $this->badge($row['status']);
+                    $row['order_html'] = $row['order_id'] !== NULL
+                        ? '<a class="underline" href="/admin/ops/orders/' . (int) $row['order_id'] . '">#' . (int) $row['order_id'] . '</a>'
+                        : '<span class="text-slate-400">—</span>';
+                    $row['requester_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['requester_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['requester_email'] ?? '') . '</div>';
+                    $row['actions_html'] = $this->action_menu('payment-' . (int) $row['payment_id'], array(
+                        '<a href="/admin/ops/payments/' . (int) $row['payment_id'] . '" role="menuitem" class="flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none">Lihat detail</a>',
+                    ));
+                }
+                unset($row);
+                return $rows;
+            },
+            array('max_length' => 200, 'default_order' => 'p.payment_id')
+        );
+    }
+
+    public function ops_payment($payment_id = 0)
+    {
+        if (!$this->access('sek_payments')) return;
+        $payment = $this->db->select('p.*, o.requester_user_id, o.status AS order_status, o.payment_status AS order_payment_status, '
+                . 'o.driver_account_id, u.display_name AS requester_name, u.email AS requester_email')
+            ->from('sek_payment p')
+            ->join('sek_chat_order o', 'o.order_id = p.order_id', 'left')
+            ->join('sek_user u', 'u.user_id = o.requester_user_id', 'left')
+            ->where('p.payment_id', (int) $payment_id)
+            ->limit(1)->get()->row_array();
+        if (!is_array($payment)) { show_404(); return; }
+        $events = $this->db->where('merchant_order_id', (string) $payment['merchant_order_id'])
+            ->order_by('event_id', 'DESC')->limit(50)->get('sek_payment_event')->result_array();
+        $ledger = $this->db->where('ref_type', 'order_payment')
+            ->where('ref_id', (int) $payment['order_id'])
+            ->order_by('entry_id', 'ASC')->get('sek_ledger_entry')->result_array();
+        $this->render_admin('admin/ops/payment_detail', 'sek_payments_heading', '/admin/ops/payments', array(
+            'ops_payment' => $payment,
+            'ops_events' => $events,
+            'ops_ledger' => $ledger,
+        ));
+    }
+
     // ---------------------------------------------------------------- AI queue
 
     private function ai_config_filters()

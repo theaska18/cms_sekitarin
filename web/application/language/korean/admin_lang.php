@@ -352,6 +352,26 @@ $lang['purpose'] = 'Purpose';
 $lang['page'] = 'Page';
 $lang['search'] = 'Search';
 
+$lang['admin_sek_payments'] = 'Payments';
+$lang['sek_payments_heading'] = 'Payments';
+$lang['sek_payments_description'] = 'Order payments processed through Duitku.';
+$lang['sek_payments_focus'] = 'Payment status, channel, callback log and ledger.';
+$lang['sek_payments_intro'] = 'Order payments via Duitku. Filter status, channel, order and date.';
+$lang['sek_payments_detail'] = 'Payment detail';
+$lang['sek_payments_info'] = 'Payment information';
+$lang['sek_payments_order'] = 'Order';
+$lang['sek_payments_requester'] = 'Requester';
+$lang['sek_payments_channel'] = 'Channel';
+$lang['sek_payments_amount'] = 'Amount';
+$lang['sek_payments_merchant_order'] = 'Merchant order';
+$lang['sek_payments_provider_ref'] = 'Reference';
+$lang['sek_payments_paid_at'] = 'Paid at';
+$lang['sek_payments_expires'] = 'Expires at';
+$lang['sek_payments_ledger'] = 'Ledger';
+$lang['sek_payments_no_ledger'] = 'No ledger entries for this payment yet.';
+$lang['sek_payments_events'] = 'Callback log';
+$lang['sek_payments_no_events'] = 'No callbacks yet.';
+
 $lang['admin_sek_business_verification'] = '비즈니스 인증';
 $lang['sek_business_verification_description'] = '기사 인증을 검토합니다: 차량 등록증, 번호판이 보이는 차량 사진, 차량과 함께 찍은 셀카.';
 $lang['sek_business_verification_focus'] = '검토 대기 중인 제출물, AI 결과, 전체 문서 이미지.';

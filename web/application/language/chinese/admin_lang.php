@@ -352,6 +352,26 @@ $lang['purpose'] = 'Purpose';
 $lang['page'] = 'Page';
 $lang['search'] = 'Search';
 
+$lang['admin_sek_payments'] = 'Payments';
+$lang['sek_payments_heading'] = 'Payments';
+$lang['sek_payments_description'] = 'Order payments processed through Duitku.';
+$lang['sek_payments_focus'] = 'Payment status, channel, callback log and ledger.';
+$lang['sek_payments_intro'] = 'Order payments via Duitku. Filter status, channel, order and date.';
+$lang['sek_payments_detail'] = 'Payment detail';
+$lang['sek_payments_info'] = 'Payment information';
+$lang['sek_payments_order'] = 'Order';
+$lang['sek_payments_requester'] = 'Requester';
+$lang['sek_payments_channel'] = 'Channel';
+$lang['sek_payments_amount'] = 'Amount';
+$lang['sek_payments_merchant_order'] = 'Merchant order';
+$lang['sek_payments_provider_ref'] = 'Reference';
+$lang['sek_payments_paid_at'] = 'Paid at';
+$lang['sek_payments_expires'] = 'Expires at';
+$lang['sek_payments_ledger'] = 'Ledger';
+$lang['sek_payments_no_ledger'] = 'No ledger entries for this payment yet.';
+$lang['sek_payments_events'] = 'Callback log';
+$lang['sek_payments_no_events'] = 'No callbacks yet.';
+
 $lang['admin_sek_business_verification'] = '企业认证';
 $lang['sek_business_verification_description'] = '审核司机和快递员的认证：车辆登记证、带车牌的车辆照片以及与车辆的合影。';
 $lang['sek_business_verification_focus'] = '待审核的申请、AI 结果和完整证件图片。';

@@ -351,6 +351,26 @@ $lang['purpose'] = 'Tujuan';
 $lang['page'] = 'Halaman';
 $lang['search'] = 'Cari';
 
+$lang['admin_sek_payments'] = 'Transaksi';
+$lang['sek_payments_heading'] = 'Transaksi';
+$lang['sek_payments_description'] = 'Pembayaran order melalui Duitku.';
+$lang['sek_payments_focus'] = 'Status pembayaran, channel, log callback, dan jurnal.';
+$lang['sek_payments_intro'] = 'Pembayaran order via Duitku. Filter status, channel, order, dan tanggal.';
+$lang['sek_payments_detail'] = 'Detail pembayaran';
+$lang['sek_payments_info'] = 'Informasi pembayaran';
+$lang['sek_payments_order'] = 'Order';
+$lang['sek_payments_requester'] = 'Pemesan';
+$lang['sek_payments_channel'] = 'Channel';
+$lang['sek_payments_amount'] = 'Nominal';
+$lang['sek_payments_merchant_order'] = 'Merchant order';
+$lang['sek_payments_provider_ref'] = 'Reference';
+$lang['sek_payments_paid_at'] = 'Dibayar';
+$lang['sek_payments_expires'] = 'Kedaluwarsa';
+$lang['sek_payments_ledger'] = 'Jurnal';
+$lang['sek_payments_no_ledger'] = 'Belum ada jurnal untuk pembayaran ini.';
+$lang['sek_payments_events'] = 'Log callback';
+$lang['sek_payments_no_events'] = 'Belum ada callback.';
+
 $lang['admin_sek_business_verification'] = 'Verifikasi Bisnis';
 $lang['sek_business_verification_description'] = 'Tinjau verifikasi driver dan kurir: STNK, foto kendaraan dengan plat, dan selfie bersama kendaraan.';
 $lang['sek_business_verification_focus'] = 'Pengajuan menunggu tinjauan, hasil AI, dan gambar dokumen lengkap.';

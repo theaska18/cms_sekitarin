@@ -567,6 +567,10 @@ Every new menu must be added to `ops.xml` (or another group) **and** seeded into
   the Duitku merchant code and returns `503` until configured.
 - No top-up or user-to-user balance: only pay-per-order escrow plus payable
   balances. Do not add stored-value wallets without a BI-licensed partner.
+- The CMS **Transaksi** menu (`sek_payments`) lists payments with status,
+  channel, order and date filters, and a detail page with the raw callback log
+  and ledger entries. Menu rows are seeded in
+  `20261204001600_sekitar_payments_menu.sql`.
 
 ## Trust & safety (orders, drivers, GPS)
 
