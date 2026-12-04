@@ -129,9 +129,6 @@ class Admin_areas extends Admin
             'areas_open_reports' => $ready ? $this->sek_area_model->count_open_reports() : 0,
             'areas_status_key' => is_string($flash) ? $flash : '',
             'areas_can_add' => $this->has_admin_access_code('sek_areas_add'),
-            'area_reports' => $this->db->table_exists('sek_area_report')
-                ? $this->sek_area_model->reports_for_area((int) $area['area_id'], 30)
-                : array(),
             'areas_can_update' => $this->has_admin_access_code('sek_areas_update'),
             'areas_can_delete' => $this->has_admin_access_code('sek_areas_delete'),
             'areas_can_assign' => $this->has_admin_access_code('sek_areas_assign'),
@@ -258,6 +255,9 @@ class Admin_areas extends Admin
             'area_businesses' => $businesses,
             'area_business_total' => $total,
             'area_business_search' => $search,
+            'area_reports' => $this->db->table_exists('sek_area_report')
+                ? $this->sek_area_model->reports_for_area((int) $area['area_id'], 30)
+                : array(),
             'area_page' => $page,
             'area_page_count' => $page_count,
             'areas_status_key' => is_string($flash) ? $flash : '',
