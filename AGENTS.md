@@ -517,8 +517,9 @@ routes under `/admin/ops/...`). It contains:
 - **Pesanan** (`sek_orders`) — chat order list/detail with route flags,
   `destination_reported`, cancel reason; force-cancel requires
   `sek_orders_update`.
-- **Verifikasi Bisnis** and **Blokir GPS** — moved here from Application; their
-  routes and access codes are unchanged.
+- **Verifikasi Identitas**, **Verifikasi Bisnis**, **Blokir GPS**, **Laporan
+  Akun**, **Area**, and **AI Configuration** — moved here from Application on
+  request; their routes and access codes are unchanged.
 - **Antrean AI** (`sek_ai_queue`) — queue status and retry; retry resets
   `available_at`.
 - **Antrean push** (`sek_push_queue`) — failed FCM deliveries and retry.

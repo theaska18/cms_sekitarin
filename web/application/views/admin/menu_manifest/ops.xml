@@ -28,6 +28,21 @@
         <access code="sek_orders_update" name="Force cancel order" />
     </menu>
 
+    <menu code="sek_verification"
+          name="Identity verification"
+          label_key="admin_sek_verification"
+          icon="badge-check"
+          route="/admin/application/verification"
+          module_key="sek_verification"
+          module_description_key="sek_verification_description"
+          module_focus_key="sek_verification_focus"
+          sort_order="3"
+          status="active">
+        <access code="sek_verification_add" name="Approve submission" />
+        <access code="sek_verification_update" name="Review or reject submission" />
+        <access code="sek_verification_revoke" name="Revoke verification" />
+    </menu>
+
     <menu code="sek_business_verification"
           name="Business verification"
           label_key="admin_sek_business_verification"
@@ -36,7 +51,7 @@
           module_key="sek_business_verification"
           module_description_key="sek_business_verification_description"
           module_focus_key="sek_business_verification_focus"
-          sort_order="3"
+          sort_order="4"
           status="active">
         <access code="sek_verification_update" name="Review or reject business verification" />
     </menu>
@@ -49,9 +64,38 @@
           module_key="sek_gps_blocks"
           module_description_key="sek_gps_blocks_description"
           module_focus_key="sek_gps_blocks_focus"
-          sort_order="4"
+          sort_order="5"
           status="active">
         <access code="sek_gps_blocks_update" name="Clear GPS block" />
+    </menu>
+
+    <menu code="sek_reports"
+          name="Account reports"
+          label_key="admin_sek_reports"
+          icon="flag"
+          route="/admin/application/reports"
+          module_key="sek_reports"
+          module_description_key="sek_reports_description"
+          module_focus_key="sek_reports_focus"
+          sort_order="6"
+          status="active">
+        <access code="sek_reports_update" name="Block or reactivate account" />
+    </menu>
+
+    <menu code="sek_areas"
+          name="Areas"
+          label_key="admin_sek_areas"
+          icon="building"
+          route="/admin/application/areas"
+          module_key="sek_areas"
+          module_description_key="sek_areas_description"
+          module_focus_key="sek_areas_focus"
+          sort_order="7"
+          status="active">
+        <access code="sek_areas_add" name="Add area" />
+        <access code="sek_areas_update" name="Edit area" />
+        <access code="sek_areas_delete" name="Delete area" />
+        <access code="sek_areas_assign" name="Lock or release a business" />
     </menu>
 
     <menu code="sek_ai_queue"
@@ -62,7 +106,7 @@
           module_key="sek_ai_queue"
           module_description_key="sek_ai_queue_description"
           module_focus_key="sek_ai_queue_focus"
-          sort_order="5"
+          sort_order="8"
           status="active">
         <access code="sek_ai_queue_update" name="Retry AI job" />
     </menu>
@@ -75,7 +119,7 @@
           module_key="sek_push_queue"
           module_description_key="sek_push_queue_description"
           module_focus_key="sek_push_queue_focus"
-          sort_order="6"
+          sort_order="9"
           status="active">
         <access code="sek_push_queue_update" name="Retry push" />
     </menu>
@@ -88,7 +132,7 @@
           module_key="sek_calls"
           module_description_key="sek_calls_description"
           module_focus_key="sek_calls_focus"
-          sort_order="7"
+          sort_order="10"
           status="active">
         <access code="sek_calls_update" name="Purge call diagnostics" />
     </menu>
@@ -101,7 +145,7 @@
           module_key="sek_reviews"
           module_description_key="sek_reviews_description"
           module_focus_key="sek_reviews_focus"
-          sort_order="8"
+          sort_order="11"
           status="active">
         <access code="sek_reviews_update" name="Hide or restore review" />
     </menu>
@@ -114,9 +158,22 @@
           module_key="sek_media_admin"
           module_description_key="sek_media_admin_description"
           module_focus_key="sek_media_admin_focus"
-          sort_order="9"
+          sort_order="12"
           status="active">
         <access code="sek_media_admin_update" name="Delete media" />
+    </menu>
+
+    <menu code="sek_ai_config"
+          name="AI configuration"
+          label_key="admin_sek_ai_config"
+          icon="sparkles"
+          route="/admin/application/ai"
+          module_key="sek_ai_config"
+          module_description_key="sek_ai_config_description"
+          module_focus_key="sek_ai_config_focus"
+          sort_order="13"
+          status="active">
+        <access code="sek_ai_config_update" name="Save AI configuration" />
     </menu>
 
     <menu code="sek_app_release"
@@ -127,7 +184,7 @@
           module_key="sek_app_release"
           module_description_key="sek_app_release_description"
           module_focus_key="sek_app_release_focus"
-          sort_order="10"
+          sort_order="14"
           status="active">
         <access code="sek_app_release_update" name="Publish app release" />
     </menu>
@@ -140,7 +197,7 @@
           module_key="sek_broadcast"
           module_description_key="sek_broadcast_description"
           module_focus_key="sek_broadcast_focus"
-          sort_order="11"
+          sort_order="15"
           status="active">
         <access code="sek_broadcast_update" name="Send broadcast" />
     </menu>

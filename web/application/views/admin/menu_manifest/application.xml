@@ -34,51 +34,10 @@
         <access code="app_role_tenant" name="Tenant Access" />
     </menu>
 
-    <menu code="sek_verification"
-          name="Identity verification"
-          label_key="admin_sek_verification"
-          icon="badge-check"
-          route="/admin/application/verification"
-          module_key="sek_verification"
-          module_description_key="sek_verification_description"
-          module_focus_key="sek_verification_focus"
-          sort_order="4"
-          status="active">
-        <access code="sek_verification_add" name="Approve submission" />
-        <access code="sek_verification_update" name="Review or reject submission" />
-        <access code="sek_verification_revoke" name="Revoke verification" />
-    </menu>
 
 
-    <menu code="sek_reports"
-          name="Account reports"
-          label_key="admin_sek_reports"
-          icon="flag"
-          route="/admin/application/reports"
-          module_key="sek_reports"
-          module_description_key="sek_reports_description"
-          module_focus_key="sek_reports_focus"
-          sort_order="5"
-          status="active">
-        <access code="sek_reports_update" name="Block or reactivate account" />
-    </menu>
 
 
-    <menu code="sek_areas"
-          name="Areas"
-          label_key="admin_sek_areas"
-          icon="building"
-          route="/admin/application/areas"
-          module_key="sek_areas"
-          module_description_key="sek_areas_description"
-          module_focus_key="sek_areas_focus"
-          sort_order="6"
-          status="active">
-        <access code="sek_areas_add" name="Add area" />
-        <access code="sek_areas_update" name="Edit area" />
-        <access code="sek_areas_delete" name="Delete area" />
-        <access code="sek_areas_assign" name="Lock or release a business" />
-    </menu>
 
     <menu code="app_user"
           name="User"
@@ -99,17 +58,5 @@
     </menu>
 
 
-    <menu code="sek_ai_config"
-          name="AI configuration"
-          label_key="admin_sek_ai_config"
-          icon="sparkles"
-          route="/admin/application/ai"
-          module_key="sek_ai_config"
-          module_description_key="sek_ai_config_description"
-          module_focus_key="sek_ai_config_focus"
-          sort_order="7"
-          status="active">
-        <access code="sek_ai_config_update" name="Save AI configuration" />
-    </menu>
 
 </menu-group>
