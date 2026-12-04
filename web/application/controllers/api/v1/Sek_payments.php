@@ -178,15 +178,11 @@ class Sek_payments extends Sek_api_base
             $email = (string) $user['email'];
         }
         $merchant_order_id = 'SKT' . (int) $order_id . gmdate('ymdHis') . substr(bin2hex(random_bytes(2)), 0, 4);
+        // Never silently switch the user's chosen channel: if DANA fails, say
+        // so and let the user pick another method.
         $candidates = array($channel);
-        foreach ($this->available_channels() as $candidate) {
-            $candidate = strtoupper((string) $candidate);
-            if ($candidate !== '' && !in_array($candidate, $candidates, TRUE)) {
-                $candidates[] = $candidate;
-            }
-        }
         $response = NULL;
-        $last_message = 'Gagal membuat pembayaran.';
+        $last_message = '';
         $chosen = $channel;
         $final_merchant_order_id = $merchant_order_id;
         foreach ($candidates as $index => $candidate) {
@@ -218,10 +214,16 @@ class Sek_payments extends Sek_api_base
                 $final_merchant_order_id = $attempt_order_id;
                 break;
             }
-            $last_message = (string) ($attempt['statusMessage'] ?? ($attempt['Message'] ?? $last_message));
+            if (is_array($attempt)) {
+                $last_message = (string) ($attempt['statusMessage'] ?? ($attempt['Message'] ?? ''));
+            }
         }
         if (!is_array($response)) {
-            $this->api_response->error('gateway_error', $last_message !== '' ? $last_message : 'Gagal membuat pembayaran.', 502);
+            if ($last_message === '') {
+                $last_message = 'Metode pembayaran ' . $channel
+                    . ' tidak tersedia saat ini. Silakan pilih metode lain.';
+            }
+            $this->api_response->error('gateway_error', $last_message, 502);
             return;
         }
         $channel = $chosen;
