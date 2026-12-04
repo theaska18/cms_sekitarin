@@ -332,6 +332,21 @@ Android screenshots and update the landing content:
 - Cosmetic map tiles in the CMS use the vendored Leaflet under
   `web/assets/vendor/leaflet/` with public Google road tiles (no API key).
 
+## PostgreSQL staging
+
+- A second database runs beside MySQL: `cms-pg` (PostGIS 16) on
+  `127.0.0.1:5434`, the staging app `cms-app-pg` on `127.0.0.1:8089`, and the
+  staging WebSocket `sekitar-ws-pg` on `127.0.0.1:8091`. Production MySQL and
+  `cms_sekitarin_app` are untouched.
+- Schema/data conversion lives in `tools/mysql_to_postgres.py`; generated SQL
+  in `database/postgres/`. Compatibility helpers are in
+  `database/postgres/compat.sql` and `application/helpers/geo_sql_helper.php`.
+- Keep shared model SQL working on both databases until cutover: use
+  `db_is_postgres()`, `geo_lat_expr()`/`geo_lng_expr()`, `db_ago_expr()` and
+  `db_upsert_row()` instead of new MySQL-only syntax.
+- The push worker (`tools/push_worker.php`) is still MySQL-only; staging does
+  not send FCM pushes yet.
+
 ## Project conventions
 
 - Application code is under `web/application/` (`controllers`, `models`,

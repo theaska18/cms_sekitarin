@@ -29,6 +29,11 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   Seeding massal mal/pasar kota besar dari OpenStreetMap memakai
   `tools/import_osm_areas.py` (Overpass + Photon, cek duplikat/overlap); saat ini
   ±298 area aktif untuk 20 kota besar.
+- PostgreSQL staging (2026-12-04): container `cms_sekitarin_pg` (PostGIS 16,
+  port 5434), app staging `cms_sekitarin_app_pg` (8089), WebSocket staging
+  `cms_sekitarin_ws_pg` (8091). Skema dan data dikonversi lewat
+  `tools/mysql_to_postgres.py`; MySQL produksi belum diubah. Push worker masih
+  MySQL-only.
 - Migration terbaru: `20261204000100_sekitar_areas.sql`, `20261126000100_add_finance_revision.sql`,
   `20261125000100_add_notification_feed_indexes.sql`,
   `20261119001600_unique_api_secret.sql`, dan

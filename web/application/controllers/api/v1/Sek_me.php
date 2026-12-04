@@ -63,7 +63,7 @@ class Sek_me extends Sek_api_base
         // Keep only recent diagnostics; do not use CI's DELETE offset limit
         // here (some database drivers interpret it as deleting the newest rows).
         $this->db->where('user_id', $user_id)
-            ->where('created_at < UTC_TIMESTAMP() - INTERVAL 3 DAY', NULL, FALSE)
+            ->where('created_at < ' . db_ago_expr(3, 'DAY'), NULL, FALSE)
             ->delete('sek_call_debug');
         $this->api_response->ok(array('status' => 'stored'));
     }

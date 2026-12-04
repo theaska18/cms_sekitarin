@@ -701,12 +701,12 @@ class Finance_transaction_store
     private function all_transactions_sql($tenant_id)
     {
         $sql = 'SELECT transaction_id,transaction_number,transaction_type,transaction_on,total_amount,currency_code,status,description,created_by,create_on,approval_request_id,tenant_id FROM fin_transaction WHERE tenant_id=? '
-            . 'UNION ALL SELECT sales_invoice_id,invoice_number,"sales_invoice",invoice_date,total_amount,currency_code,status,memo,created_by,create_on,NULL,tenant_id FROM fin_sales_invoice WHERE tenant_id=? '
-            . 'UNION ALL SELECT purchase_bill_id,bill_number,"purchase_bill",bill_date,total_amount,currency_code,status,memo,created_by,create_on,NULL,tenant_id FROM fin_purchase_bill WHERE tenant_id=? '
-            . 'UNION ALL SELECT customer_payment_id,payment_number,"customer_payment",payment_date,amount,currency_code,status,reference,created_by,create_on,NULL,tenant_id FROM fin_customer_payment WHERE tenant_id=? '
-            . 'UNION ALL SELECT supplier_payment_id,payment_number,"supplier_payment",payment_date,amount,currency_code,status,reference,created_by,create_on,NULL,tenant_id FROM fin_supplier_payment WHERE tenant_id=? '
-            . 'UNION ALL SELECT cash_transfer_id,transfer_number,"cash_transfer",transfer_date,from_amount,from_currency,status,memo,created_by,create_on,approval_request_id,tenant_id FROM fin_cash_transfer WHERE tenant_id=? '
-            . 'UNION ALL SELECT je.journal_entry_id,je.journal_number,je.source_type,je.journal_date,je.debit_total,s.base_currency,je.status,je.description,je.created_by,je.create_on,je.approval_request_id,je.tenant_id FROM fin_journal_entry je JOIN fin_settings s ON s.tenant_id=je.tenant_id WHERE je.tenant_id=? AND je.source_type IN ("manual","opening_balance")';
+            . 'UNION ALL SELECT sales_invoice_id,invoice_number,\'sales_invoice\',invoice_date,total_amount,currency_code,status,memo,created_by,create_on,NULL,tenant_id FROM fin_sales_invoice WHERE tenant_id=? '
+            . 'UNION ALL SELECT purchase_bill_id,bill_number,\'purchase_bill\',bill_date,total_amount,currency_code,status,memo,created_by,create_on,NULL,tenant_id FROM fin_purchase_bill WHERE tenant_id=? '
+            . 'UNION ALL SELECT customer_payment_id,payment_number,\'customer_payment\',payment_date,amount,currency_code,status,reference,created_by,create_on,NULL,tenant_id FROM fin_customer_payment WHERE tenant_id=? '
+            . 'UNION ALL SELECT supplier_payment_id,payment_number,\'supplier_payment\',payment_date,amount,currency_code,status,reference,created_by,create_on,NULL,tenant_id FROM fin_supplier_payment WHERE tenant_id=? '
+            . 'UNION ALL SELECT cash_transfer_id,transfer_number,\'cash_transfer\',transfer_date,from_amount,from_currency,status,memo,created_by,create_on,approval_request_id,tenant_id FROM fin_cash_transfer WHERE tenant_id=? '
+            . 'UNION ALL SELECT je.journal_entry_id,je.journal_number,je.source_type,je.journal_date,je.debit_total,s.base_currency,je.status,je.description,je.created_by,je.create_on,je.approval_request_id,je.tenant_id FROM fin_journal_entry je JOIN fin_settings s ON s.tenant_id=je.tenant_id WHERE je.tenant_id=? AND je.source_type IN (\'manual\',\'opening_balance\')';
         return array($sql, array_fill(0, 7, (int) $tenant_id));
     }
 }

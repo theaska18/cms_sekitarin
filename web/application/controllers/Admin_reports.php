@@ -50,7 +50,7 @@ class Admin_reports extends Admin
         if ($this->ready()) {
             $this->db->select(
                 'r.target_account_id, COUNT(*) AS total, '
-                . 'SUM(r.status = "open") AS open_count, '
+                . 'SUM(CASE WHEN r.status = \'open\' THEN 1 ELSE 0 END) AS open_count, '
                 . 'MAX(r.created_at) AS last_report, '
                 . 'a.display_name, a.handle, a.type_code, a.status AS account_status, '
                 . 'u.user_id, u.display_name AS owner_name, u.email, u.status AS user_status',
@@ -58,7 +58,7 @@ class Admin_reports extends Admin
             )->from('sek_report r')
                 ->join('sek_account a', 'a.account_id = r.target_account_id', 'inner')
                 ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
-                ->group_by('r.target_account_id')
+                ->group_by('r.target_account_id, a.display_name, a.handle, a.type_code, a.status, u.user_id, u.display_name, u.email, u.status', FALSE)
                 ->order_by('open_count', 'DESC', FALSE)
                 ->order_by('last_report', 'DESC', FALSE);
             if ($search !== '') {

@@ -8,7 +8,7 @@ class Sek_post_model extends CI_Model
     {
         return $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
                 . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id, '
-                . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng')
+                . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng')
             ->from('sek_post p')
             ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
@@ -93,7 +93,7 @@ class Sek_post_model extends CI_Model
         }
         $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
                 . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id, '
-                . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng')
+                . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng')
             ->from('sek_post p')
             ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
@@ -115,7 +115,7 @@ class Sek_post_model extends CI_Model
     {
         $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
                 . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id, '
-                . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng')
+                . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng')
             ->from('sek_post p')
             ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
@@ -138,7 +138,7 @@ class Sek_post_model extends CI_Model
     {
         $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
                 . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id, '
-                . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng')
+                . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng')
             ->from('sek_post p')
             ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
@@ -252,7 +252,7 @@ class Sek_post_model extends CI_Model
             ->from('sek_post_comment c')
             ->join('sek_user u', 'u.user_id = c.user_id', 'inner')
             ->join('sek_account a', 'a.account_id = c.account_id', 'left')
-            ->join('sek_account pa', 'pa.user_id = c.user_id AND pa.type_code = "personal"', 'left')
+            ->join('sek_account pa', 'pa.user_id = c.user_id AND pa.type_code = \'personal\'', 'left')
             ->where('c.post_id', (int) $post_id)
             ->where('c.deleted_at IS NULL', NULL, FALSE);
         if ($before_id !== NULL && (int) $before_id > 0) {

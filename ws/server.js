@@ -4,6 +4,7 @@ const http = require('http');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const mysql = require('mysql2/promise');
+const { Pool } = require('pg');
 
 const PORT = Number(process.env.PORT || 8090);
 const SECRET = String(process.env.WS_SECRET || '');
@@ -23,7 +24,28 @@ if (!SECRET) {
   process.exit(1);
 }
 
-const pool = mysql.createPool(DB);
+const DRIVER = String(process.env.DB_DRIVER || 'mysql').toLowerCase();
+const pool = DRIVER === 'postgres'
+  ? new Pool({
+      host: DB.host,
+      port: DB.port,
+      user: DB.user,
+      password: DB.password,
+      database: DB.database,
+      max: 5,
+    })
+  : mysql.createPool(DB);
+
+async function dbQuery(sql, params) {
+  if (DRIVER === 'postgres') {
+    let index = 0;
+    const text = sql.replace(/\?/g, () => '$' + (++index));
+    const result = await pool.query(text, params);
+    return result.rows;
+  }
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+}
 
 function hashToken(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -37,18 +59,19 @@ function safeEqual(left, right) {
 
 async function authenticate(token) {
   if (!token) return null;
-  const [rows] = await pool.execute(
+  const rows = await dbQuery(
     'SELECT d.user_id, u.display_name FROM sek_device d '
       + 'INNER JOIN sek_user u ON u.user_id = d.user_id '
       + 'WHERE d.access_token_hash = ? AND d.revoked_at IS NULL '
-      + 'AND d.access_expires_at > UTC_TIMESTAMP() AND u.status = "active" LIMIT 1',
+      + 'AND d.access_expires_at > ' + (DRIVER === 'postgres' ? "(NOW() AT TIME ZONE 'UTC')" : 'UTC_TIMESTAMP()')
+      + " AND u.status = 'active' LIMIT 1",
     [hashToken(token)]
   );
   return rows.length === 1 ? rows[0] : null;
 }
 
 async function isMember(conversationId, userId) {
-  const [rows] = await pool.execute(
+  const rows = await dbQuery(
     'SELECT 1 FROM sek_conversation_member WHERE conversation_id = ? AND user_id = ? '
       + 'AND left_at IS NULL LIMIT 1',
     [conversationId, userId]

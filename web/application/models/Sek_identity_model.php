@@ -416,9 +416,9 @@ class Sek_identity_model extends CI_Model
             ->where('documents_purged_at IS NULL', NULL, FALSE)
             ->where('(ktp_media_id IS NOT NULL OR selfie_media_id IS NOT NULL)', NULL, FALSE)
             ->where('('
-                . "(status = 'approved' AND reviewed_at <= UTC_TIMESTAMP() - INTERVAL " . (int) self::RETAIN_APPROVED_DAYS . " DAY)"
-                . " OR (status = 'rejected' AND reviewed_at <= UTC_TIMESTAMP() - INTERVAL " . (int) self::RETAIN_REJECTED_DAYS . " DAY)"
-                . " OR (status = 'pending' AND submitted_at <= UTC_TIMESTAMP() - INTERVAL " . (int) self::RETAIN_PENDING_DAYS . " DAY)"
+                . "(status = 'approved' AND reviewed_at <= " . db_ago_expr(self::RETAIN_APPROVED_DAYS, 'DAY') . ")"
+                . " OR (status = 'rejected' AND reviewed_at <= " . db_ago_expr(self::RETAIN_REJECTED_DAYS, 'DAY') . ")"
+                . " OR (status = 'pending' AND submitted_at <= " . db_ago_expr(self::RETAIN_PENDING_DAYS, 'DAY') . ")"
                 . ')', NULL, FALSE)
             ->get()
             ->result_array();
@@ -580,7 +580,7 @@ class Sek_identity_model extends CI_Model
         $this->apply_admin_filters($status, $search);
         return $this->db->select('v.*, u.email, u.display_name AS user_display_name, u.identity_status, '
                 . 'u.identity_verified_at, '
-                . '(SELECT COUNT(*) FROM sek_account a WHERE a.user_id = v.user_id AND a.status != "archived") AS account_count')
+                . '(SELECT COUNT(*) FROM sek_account a WHERE a.user_id = v.user_id AND a.status != \'archived\') AS account_count')
             ->from('sek_verification v')
             ->join('sek_user u', 'u.user_id = v.user_id', 'inner')
             ->order_by('v.submitted_at', 'DESC')
@@ -626,7 +626,7 @@ class Sek_identity_model extends CI_Model
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
             ->where('a.user_id', (int) $user_id)
             ->where('a.status !=', 'archived')
-            ->order_by('a.type_code = "personal"', 'DESC', FALSE)
+            ->order_by('a.type_code = \'personal\'', 'DESC', FALSE)
             ->get()
             ->result_array();
     }

@@ -60,7 +60,10 @@ class Sek_notification_model extends CI_Model
             ->where('read_at IS NULL', NULL, FALSE);
         if ($conversation_id !== NULL && (int) $conversation_id > 0) {
             $this->db->where(
-                "JSON_UNQUOTE(JSON_EXTRACT(data_json, '$.conversation_id')) = " . (int) $conversation_id,
+                (db_is_postgres()
+                    ? "(data_json::jsonb ->> 'conversation_id')::int = "
+                    : "JSON_UNQUOTE(JSON_EXTRACT(data_json, '$.conversation_id')) = ")
+                . (int) $conversation_id,
                 NULL,
                 FALSE
             );

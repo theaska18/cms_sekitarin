@@ -80,6 +80,86 @@ services:
       WS_SECRET: ${SEKITAR_WS_SECRET:?Set SEKITAR_WS_SECRET in .env}
       TZ: UTC
 
+  sekitar-ws-pg:
+    build:
+      context: ./ws
+    container_name: cms_sekitarin_ws_pg
+    depends_on:
+      cms-pg:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8091:8091"
+    restart: unless-stopped
+    environment:
+      PORT: 8091
+      DB_DRIVER: postgres
+      DB_HOST: cms-pg
+      DB_PORT: 5432
+      DB_NAME: ${CMS_PG_NAME:-cmsdb_sekitarin}
+      DB_USER: ${CMS_PG_USER:-cmsuser_sekitarin}
+      DB_PASSWORD: ${CMS_PG_PASSWORD:?Set CMS_PG_PASSWORD in .env}
+      WS_SECRET: ${SEKITAR_WS_SECRET:?Set SEKITAR_WS_SECRET in .env}
+      TZ: UTC
+
+  cms-app-pg:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cms_sekitarin_app_pg
+    depends_on:
+      cms-pg:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8089:80"
+    restart: unless-stopped
+    environment:
+      CI_ENV: production
+      CI_BASE_URL: ${CI_PG_BASE_URL:-http://localhost:8089/}
+      CMS_DB_DRIVER: postgre
+      CMS_DB_HOST: cms-pg
+      CMS_DB_PORT: 5432
+      CMS_DB_NAME: ${CMS_PG_NAME:-cmsdb_sekitarin}
+      CMS_DB_USER: ${CMS_PG_USER:-cmsuser_sekitarin}
+      CMS_DB_PASSWORD: ${CMS_PG_PASSWORD:?Set CMS_PG_PASSWORD in .env}
+      SEKITAR_WS_PUBLISH_URL: http://sekitar-ws-pg:8091/publish
+      SEKITAR_WS_SECRET: ${SEKITAR_WS_SECRET:?Set SEKITAR_WS_SECRET in .env}
+      SEKITAR_JITSI_URL: ${SEKITAR_JITSI_URL:-https://jitsi.ckamal.com}
+      SEKITAR_JITSI_APP_ID: ${SEKITAR_JITSI_APP_ID:-}
+      SEKITAR_JITSI_SECRET: ${SEKITAR_JITSI_SECRET:-}
+      SEKITAR_JITSI_DOMAIN: ${SEKITAR_JITSI_DOMAIN:-jitsi.ckamal.com}
+      SEKITAR_JITSI_AUDIENCE: ${SEKITAR_JITSI_AUDIENCE:-jitsi}
+      BACKUP_ENABLED: 0
+      TZ: UTC
+    volumes:
+      - ./web:/var/www/html
+      - app_cache_pg:/var/www/html/application/cache
+      - app_logs_pg:/var/www/html/application/logs
+      - ./docker/php/security.ini:/usr/local/etc/php/conf.d/zz-security.ini:ro
+
+  cms-pg:
+    image: postgis/postgis:16-3.4
+    container_name: cms_sekitarin_pg
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5434:5432"
+    environment:
+      POSTGRES_DB: ${CMS_PG_NAME:-cmsdb_sekitarin}
+      POSTGRES_USER: ${CMS_PG_USER:-cmsuser_sekitarin}
+      POSTGRES_PASSWORD: ${CMS_PG_PASSWORD:?Set CMS_PG_PASSWORD in .env}
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./database/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U ${CMS_PG_USER:-cmsuser_sekitarin} -d ${CMS_PG_NAME:-cmsdb_sekitarin}'
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
   cms-db:
     image: mysql:8.0
     container_name: cms_sekitarin_db
@@ -105,4 +185,7 @@ services:
 volumes:
   app_cache:
   app_logs:
+  app_cache_pg:
+  app_logs_pg:
   db_data:
+  pg_data:

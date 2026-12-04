@@ -193,11 +193,11 @@ class Sek_geocode extends Sek_api_base
     private function cache_put($key, $payload, $ttl)
     {
         $now = gmdate('Y-m-d H:i:s');
-        $this->db->replace('sek_geocode_cache', array(
+        db_upsert_row('sek_geocode_cache', array(
             'cache_key' => $key,
             'payload' => json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             'expires_at' => gmdate('Y-m-d H:i:s', time() + (int) $ttl),
             'created_at' => $now,
-        ));
+        ), array('cache_key'));
     }
 }

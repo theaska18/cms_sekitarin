@@ -2,9 +2,9 @@ FROM php:8.2-apache
 
 # CI3 uses mysqli by default; enable Apache overrides for the framework .htaccess files.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends default-mysql-client \
+    && apt-get install -y --no-install-recommends default-mysql-client postgresql-client libpq-dev \
     && rm -rf /var/lib/apt/lists/* \
-    && docker-php-ext-install mysqli pdo_mysql \
+    && docker-php-ext-install mysqli pdo_mysql pgsql pdo_pgsql \
     && a2enmod rewrite headers \
     && printf '%s\n' \
         '<Directory /var/www/html>' \

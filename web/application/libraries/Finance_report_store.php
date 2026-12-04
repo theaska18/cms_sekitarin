@@ -863,7 +863,7 @@ class Finance_report_store
                 . 'jl.currency_code,jl.debit_base_amount,jl.credit_base_amount '
                 . 'FROM fin_journal_entry je JOIN fin_journal_line jl ON jl.journal_entry_id=je.journal_entry_id AND jl.tenant_id=je.tenant_id '
                 . 'JOIN fin_account a ON a.account_id=jl.account_id AND a.tenant_id=jl.tenant_id '
-                . 'WHERE je.tenant_id=? AND je.status="posted"';
+                . 'WHERE je.tenant_id=? AND je.status=\'posted\'';
             $sql .= $this->date_filter('je.journal_date', $start, $end, $binds);
             if ($search !== '') {
                 $sql .= ' AND (je.journal_number LIKE ? OR a.account_code LIKE ? OR a.account_name LIKE ? OR jl.description LIKE ?)';
@@ -881,7 +881,7 @@ class Finance_report_store
                 . 'SUM(jl.debit_base_amount) AS cash_in,SUM(jl.credit_base_amount) AS cash_out '
                 . 'FROM fin_journal_entry je JOIN fin_journal_line jl ON jl.journal_entry_id=je.journal_entry_id AND jl.tenant_id=je.tenant_id '
                 . 'JOIN fin_cash_account ca ON ca.account_id=jl.account_id AND ca.tenant_id=jl.tenant_id '
-                . 'WHERE je.tenant_id=? AND je.status="posted"';
+                . 'WHERE je.tenant_id=? AND je.status=\'posted\'';
             $sql .= $this->date_filter('je.journal_date', $start, $end, $binds);
             if ($search !== '') {
                 $sql .= ' AND (ca.account_code LIKE ? OR ca.account_name LIKE ?)';
@@ -920,7 +920,7 @@ class Finance_report_store
                 . 'FROM fin_cash_account ca '
                 . 'INNER JOIN fin_account a ON a.account_id=ca.account_id AND a.tenant_id=ca.tenant_id '
                 . 'LEFT JOIN fin_journal_line jl ON jl.account_id=a.account_id AND jl.tenant_id=ca.tenant_id '
-                . 'LEFT JOIN fin_journal_entry je ON je.journal_entry_id=jl.journal_entry_id AND je.tenant_id=jl.tenant_id AND je.status="posted" '
+                . 'LEFT JOIN fin_journal_entry je ON je.journal_entry_id=jl.journal_entry_id AND je.tenant_id=jl.tenant_id AND je.status=\'posted\' '
                 . 'WHERE ca.tenant_id=?';
             $binds = array($start, $start, $end, $start, $end, $end, (int) $tenant_id);
             if ($search !== '') {
@@ -942,9 +942,9 @@ class Finance_report_store
                 . 'FROM fin_sales_invoice i JOIN fin_customer c ON c.customer_id=i.customer_id AND c.tenant_id=i.tenant_id '
                 . 'LEFT JOIN (SELECT a.tenant_id,a.sales_invoice_id,SUM(a.base_amount) AS paid FROM fin_customer_payment_allocation a '
                 . 'JOIN fin_customer_payment cp ON cp.tenant_id=a.tenant_id AND cp.customer_payment_id=a.customer_payment_id '
-                . 'WHERE cp.status="posted" GROUP BY a.tenant_id,a.sales_invoice_id) p '
+                . 'WHERE cp.status=\'posted\' GROUP BY a.tenant_id,a.sales_invoice_id) p '
                 . 'ON p.tenant_id=i.tenant_id AND p.sales_invoice_id=i.sales_invoice_id '
-                . 'WHERE i.tenant_id=? AND i.status="posted" AND (i.base_total_amount-COALESCE(p.paid,0)) <> 0';
+                . 'WHERE i.tenant_id=? AND i.status=\'posted\' AND (i.base_total_amount-COALESCE(p.paid,0)) <> 0';
             if ($end !== '') {
                 $sql .= ' AND i.invoice_date <= ?';
                 $binds[] = $end;
@@ -963,9 +963,9 @@ class Finance_report_store
                 . 'FROM fin_purchase_bill b JOIN fin_supplier s ON s.supplier_id=b.supplier_id AND s.tenant_id=b.tenant_id '
                 . 'LEFT JOIN (SELECT a.tenant_id,a.purchase_bill_id,SUM(a.base_amount) AS paid FROM fin_supplier_payment_allocation a '
                 . 'JOIN fin_supplier_payment sp ON sp.tenant_id=a.tenant_id AND sp.supplier_payment_id=a.supplier_payment_id '
-                . 'WHERE sp.status="posted" GROUP BY a.tenant_id,a.purchase_bill_id) p '
+                . 'WHERE sp.status=\'posted\' GROUP BY a.tenant_id,a.purchase_bill_id) p '
                 . 'ON p.tenant_id=b.tenant_id AND p.purchase_bill_id=b.purchase_bill_id '
-                . 'WHERE b.tenant_id=? AND b.status="posted" AND (b.base_total_amount-COALESCE(p.paid,0)) <> 0';
+                . 'WHERE b.tenant_id=? AND b.status=\'posted\' AND (b.base_total_amount-COALESCE(p.paid,0)) <> 0';
             if ($end !== '') {
                 $sql .= ' AND b.bill_date <= ?';
                 $binds[] = $end;
@@ -981,16 +981,16 @@ class Finance_report_store
         $type_filter = isset($types[$report]) ? $types[$report] : array();
         $net_expression = 'SUM(jl.debit_base_amount-jl.credit_base_amount)';
         if ($report === 'profit_loss') {
-            $net_expression = 'SUM(CASE WHEN a.account_type="revenue" THEN jl.credit_base_amount-jl.debit_base_amount ELSE jl.debit_base_amount-jl.credit_base_amount END)';
+            $net_expression = 'SUM(CASE WHEN a.account_type=\'revenue\' THEN jl.credit_base_amount-jl.debit_base_amount ELSE jl.debit_base_amount-jl.credit_base_amount END)';
         } elseif ($report === 'balance_sheet') {
-            $net_expression = 'SUM(CASE WHEN a.account_type="asset" THEN jl.debit_base_amount-jl.credit_base_amount ELSE jl.credit_base_amount-jl.debit_base_amount END)';
+            $net_expression = 'SUM(CASE WHEN a.account_type=\'asset\' THEN jl.debit_base_amount-jl.credit_base_amount ELSE jl.credit_base_amount-jl.debit_base_amount END)';
         }
         $sql = 'SELECT a.account_id,a.account_code,a.account_name,a.account_type,'
             . 'SUM(jl.debit_base_amount) AS debit_total,SUM(jl.credit_base_amount) AS credit_total,'
             . $net_expression . ' AS net_debit '
             . 'FROM fin_journal_entry je JOIN fin_journal_line jl ON jl.journal_entry_id=je.journal_entry_id AND jl.tenant_id=je.tenant_id '
             . 'JOIN fin_account a ON a.account_id=jl.account_id AND a.tenant_id=jl.tenant_id '
-            . 'WHERE je.tenant_id=? AND je.status="posted"';
+            . 'WHERE je.tenant_id=? AND je.status=\'posted\'';
         if ($report === 'balance_sheet') {
             if ($end !== '') {
                 $sql .= ' AND je.journal_date <= ?';

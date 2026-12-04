@@ -47,7 +47,9 @@ class Sek_area_model extends CI_Model
             if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
                 return NULL;
             }
-            $coords[] = sprintf('%.7F %.7F', $lat, $lng);
+            $coords[] = db_is_postgres()
+                ? sprintf('%.7F %.7F', $lng, $lat)
+                : sprintf('%.7F %.7F', $lat, $lng);
         }
         $unique = array_unique($coords);
         if (count($unique) < 3) {
@@ -96,14 +98,16 @@ class Sek_area_model extends CI_Model
         if (!is_array($row)) {
             return FALSE;
         }
-        return (int) $row['is_valid'] === 1 && (float) $row['area'] > 0;
+        $valid = $row['is_valid'];
+        $is_valid = $valid === TRUE || $valid === 't' || $valid === '1' || $valid === 1;
+        return $is_valid && (float) $row['area'] > 0;
     }
 
     /** Active areas that would collide with the submitted polygon. */
     public function conflicts($wkt, $exclude_id = 0)
     {
         $sql = 'SELECT area_id, name FROM sek_area '
-            . 'WHERE status = "active" AND area_id <> ? '
+            . 'WHERE status = \'active\' AND area_id <> ? '
             . 'AND (ST_Overlaps(polygon, ST_GeomFromText(?, 4326)) '
             . 'OR ST_Contains(polygon, ST_GeomFromText(?, 4326)) '
             . 'OR ST_Contains(ST_GeomFromText(?, 4326), polygon))';
@@ -115,10 +119,10 @@ class Sek_area_model extends CI_Model
     {
         return $this->db->query(
             'SELECT a.account_id, a.display_name, a.handle, a.type_code, a.avatar_media_id, '
-            . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng '
+            . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng '
             . 'FROM sek_account a '
             . 'INNER JOIN sek_account_location l ON l.account_id = a.account_id '
-            . 'WHERE a.status = "active" AND a.type_code <> "personal" '
+            . 'WHERE a.status = \'active\' AND a.type_code <> \'personal\' '
             . 'AND ST_Intersects(ST_GeomFromText(?, 4326), l.location) '
             . 'ORDER BY a.display_name ASC LIMIT ?',
             array($wkt, (int) $limit)
@@ -130,7 +134,7 @@ class Sek_area_model extends CI_Model
         $row = $this->db->query(
             'SELECT COUNT(*) AS total FROM sek_account a '
             . 'INNER JOIN sek_account_location l ON l.account_id = a.account_id '
-            . 'WHERE a.status = "active" AND a.type_code <> "personal" '
+            . 'WHERE a.status = \'active\' AND a.type_code <> \'personal\' '
             . 'AND ST_Intersects(ST_GeomFromText(?, 4326), l.location)',
             array($wkt)
         )->row_array();
@@ -141,8 +145,8 @@ class Sek_area_model extends CI_Model
     {
         $sql = 'SELECT a.area_id, a.name, a.type, a.anchor_mode, a.country_name, a.country_code, '
             . 'a.region_name, a.city_name, a.district_name, a.status, a.created_at, a.updated_at, '
-            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = "active") AS business_count '
-            . 'FROM sek_area a WHERE a.status = "active"';
+            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\') AS business_count '
+            . 'FROM sek_area a WHERE a.status = \'active\'';
         $params = array();
         if ($search !== '') {
             $sql .= ' AND (a.name LIKE ? OR a.city_name LIKE ? OR a.region_name LIKE ? '
@@ -166,7 +170,7 @@ class Sek_area_model extends CI_Model
 
     public function count_admin($search = '', $type = '')
     {
-        $sql = 'SELECT COUNT(*) AS total FROM sek_area a WHERE a.status = "active"';
+        $sql = 'SELECT COUNT(*) AS total FROM sek_area a WHERE a.status = \'active\'';
         $params = array();
         if ($search !== '') {
             $sql .= ' AND a.name LIKE ?';
@@ -184,8 +188,8 @@ class Sek_area_model extends CI_Model
     {
         $row = $this->db->query(
             'SELECT a.*, ST_AsGeoJSON(a.polygon) AS polygon_geojson, '
-            . 'ST_X(a.anchor) AS anchor_lat, ST_Y(a.anchor) AS anchor_lng, '
-            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = "active") AS business_count '
+            . geo_lat_expr('a.anchor') . ' AS anchor_lat, ' . geo_lng_expr('a.anchor') . ' AS anchor_lng, '
+            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\') AS business_count '
             . 'FROM sek_area a WHERE a.area_id = ? LIMIT 1',
             array((int) $area_id)
         )->row_array();
@@ -210,7 +214,7 @@ class Sek_area_model extends CI_Model
             . 'status, created_by, created_at, updated_at) '
             . 'VALUES (?, ?, ?, ?, ?, ?, ?, ST_GeomFromText(?, 4326), '
             . ($manual ? 'ST_SRID(POINT(?, ?), 4326)' : 'NULL') . ', ?, ?, ?, ?, ?, '
-            . '"active", ?, ?, ?)',
+            . '\'active\', ?, ?, ?)',
             array_merge(
                 array(
                     (string) $data['name'],
@@ -294,7 +298,7 @@ class Sek_area_model extends CI_Model
     {
         $this->db->query(
             'UPDATE sek_area SET anchor = ST_SRID(POINT((min_lng + max_lng) / 2, (min_lat + max_lat) / 2), 4326) '
-            . 'WHERE area_id = ? AND anchor_mode = "auto"',
+            . 'WHERE area_id = ? AND anchor_mode = \'auto\'',
             array((int) $area_id)
         );
     }
@@ -338,7 +342,7 @@ class Sek_area_model extends CI_Model
         if ((int) $account['area_locked'] === 1) {
             return (int) $account['area_id'] > 0 ? (int) $account['area_id'] : NULL;
         }
-        $location = $this->db->select('ST_X(location) AS lat, ST_Y(location) AS lng')
+        $location = $this->db->select(geo_lat_expr('location') . ' AS lat, ' . geo_lng_expr('location') . ' AS lng')
             ->where('account_id', $account_id)
             ->limit(1)
             ->get('sek_account_location')
@@ -355,7 +359,7 @@ class Sek_area_model extends CI_Model
     public function containing_area_id($lat, $lng)
     {
         $row = $this->db->query(
-            'SELECT area_id FROM sek_area WHERE status = "active" '
+            'SELECT area_id FROM sek_area WHERE status = \'active\' '
             . 'AND ST_Intersects(polygon, ST_SRID(POINT(?, ?), 4326)) '
             . 'ORDER BY ST_Area(polygon) ASC LIMIT 1',
             array((float) $lng, (float) $lat)
@@ -378,7 +382,7 @@ class Sek_area_model extends CI_Model
             'SELECT a.account_id FROM sek_account a '
             . 'INNER JOIN sek_account_location l ON l.account_id = a.account_id '
             . 'INNER JOIN sek_area ar ON ar.area_id = ? '
-            . 'WHERE a.status = "active" AND a.type_code <> "personal" AND a.area_locked = 0 AND a.area_excluded = 0 '
+            . 'WHERE a.status = \'active\' AND a.type_code <> \'personal\' AND a.area_locked = 0 AND a.area_excluded = 0 '
             . 'AND ST_Intersects(ar.polygon, l.location)',
             array($area_id)
         )->result_array();
@@ -452,12 +456,12 @@ class Sek_area_model extends CI_Model
         $sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, '
             . 'a.avatar_media_id, a.unit_label, a.area_locked, a.area_excluded, a.is_online, a.is_active, a.active_until, '
             . 'a.verified_at, t.label_id, t.label_en, u.identity_status, '
-            . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng '
+            . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng '
             . 'FROM sek_account a '
             . 'INNER JOIN sek_account_location l ON l.account_id = a.account_id '
             . 'LEFT JOIN sek_account_type t ON t.type_code = a.type_code '
             . 'INNER JOIN sek_user u ON u.user_id = a.user_id '
-            . 'WHERE a.area_id = ? AND a.status = "active"';
+            . 'WHERE a.area_id = ? AND a.status = \'active\'';
         $params = array((int) $area_id);
         if ($search !== '') {
             $sql .= ' AND (a.display_name LIKE ? OR a.handle LIKE ? OR a.unit_label LIKE ?)';
@@ -474,7 +478,7 @@ class Sek_area_model extends CI_Model
 
     public function count_businesses($area_id, $search = '')
     {
-        $sql = 'SELECT COUNT(*) AS total FROM sek_account a WHERE a.area_id = ? AND a.status = "active"';
+        $sql = 'SELECT COUNT(*) AS total FROM sek_account a WHERE a.area_id = ? AND a.status = \'active\'';
         $params = array((int) $area_id);
         if ($search !== '') {
             $sql .= ' AND (a.display_name LIKE ? OR a.handle LIKE ? OR a.unit_label LIKE ?)';
@@ -497,8 +501,8 @@ class Sek_area_model extends CI_Model
         $direction = strtoupper($direction) === 'DESC' ? 'DESC' : 'ASC';
         $sql = 'SELECT a.area_id, a.name, a.type, a.anchor_mode, a.country_name, a.country_code, '
             . 'a.region_name, a.city_name, a.district_name, a.status, a.created_at, a.updated_at, '
-            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = "active") AS business_count '
-            . 'FROM sek_area a WHERE a.status = "active"';
+            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\') AS business_count '
+            . 'FROM sek_area a WHERE a.status = \'active\'';
         $params = array();
         if ($search !== '') {
             $sql .= ' AND (a.name LIKE ? OR a.city_name LIKE ? OR a.region_name LIKE ? '
@@ -649,12 +653,12 @@ class Sek_area_model extends CI_Model
                 );
             }
         }
-        $this->db->replace('sek_geocode_cache', array(
+        db_upsert_row('sek_geocode_cache', array(
             'cache_key' => $key,
             'payload' => json_encode($admin, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             'expires_at' => gmdate('Y-m-d H:i:s', time() + 86400 * 30),
             'created_at' => gmdate('Y-m-d H:i:s'),
-        ));
+        ), array('cache_key'));
         return $admin;
     }
 
@@ -691,10 +695,10 @@ class Sek_area_model extends CI_Model
         $lng_delta = $radius / (111320.0 * max(0.01, cos(deg2rad($lat))));
         return $this->db->query(
             'SELECT a.area_id, a.name, a.type, ST_AsGeoJSON(a.polygon) AS polygon_geojson, '
-            . 'ST_X(a.anchor) AS anchor_lat, ST_Y(a.anchor) AS anchor_lng, '
-            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = "active") AS business_count '
+            . geo_lat_expr('a.anchor') . ' AS anchor_lat, ' . geo_lng_expr('a.anchor') . ' AS anchor_lng, '
+            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\') AS business_count '
             . 'FROM sek_area a '
-            . 'WHERE a.status = "active" '
+            . 'WHERE a.status = \'active\' '
             . 'AND a.max_lat >= ? AND a.min_lat <= ? AND a.max_lng >= ? AND a.min_lng <= ? '
             . 'ORDER BY a.area_id DESC LIMIT ?',
             array(

@@ -139,7 +139,7 @@ class User_store
             $sort = 'user_code';
         }
         $direction = strtoupper($direction) === 'DESC' ? 'DESC' : 'ASC';
-        $this->db->select('u.user_id, u.tenant_id, t.tenant_code, t.tenant_name, u.user_code, u.username AS user_name, u.full_name, r.role_name, e.employee_name, u.block_flag, (u.access_api_flag = 1 AND u.api_secret IS NOT NULL AND u.api_secret <> "") AS api_secret_present')
+        $this->db->select('u.user_id, u.tenant_id, t.tenant_code, t.tenant_name, u.user_code, u.username AS user_name, u.full_name, r.role_name, e.employee_name, u.block_flag, (u.access_api_flag = 1 AND u.api_secret IS NOT NULL AND u.api_secret <> \'\') AS api_secret_present')
             ->from('app_user u')->join('app_role r', 'r.role_id = u.role_id AND r.tenant_id = u.tenant_id', 'left')
             ->join('hr_employee e', 'e.employee_id = u.employee_id AND e.tenant_id = u.tenant_id', 'left')
             ->join('sys_tenant t', 't.tenant_id = u.tenant_id', 'inner')

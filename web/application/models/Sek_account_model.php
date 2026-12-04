@@ -59,12 +59,12 @@ class Sek_account_model extends CI_Model
                 . '(SELECT p.updated_at FROM sek_account_presence p WHERE p.account_id = a.account_id) AS presence_updated_at, '
                 . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = a.user_id AND d.revoked_at IS NULL) AS device_seen_at, u.identity_status, ')
             ->from('sek_account a')
-            ->join('sek_account_member m', 'm.account_id = a.account_id AND m.status = "active"', 'inner')
+            ->join('sek_account_member m', 'm.account_id = a.account_id AND m.status = \'active\'', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
             ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
             ->where('m.user_id', (int) $user_id)
             ->where('a.status !=', 'archived')
-            ->order_by('a.type_code = "personal"', 'DESC', FALSE)
+            ->order_by('a.type_code = \'personal\'', 'DESC', FALSE)
             ->order_by('a.created_at', 'ASC')
             ->get()
             ->result_array();
@@ -86,10 +86,10 @@ class Sek_account_model extends CI_Model
     {
         $row = $this->db->select('a.account_id')
             ->from('sek_account a')
-            ->join('sek_account_member m', 'm.account_id = a.account_id AND m.status = "active"', 'inner')
+            ->join('sek_account_member m', 'm.account_id = a.account_id AND m.status = \'active\'', 'inner')
             ->where('m.user_id', (int) $user_id)
             ->where('a.status', 'active')
-            ->order_by('a.type_code = "personal"', 'DESC', FALSE)
+            ->order_by('a.type_code = \'personal\'', 'DESC', FALSE)
             ->order_by('a.created_at', 'ASC')
             ->limit(1)
             ->get()
@@ -121,7 +121,7 @@ class Sek_account_model extends CI_Model
         if ($scope !== NULL) {
             $this->db->where('a.handle_scope', (string) $scope);
         }
-        return $this->db->order_by('a.type_code = "personal"', 'DESC', FALSE)
+        return $this->db->order_by('a.type_code = \'personal\'', 'DESC', FALSE)
             ->limit(1)
             ->get()
             ->row_array();
@@ -138,7 +138,7 @@ class Sek_account_model extends CI_Model
             ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
             ->where('a.handle', $this->normalize_handle($handle))
             ->where('a.status', 'active')
-            ->order_by('a.type_code = "personal"', 'DESC', FALSE)
+            ->order_by('a.type_code = \'personal\'', 'DESC', FALSE)
             ->limit(10)
             ->get()
             ->result_array();
@@ -253,8 +253,9 @@ class Sek_account_model extends CI_Model
         $result = $this->db->query(
             'INSERT INTO sek_account_location (account_id, location, address, source, updated_at) '
             . 'VALUES (?, ST_SRID(POINT(?, ?), 4326), ?, ?, ?) '
-            . 'ON DUPLICATE KEY UPDATE location = VALUES(location), address = VALUES(address), '
-            . 'source = VALUES(source), updated_at = VALUES(updated_at)',
+            . (db_is_postgres()
+                ? 'ON CONFLICT (account_id) DO UPDATE SET location = EXCLUDED.location, address = EXCLUDED.address, source = EXCLUDED.source, updated_at = EXCLUDED.updated_at'
+                : 'ON DUPLICATE KEY UPDATE location = VALUES(location), address = VALUES(address), source = VALUES(source), updated_at = VALUES(updated_at)'),
             array(
                 (int) $account_id,
                 (float) $lng,
@@ -273,7 +274,7 @@ class Sek_account_model extends CI_Model
 
     public function location($account_id)
     {
-        return $this->db->select('ST_X(location) AS lat, ST_Y(location) AS lng, address, source, updated_at')
+        return $this->db->select(geo_lat_expr('location') . ' AS lat, ' . geo_lng_expr('location') . ' AS lng, address, source, updated_at')
             ->where('account_id', (int) $account_id)
             ->limit(1)
             ->get('sek_account_location')
@@ -348,7 +349,7 @@ class Sek_account_model extends CI_Model
             ->from('sek_account_member m')
             ->join('sek_user u', 'u.user_id = m.user_id', 'inner')
             ->where('m.account_id', (int) $account_id)
-            ->order_by('m.role = "owner"', 'DESC', FALSE)
+            ->order_by('m.role = \'owner\'', 'DESC', FALSE)
             ->order_by('m.created_at', 'ASC')
             ->get()
             ->result_array();
@@ -429,7 +430,7 @@ class Sek_account_model extends CI_Model
 
     public function presence($account_id)
     {
-        return $this->db->select('p.account_id, ST_X(p.location) AS lat, ST_Y(p.location) AS lng, '
+        return $this->db->select('p.account_id, ' . geo_lat_expr('p.location') . ' AS lat, ' . geo_lng_expr('p.location') . ' AS lng, '
                 . 'p.accuracy_m, p.heading, p.speed_mps, p.is_online, p.updated_at')
             ->where('p.account_id', (int) $account_id)
             ->limit(1)
@@ -444,8 +445,9 @@ class Sek_account_model extends CI_Model
         $this->db->query(
             'INSERT INTO sek_account_presence (account_id, location, accuracy_m, heading, speed_mps, is_online, updated_at) '
             . 'VALUES (?, ST_SRID(POINT(?, ?), 4326), ?, ?, ?, 1, ?) '
-            . 'ON DUPLICATE KEY UPDATE location = VALUES(location), accuracy_m = VALUES(accuracy_m), '
-            . 'heading = VALUES(heading), speed_mps = VALUES(speed_mps), is_online = 1, updated_at = VALUES(updated_at)',
+            . (db_is_postgres()
+                ? 'ON CONFLICT (account_id) DO UPDATE SET location = EXCLUDED.location, accuracy_m = EXCLUDED.accuracy_m, heading = EXCLUDED.heading, speed_mps = EXCLUDED.speed_mps, is_online = 1, updated_at = EXCLUDED.updated_at'
+                : 'ON DUPLICATE KEY UPDATE location = VALUES(location), accuracy_m = VALUES(accuracy_m), heading = VALUES(heading), speed_mps = VALUES(speed_mps), is_online = 1, updated_at = VALUES(updated_at)'),
             array(
                 (int) $account_id,
                 (float) $lng,
@@ -484,16 +486,16 @@ class Sek_account_model extends CI_Model
 
         $place_sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, a.area_id, a.unit_label, a.avatar_media_id, '
             . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.service_radius_m, t.label_id, t.label_en, u.identity_status, '
-            . 'ST_X(l.location) AS lat, ST_Y(l.location) AS lng, '
-            . sprintf($distance_sql, 'l') . ' AS distance_m, "place" AS source, NULL AS last_seen_at '
+            . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng, '
+            . sprintf($distance_sql, 'l') . ' AS distance_m, \'place\' AS source, NULL AS last_seen_at '
             . 'FROM sek_account a '
             . 'INNER JOIN sek_account_type t ON t.type_code = a.type_code '
             . 'INNER JOIN sek_user u ON u.user_id = a.user_id '
             . 'INNER JOIN sek_account_location l ON l.account_id = a.account_id '
-            . 'WHERE a.status = "active" AND a.type_code <> "personal" '
+            . 'WHERE a.status = \'active\' AND a.type_code <> \'personal\' '
             . 'AND ' . sprintf($distance_sql, 'l') . ' <= ?';
         if (!$include_realtime) {
-            $place_sql .= ' AND a.location_mode = "fixed"';
+            $place_sql .= ' AND a.location_mode = \'fixed\'';
         }
         $params = array_merge($base, $base, array((int) $radius_m));
         if ($types) {
@@ -509,14 +511,14 @@ class Sek_account_model extends CI_Model
 
         $presence_sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, a.area_id, a.unit_label, a.avatar_media_id, '
             . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.service_radius_m, t.label_id, t.label_en, u.identity_status, '
-            . 'ST_X(p.location) AS lat, ST_Y(p.location) AS lng, '
-            . sprintf($distance_sql, 'p') . ' AS distance_m, "live" AS source, p.updated_at AS last_seen_at '
+            . geo_lat_expr('p.location') . ' AS lat, ' . geo_lng_expr('p.location') . ' AS lng, '
+            . sprintf($distance_sql, 'p') . ' AS distance_m, \'live\' AS source, p.updated_at AS last_seen_at '
             . 'FROM sek_account a '
             . 'INNER JOIN sek_account_type t ON t.type_code = a.type_code '
             . 'INNER JOIN sek_user u ON u.user_id = a.user_id '
             . 'INNER JOIN sek_account_presence p ON p.account_id = a.account_id '
-            . 'WHERE a.status = "active" AND t.allows_presence = 1 AND p.is_online = 1 '
-            . 'AND p.updated_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE) '
+            . 'WHERE a.status = \'active\' AND t.allows_presence = 1 AND p.is_online = 1 '
+            . 'AND p.updated_at >= ' . db_ago_expr(5, 'MINUTE') . ' '
             . 'AND ' . sprintf($distance_sql, 'p') . ' <= ?';
         $presence_params = array_merge($base, $base, array((int) $radius_m));
         if ($types) {
@@ -581,7 +583,7 @@ class Sek_account_model extends CI_Model
             . 'UNION ALL '
             . 'SELECT account_id, ST_Distance_Sphere(location, ST_SRID(POINT(?, ?), 4326)) AS distance_m '
             . 'FROM sek_account_presence '
-            . 'WHERE is_online = 1 AND updated_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE) '
+            . 'WHERE is_online = 1 AND updated_at >= ' . db_ago_expr(5, 'MINUTE') . ' '
             . 'AND ST_Distance_Sphere(location, ST_SRID(POINT(?, ?), 4326)) <= ? '
             . ') AS nearby GROUP BY account_id ORDER BY distance_m ASC LIMIT ?',
             array(
@@ -613,7 +615,7 @@ class Sek_account_model extends CI_Model
             . 'WHERE ST_Distance_Sphere(location, ST_SRID(POINT(?, ?), 4326)) <= ? '
             . 'UNION '
             . 'SELECT account_id FROM sek_account_presence '
-            . 'WHERE is_online = 1 AND updated_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE) '
+            . 'WHERE is_online = 1 AND updated_at >= ' . db_ago_expr(5, 'MINUTE') . ' '
             . 'AND ST_Distance_Sphere(location, ST_SRID(POINT(?, ?), 4326)) <= ? '
             . 'LIMIT ?',
             array(

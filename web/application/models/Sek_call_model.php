@@ -77,11 +77,11 @@ class Sek_call_model extends CI_Model
 
     public function hide($call_id, $user_id)
     {
-        $this->db->replace('sek_call_hidden', array(
+        db_upsert_row('sek_call_hidden', array(
             'call_id' => (int) $call_id,
             'user_id' => (int) $user_id,
             'hidden_at' => gmdate('Y-m-d H:i:s'),
-        ));
+        ), array('call_id', 'user_id'));
         return TRUE;
     }
 
@@ -89,9 +89,11 @@ class Sek_call_model extends CI_Model
     {
         $now = gmdate('Y-m-d H:i:s');
         $this->db->query(
-            'INSERT IGNORE INTO sek_call_hidden (call_id, user_id, hidden_at) '
+            (db_is_postgres() ? 'INSERT INTO ' : 'INSERT IGNORE INTO ')
+            . 'sek_call_hidden (call_id, user_id, hidden_at) '
             . 'SELECT call_id, ?, ? FROM sek_call '
-            . 'WHERE scope = "direct" AND (caller_user_id = ? OR callee_user_id = ?)',
+            . 'WHERE scope = \'direct\' AND (caller_user_id = ? OR callee_user_id = ?)'
+            . (db_is_postgres() ? ' ON CONFLICT (call_id, user_id) DO NOTHING' : ''),
             array((int) $user_id, $now, (int) $user_id, (int) $user_id)
         );
         return TRUE;
@@ -119,8 +121,7 @@ class Sek_call_model extends CI_Model
         $rows = $this->db->where('scope', 'direct')
             ->where('status', 'answered')
             ->where(
-                'COALESCE(last_activity_at, answered_at, created_at) < UTC_TIMESTAMP() - INTERVAL '
-                . $seconds . ' SECOND',
+                'COALESCE(last_activity_at, answered_at, created_at) < ' . db_ago_expr($seconds, 'SECOND'),
                 NULL,
                 FALSE
             )
@@ -148,7 +149,7 @@ class Sek_call_model extends CI_Model
         $seconds = max(10, (int) $seconds);
         $rows = $this->db->where('scope', 'direct')
             ->where('status', 'ringing')
-            ->where('created_at < UTC_TIMESTAMP() - INTERVAL ' . $seconds . ' SECOND', NULL, FALSE)
+            ->where('created_at < ' . db_ago_expr($seconds, 'SECOND'), NULL, FALSE)
             ->get('sek_call')
             ->result_array();
         if (!$rows) {
@@ -175,7 +176,7 @@ class Sek_call_model extends CI_Model
         $hours = max(1, (int) $hours);
         $rows = $this->db->where('scope', 'group')
             ->where('status', 'active')
-            ->where('created_at < UTC_TIMESTAMP() - INTERVAL ' . $hours . ' HOUR', NULL, FALSE)
+            ->where('created_at < ' . db_ago_expr($hours, 'HOUR'), NULL, FALSE)
             ->get('sek_call')
             ->result_array();
         if (!$rows) {
@@ -193,7 +194,7 @@ class Sek_call_model extends CI_Model
     public function recent_by_caller($user_id, $seconds = 60)
     {
         return (int) $this->db->where('caller_user_id', (int) $user_id)
-            ->where('created_at > UTC_TIMESTAMP() - INTERVAL ' . max(1, (int) $seconds) . ' SECOND', NULL, FALSE)
+            ->where('created_at > ' . db_ago_expr(max(1, (int) $seconds), 'SECOND'), NULL, FALSE)
             ->count_all_results('sek_call');
     }
 

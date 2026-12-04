@@ -29,7 +29,7 @@ class Sek_chat_model extends CI_Model
                 . 'pa.handle AS personal_handle, pa.avatar_media_id AS personal_avatar_media_id')
             ->from('sek_conversation_member m')
             ->join('sek_user u', 'u.user_id = m.user_id', 'inner')
-            ->join('sek_account pa', 'pa.user_id = m.user_id AND pa.type_code = "personal"', 'left')
+            ->join('sek_account pa', 'pa.user_id = m.user_id AND pa.type_code = \'personal\'', 'left')
             ->where('m.conversation_id', (int) $conversation_id);
         if ($active_only) {
             $this->db->where('m.left_at IS NULL', NULL, FALSE);
@@ -44,7 +44,7 @@ class Sek_chat_model extends CI_Model
                 . 'pa.handle AS personal_handle, pa.avatar_media_id AS personal_avatar_media_id')
             ->from('sek_conversation_member m')
             ->join('sek_user u', 'u.user_id = m.user_id', 'inner')
-            ->join('sek_account pa', 'pa.user_id = m.user_id AND pa.type_code = "personal"', 'left')
+            ->join('sek_account pa', 'pa.user_id = m.user_id AND pa.type_code = \'personal\'', 'left')
             ->where('m.conversation_id', (int) $conversation_id)
             ->where('m.user_id', (int) $user_id)
             ->limit(1)
@@ -321,7 +321,9 @@ class Sek_chat_model extends CI_Model
         }
         return $this->db->query(
             'INSERT INTO sek_message_reaction (message_id, user_id, reaction, created_at) VALUES (?, ?, ?, ?) '
-            . 'ON DUPLICATE KEY UPDATE reaction = VALUES(reaction), created_at = VALUES(created_at)',
+            . (db_is_postgres()
+                ? 'ON CONFLICT (message_id, user_id) DO UPDATE SET reaction = EXCLUDED.reaction, created_at = EXCLUDED.created_at'
+                : 'ON DUPLICATE KEY UPDATE reaction = VALUES(reaction), created_at = VALUES(created_at)'),
             array((int) $message_id, (int) $user_id, (string) $reaction, gmdate('Y-m-d H:i:s'))
         );
     }
@@ -356,7 +358,9 @@ class Sek_chat_model extends CI_Model
     {
         return $this->db->query(
             'INSERT INTO sek_message_hidden (message_id, user_id, hidden_at) VALUES (?, ?, ?) '
-            . 'ON DUPLICATE KEY UPDATE hidden_at = VALUES(hidden_at)',
+            . (db_is_postgres()
+                ? 'ON CONFLICT (message_id, user_id) DO UPDATE SET hidden_at = EXCLUDED.hidden_at'
+                : 'ON DUPLICATE KEY UPDATE hidden_at = VALUES(hidden_at)'),
             array((int) $message_id, (int) $user_id, gmdate('Y-m-d H:i:s'))
         );
     }
@@ -367,7 +371,7 @@ class Sek_chat_model extends CI_Model
             return array();
         }
         $rows = $this->db->select('message_id, COUNT(*) AS delivered_count, '
-                . 'SUM(read_at IS NOT NULL) AS read_count')
+                . 'SUM(CASE WHEN read_at IS NOT NULL THEN 1 ELSE 0 END) AS read_count')
             ->where_in('message_id', array_map('intval', $message_ids))
             ->group_by('message_id')
             ->get('sek_message_receipt')
@@ -393,7 +397,9 @@ class Sek_chat_model extends CI_Model
             'INSERT INTO sek_message_receipt (message_id, user_id, delivered_at) '
             . 'SELECT message_id, ?, ? FROM sek_message '
             . 'WHERE conversation_id = ? AND sender_user_id <> ? AND message_id IN (' . implode(',', array_fill(0, count($message_ids), '?')) . ') '
-            . 'ON DUPLICATE KEY UPDATE delivered_at = COALESCE(delivered_at, VALUES(delivered_at))',
+            . (db_is_postgres()
+                ? 'ON CONFLICT (message_id, user_id) DO UPDATE SET delivered_at = COALESCE(sek_message_receipt.delivered_at, EXCLUDED.delivered_at)'
+                : 'ON DUPLICATE KEY UPDATE delivered_at = COALESCE(delivered_at, VALUES(delivered_at))'),
             array_merge(array((int) $user_id, $now, (int) $conversation_id, (int) $user_id), $message_ids)
         );
     }
@@ -467,7 +473,9 @@ class Sek_chat_model extends CI_Model
             'INSERT INTO sek_message_receipt (message_id, user_id, delivered_at, read_at) '
             . 'SELECT message_id, ?, ?, ? FROM sek_message '
             . 'WHERE conversation_id = ? AND sender_user_id <> ? AND message_id <= ? AND message_id > ? '
-            . 'ON DUPLICATE KEY UPDATE delivered_at = VALUES(delivered_at), read_at = VALUES(read_at)',
+            . (db_is_postgres()
+                ? 'ON CONFLICT (message_id, user_id) DO UPDATE SET delivered_at = EXCLUDED.delivered_at, read_at = EXCLUDED.read_at'
+                : 'ON DUPLICATE KEY UPDATE delivered_at = VALUES(delivered_at), read_at = VALUES(read_at)'),
             array((int) $user_id, $now, $now, (int) $conversation_id, (int) $user_id, (int) $message_id, $previous)
         );
         return TRUE;
@@ -478,8 +486,9 @@ class Sek_chat_model extends CI_Model
         return $this->db->query(
             'INSERT INTO sek_live_location (conversation_id, user_id, location, accuracy_m, expires_at, updated_at) '
             . 'VALUES (?, ?, ST_SRID(POINT(?, ?), 4326), ?, ?, ?) '
-            . 'ON DUPLICATE KEY UPDATE location = VALUES(location), accuracy_m = VALUES(accuracy_m), '
-            . 'expires_at = VALUES(expires_at), updated_at = VALUES(updated_at)',
+            . (db_is_postgres()
+                ? 'ON CONFLICT (conversation_id, user_id) DO UPDATE SET location = EXCLUDED.location, accuracy_m = EXCLUDED.accuracy_m, expires_at = EXCLUDED.expires_at, updated_at = EXCLUDED.updated_at'
+                : 'ON DUPLICATE KEY UPDATE location = VALUES(location), accuracy_m = VALUES(accuracy_m), expires_at = VALUES(expires_at), updated_at = VALUES(updated_at)'),
             array(
                 (int) $conversation_id,
                 (int) $user_id,
@@ -494,7 +503,7 @@ class Sek_chat_model extends CI_Model
 
     public function live_locations($conversation_id)
     {
-        return $this->db->select('l.user_id, ST_X(l.location) AS lat, ST_Y(l.location) AS lng, '
+        return $this->db->select('l.user_id, ' . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng, '
                 . 'l.accuracy_m, l.expires_at, l.updated_at, u.display_name')
             ->from('sek_live_location l')
             ->join('sek_user u', 'u.user_id = l.user_id', 'inner')
