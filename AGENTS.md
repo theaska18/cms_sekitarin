@@ -595,6 +595,15 @@ must match the entity that actually operates the service.
   (`payout_clearing → bank`). Orders switch `payout_status`
   pending → requested → paid. Duitku disbursement is not wired yet; do not
   mark a payout paid before the bank transfer is confirmed.
+- **Overview finance cards** (`/admin/ops/overview`, `Admin_ops::finance_summary`):
+  show Duitku cash, user balance, payouts in process and commission
+  (`duitku − user − payouts`). The Duitku figure comes from the disbursement
+  `checkbalance` API only when `DUITKU_DISBURSEMENT_USER_ID`,
+  `DUITKU_DISBURSEMENT_EMAIL` and `DUITKU_DISBURSEMENT_SECRET_KEY` are set
+  (cached 2 minutes in `web/data/duitku_balance.json`); otherwise it is an
+  estimate (`paid payments − paid payouts`) and the badge reads **Estimasi**.
+  Never derive the commission locally in a view: it must come from this
+  summary so the number matches the ledger.
 
 ## Trust & safety (orders, drivers, GPS)
 

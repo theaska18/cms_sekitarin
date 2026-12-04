@@ -241,7 +241,140 @@ class Admin_ops extends Admin
                 'push_failed' => $count('sek_push_queue', array('status' => 'failed')),
             ),
             'ops_recent_orders' => $recent,
+            'ops_finance' => $this->finance_summary(),
         ));
+    }
+
+    // ----------------------------------------------------------- finance cards
+
+    /**
+     * Cash view: what Duitku holds, what users can still withdraw, what is
+     * already queued for payout, and the commission left after both.
+     */
+    private function finance_summary()
+    {
+        $summary = array(
+            'duitku' => 0,
+            'duitku_live' => FALSE,
+            'user_available' => 0,
+            'payout_processing' => 0,
+            'payout_paid' => 0,
+            'commission' => 0,
+            'ledger_commission' => 0,
+        );
+        if (!$this->db->table_exists('sek_payment')) {
+            return $summary;
+        }
+
+        // Money that actually arrived from the payment gateway.
+        $row = $this->db->select('COALESCE(SUM(amount),0) AS total', FALSE)
+            ->where('status', 'paid')
+            ->get('sek_payment')->row_array();
+        $received = is_array($row) ? (int) $row['total'] : 0;
+
+        // Money already transferred out; the rest is still at Duitku.
+        if ($this->db->table_exists('sek_payout')) {
+            $row = $this->db->select(
+                "COALESCE(SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END),0) AS paid, "
+                . "COALESCE(SUM(CASE WHEN status IN ('pending','processing','requested') THEN amount ELSE 0 END),0) AS processing",
+                FALSE
+            )->get('sek_payout')->row_array();
+            $summary['payout_paid'] = is_array($row) ? (int) $row['paid'] : 0;
+            $summary['payout_processing'] = is_array($row) ? (int) $row['processing'] : 0;
+        }
+
+        // Driver balance that has not been requested yet.
+        if ($this->db->table_exists('sek_chat_order')) {
+            $row = $this->db->select(
+                'COALESCE(SUM(COALESCE(driver_price,requester_price,0) - platform_fee),0) AS total',
+                FALSE
+            )->where('status', 'selesai')
+                ->where('payment_status', 'paid')
+                ->where('payout_status', 'pending')
+                ->get('sek_chat_order')->row_array();
+            $summary['user_available'] = is_array($row) ? (int) $row['total'] : 0;
+        }
+
+        if ($this->db->table_exists('sek_ledger_entry')) {
+            $row = $this->db->select(
+                'COALESCE(SUM(credit),0) - COALESCE(SUM(debit),0) AS total', FALSE
+            )->where('account_code', 'platform_revenue')
+                ->get('sek_ledger_entry')->row_array();
+            $summary['ledger_commission'] = is_array($row) ? (int) $row['total'] : 0;
+        }
+
+        $live = $this->duitku_balance();
+        if ($live !== NULL) {
+            $summary['duitku'] = (int) round($live);
+            $summary['duitku_live'] = TRUE;
+        } else {
+            // No disbursement credentials: estimate the gateway cash position.
+            $summary['duitku'] = $received - $summary['payout_paid'];
+        }
+        $summary['commission'] = $summary['duitku']
+            - $summary['user_available']
+            - $summary['payout_processing'];
+        return $summary;
+    }
+
+    /**
+     * Real Duitku balance, only available when the disbursement feature is
+     * enabled. Cached for two minutes so the dashboard stays fast.
+     */
+    private function duitku_balance()
+    {
+        $user_id = trim((string) getenv('DUITKU_DISBURSEMENT_USER_ID'));
+        $email = trim((string) getenv('DUITKU_DISBURSEMENT_EMAIL'));
+        $secret = trim((string) getenv('DUITKU_DISBURSEMENT_SECRET_KEY'));
+        if ($user_id === '' || $email === '' || $secret === '') {
+            return NULL;
+        }
+        $cache_file = FCPATH . 'data/duitku_balance.json';
+        if (is_file($cache_file)) {
+            $cached = json_decode((string) @file_get_contents($cache_file), TRUE);
+            if (is_array($cached) && isset($cached['at'], $cached['balance'])
+                && time() - (int) $cached['at'] < 120) {
+                return (float) $cached['balance'];
+            }
+        }
+        $this->config->load('duitku', TRUE);
+        $duitku = (array) $this->config->item('duitku');
+        $base = ($duitku['duitku_env'] ?? 'sandbox') === 'production'
+            ? 'https://passport.duitku.com/webapi/api/disbursement/checkbalance'
+            : 'https://sandbox.duitku.com/webapi/api/disbursement/checkbalance';
+        $timestamp = (int) round(microtime(true) * 1000);
+        $payload = array(
+            'userId' => (int) $user_id,
+            'email' => $email,
+            'timestamp' => $timestamp,
+            'signature' => hash('sha256', $email . $timestamp . $secret),
+        );
+        $handle = curl_init($base);
+        curl_setopt_array($handle, array(
+            CURLOPT_POST => TRUE,
+            CURLOPT_POSTFIELDS => json_encode($payload),
+            CURLOPT_HTTPHEADER => array('Content-Type: application/json'),
+            CURLOPT_RETURNTRANSFER => TRUE,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_TIMEOUT => 6,
+        ));
+        $body = curl_exec($handle);
+        $status = (int) curl_getinfo($handle, CURLINFO_HTTP_CODE);
+        curl_close($handle);
+        if ($body === FALSE || $status !== 200) {
+            return NULL;
+        }
+        $decoded = json_decode((string) $body, TRUE);
+        if (!is_array($decoded) || (string) ($decoded['responseCode'] ?? '') !== '00'
+            || !isset($decoded['balance'])) {
+            return NULL;
+        }
+        $balance = (float) $decoded['balance'];
+        @file_put_contents($cache_file, json_encode(array(
+            'at' => time(),
+            'balance' => $balance,
+        )));
+        return $balance;
     }
     // ------------------------------------------------------------------ orders
 

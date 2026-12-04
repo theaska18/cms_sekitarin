@@ -29,6 +29,12 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   Seeding massal mal/pasar kota besar dari OpenStreetMap memakai
   `tools/import_osm_areas.py` (Overpass + Photon, cek duplikat/overlap); saat ini
   ±298 area aktif untuk 20 kota besar.
+- Ringkasan CMS (2026-12-04): halaman **Overview** punya kartu keuangan —
+  saldo Duitku (live dari API disbursement bila kredensial diisi, selain itu
+  estimasi `pembayaran lunas - pencairan dibayar`), saldo user siap cair,
+  saldo pencairan yang diproses, dan komisi
+  (`saldo Duitku - saldo user - saldo pencairan`). Angka dihitung di
+  `Admin_ops::finance_summary()`.
 - PostgreSQL production (2026-12-04): `cms_sekitarin_pg` (PostGIS 16, 5434)
   melayani `cms_sekitarin_app_pg` (8089) dan WebSocket publik
   `cms_sekitarin_ws` (8090). Push PG: `tools/push_worker_pg.php`; backup PG
