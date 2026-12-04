@@ -180,7 +180,8 @@ class Sek_chat_orders extends Sek_api_base
             . 'da.is_online AS driver_online, da.verified_at AS driver_verified_at, '
             . 'da.business_verify_status AS driver_business_verify_status, '
             . 'du.identity_status AS driver_identity_status, '
-            . '(SELECT sp.channel FROM sek_payment sp WHERE sp.order_id = o.order_id ORDER BY sp.payment_id DESC LIMIT 1) AS payment_channel '
+            . '(SELECT sp.channel FROM sek_payment sp WHERE sp.order_id = o.order_id ORDER BY sp.payment_id DESC LIMIT 1) AS payment_channel, '
+            . '(SELECT sp.status FROM sek_payment sp WHERE sp.order_id = o.order_id ORDER BY sp.payment_id DESC LIMIT 1) AS payment_record_status '
             . 'FROM sek_chat_order o '
             . 'LEFT JOIN sek_account ra ON ra.account_id = o.requester_account_id '
             . 'LEFT JOIN sek_account da ON da.account_id = o.driver_account_id '
@@ -935,7 +936,8 @@ class Sek_chat_orders extends Sek_api_base
     private function find($order_id)
     {
         return $this->db->select('o.*, a.vehicle_plate AS driver_vehicle_plate, a.location_block_until AS driver_location_block_until, '
-                . '(SELECT sp.channel FROM sek_payment sp WHERE sp.order_id = o.order_id ORDER BY sp.payment_id DESC LIMIT 1) AS payment_channel')
+                . '(SELECT sp.channel FROM sek_payment sp WHERE sp.order_id = o.order_id ORDER BY sp.payment_id DESC LIMIT 1) AS payment_channel, '
+                . '(SELECT sp.status FROM sek_payment sp WHERE sp.order_id = o.order_id ORDER BY sp.payment_id DESC LIMIT 1) AS payment_record_status')
             ->from('sek_chat_order o')
             ->join('sek_account a', 'a.account_id = o.driver_account_id', 'left')
             ->where('o.order_id', (int) $order_id)
@@ -1028,6 +1030,8 @@ class Sek_chat_orders extends Sek_api_base
             'payment_status' => isset($order['payment_status']) ? (string) $order['payment_status'] : 'unpaid',
             'payment_channel' => isset($order['payment_channel']) && $order['payment_channel'] !== NULL
                 ? (string) $order['payment_channel'] : NULL,
+            'payment_record_status' => isset($order['payment_record_status']) && $order['payment_record_status'] !== NULL
+                ? (string) $order['payment_record_status'] : NULL,
             'paid_at' => isset($order['paid_at']) ? $this->utc($order['paid_at']) : NULL,
             'route_mismatch' => !empty($order['route_mismatch']),
             'client_distance_m' => isset($order['client_distance_m']) && $order['client_distance_m'] !== NULL

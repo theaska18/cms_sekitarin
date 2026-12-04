@@ -123,13 +123,6 @@ class Sek_payments extends Sek_api_base
             'currency' => 'IDR',
             'issued_at' => $now,
         ));
-        $this->load->library('sek_notifier');
-        if (is_array($order)) {
-            $this->sek_notifier->notify_user((int) $order['requester_user_id'], 'order_payment',
-                'Pembayaran diterima',
-                'Pembayaran order #' . $order_id . ' berhasil.',
-                array('kind' => 'chat_order_payment', 'order_id' => $order_id, 'status' => 'paid'));
-        }
     }
 
     /** Create a Duitku payment intent for an approved chat order. */
@@ -345,10 +338,16 @@ class Sek_payments extends Sek_api_base
             $this->sek_realtime->publish_user($user_id, 'chat_order.updated', $payload);
         }
         $this->load->library('sek_notifier');
+        $methods = array(
+            'BC' => 'BCA VA', 'OV' => 'OVO', 'DA' => 'DANA', 'SP' => 'ShopeePay',
+            'LA' => 'LinkAja', 'NQ' => 'Nobu QRIS',
+        );
+        $code = isset($payment['channel']) ? strtoupper((string) $payment['channel']) : '';
+        $method = isset($methods[$code]) ? $methods[$code] : ($code !== '' ? $code : 'pembayaran');
         $title = $status === 'paid' ? 'Pembayaran diterima' : 'Pembayaran gagal';
         $body = $status === 'paid'
-            ? 'Pembayaran order #' . $order_id . ' berhasil.'
-            : 'Pembayaran order #' . $order_id . ' gagal. Silakan coba lagi.';
+            ? 'Pembayaran order #' . $order_id . ' via ' . $method . ' berhasil.'
+            : 'Pembayaran order #' . $order_id . ' via ' . $method . ' gagal. Silakan coba lagi.';
         foreach ($recipients as $user_id) {
             $this->sek_notifier->notify_user($user_id, 'order_payment', $title, $body, array(
                 'kind' => 'chat_order_payment',
