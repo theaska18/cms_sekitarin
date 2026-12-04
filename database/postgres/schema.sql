@@ -752,6 +752,7 @@ CREATE TABLE "sek_account" (
   "cover_media_id" bigint,
   "area_id" bigint,
   "unit_label" varchar(60),
+  "vehicle_plate" varchar(20),
   "area_locked" smallint NOT NULL DEFAULT 0,
   "area_excluded" smallint NOT NULL DEFAULT 0,
   "phone" varchar(32),

@@ -369,6 +369,9 @@ class Sek_accounts extends Sek_api_base
             'address' => isset($body['address']) ? trim((string) $body['address']) : NULL,
             'service_radius_m' => $radius,
             'location_mode' => $location_mode,
+            'vehicle_plate' => isset($body['vehicle_plate'])
+                ? strtoupper(preg_replace('/[^A-Za-z0-9 ]+/', '', trim((string) $body['vehicle_plate'])))
+                : NULL,
             'lat' => (float) $location['lat'],
             'lng' => (float) $location['lng'],
             'source' => 'manual',
@@ -421,6 +424,16 @@ class Sek_accounts extends Sek_api_base
         }
 
         $fields = array();
+        $is_driver = strpos((string) $account['type_code'], 'driver_') === 0
+            || (string) $account['type_code'] === 'courier';
+        if ($is_driver && array_key_exists('vehicle_plate', $body)) {
+            $plate = strtoupper(preg_replace('/[^A-Za-z0-9 ]+/', '', trim((string) $body['vehicle_plate'])));
+            if ($plate !== '' && (mb_strlen($plate) < 3 || mb_strlen($plate) > 20)) {
+                $this->api_response->error('validation_error', 'Plat nomor tidak valid (3–20 karakter).', 422);
+                return;
+            }
+            $fields['vehicle_plate'] = $plate !== '' ? $plate : NULL;
+        }
         foreach (array('display_name' => 120, 'bio' => 500, 'address' => 255, 'phone' => 32, 'unit_label' => 60) as $key => $max) {
             if (!array_key_exists($key, $body)) {
                 continue;

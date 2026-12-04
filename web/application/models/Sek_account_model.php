@@ -193,6 +193,8 @@ class Sek_account_model extends CI_Model
             'bio' => isset($data['bio']) ? $data['bio'] : NULL,
             'phone' => isset($data['phone']) ? $data['phone'] : NULL,
             'address' => isset($data['address']) ? $data['address'] : NULL,
+            'unit_label' => isset($data['unit_label']) ? $data['unit_label'] : NULL,
+            'vehicle_plate' => isset($data['vehicle_plate']) ? mb_substr(trim((string) $data['vehicle_plate']), 0, 20) : NULL,
             'service_radius_m' => isset($data['service_radius_m']) ? (int) $data['service_radius_m'] : 5000,
             'location_mode' => isset($data['location_mode']) ? (string) $data['location_mode'] : 'fixed',
             'is_online' => 0,

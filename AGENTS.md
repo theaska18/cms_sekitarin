@@ -446,6 +446,9 @@ Android screenshots and update the landing content:
   reset after 10 minutes. Keep the worker idempotent: it must skip rows that are
   no longer pending/open.
 
+- Driver/courier accounts can store `vehicle_plate` (account settings, 3–20
+  chars). Order payloads include `driver_vehicle_plate`; the requester's chat
+  order card shows it only when the order is `disetujui` (pickup/delivering).
 ## Project conventions
 
 - Application code is under `web/application/` (`controllers`, `models`,

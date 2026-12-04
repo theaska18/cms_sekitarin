@@ -743,6 +743,8 @@ class Sek_chat_orders extends Sek_api_base
             'order_id' => (int) $order['order_id'],
             'conversation_id' => (int) $order['conversation_id'],
             'driver_account_id' => (int) $order['driver_account_id'],
+            'driver_vehicle_plate' => isset($order['driver_vehicle_plate']) && $order['driver_vehicle_plate'] !== NULL
+                ? (string) $order['driver_vehicle_plate'] : NULL,
             'status' => 'dibatalkan',
             'cancelled_by' => (string) $actor,
             'reason' => $reason,
@@ -822,8 +824,11 @@ class Sek_chat_orders extends Sek_api_base
 
     private function find($order_id)
     {
-        return $this->db->where('order_id', (int) $order_id)
-            ->limit(1)->get('sek_chat_order')->row_array();
+        return $this->db->select('o.*, a.vehicle_plate AS driver_vehicle_plate')
+            ->from('sek_chat_order o')
+            ->join('sek_account a', 'a.account_id = o.driver_account_id', 'left')
+            ->where('o.order_id', (int) $order_id)
+            ->limit(1)->get()->row_array();
     }
 
     private function is_driver($order)
