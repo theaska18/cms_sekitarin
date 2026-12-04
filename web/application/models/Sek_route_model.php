@@ -15,6 +15,10 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 class Sek_route_model extends CI_Model
 {
     const DEFAULT_URL = 'https://router.project-osrm.org';
+    /** Tried in order when the configured/public router refuses or times out. */
+    const FALLBACK_URLS = array(
+        'https://routing.openstreetmap.de/routed-car',
+    );
     const TIMEOUT_SECONDS = 4;
     /** Roads are longer than the straight line; used by the fallback only. */
     const ROAD_FACTOR = 1.35;
@@ -42,9 +46,15 @@ class Sek_route_model extends CI_Model
         $start_lng = (float) $start_lng;
         $end_lat = (float) $end_lat;
         $end_lng = (float) $end_lng;
-        $route = $this->osrm($start_lat, $start_lng, $end_lat, $end_lng);
-        if ($route !== NULL && $route['distance_m'] > 0) {
-            return $route;
+        $bases = array($this->base_url());
+        foreach (self::FALLBACK_URLS as $fallback) {
+            $bases[] = $fallback;
+        }
+        foreach (array_unique($bases) as $base) {
+            $route = $this->osrm($base, $start_lat, $start_lng, $end_lat, $end_lng);
+            if ($route !== NULL && $route['distance_m'] > 0) {
+                return $route;
+            }
         }
         $straight = $this->haversine_m($start_lat, $start_lng, $end_lat, $end_lng);
         $distance = (int) round($straight * self::ROAD_FACTOR);
@@ -56,9 +66,9 @@ class Sek_route_model extends CI_Model
         );
     }
 
-    private function osrm($start_lat, $start_lng, $end_lat, $end_lng)
+    private function osrm($base, $start_lat, $start_lng, $end_lat, $end_lng)
     {
-        $base = rtrim($this->base_url(), '/');
+        $base = rtrim((string) $base, '/');
         if (!preg_match('#^https?://#i', $base)) {
             return NULL;
         }
