@@ -552,6 +552,13 @@ Every new menu must be added to `ops.xml` (or another group) **and** seeded into
 
 ## Trust & safety (orders, drivers, GPS)
 
+- **Verification consent:** identity submissions record `sek_consent` scope
+  `identity`; business verification requires `consent=true` and records scope
+  `business` with the submitted policy version. The public `/privacy` page
+  (and `/terms`) must stay in sync with the data actually collected: identity
+  and vehicle documents, AI pre-screening, retention (90/30/180 days), audit,
+  GPS anti-spoof and the 24-hour block. Bump `Sek_identity_model::POLICY_VERSION`
+  when the policy changes.
 - **Business verification is separate from identity verification.** A personal
   identity approval only verifies the person's personal accounts; every business
   account needs its own approval. Requirements are per business type in

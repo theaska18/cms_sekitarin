@@ -54,6 +54,11 @@ class Pages extends CI_Controller
         $this->render_page('privacy', 'Privacy Policy');
     }
 
+    public function terms()
+    {
+        $this->render_page('terms', 'Terms of Service');
+    }
+
     public function login()
     {
         header('Location: /login', TRUE, 303);

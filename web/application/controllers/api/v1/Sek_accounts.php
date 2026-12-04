@@ -424,6 +424,19 @@ class Sek_accounts extends Sek_api_base
         if ($body === NULL) {
             return;
         }
+        if (!$this->api_validation->bool_value($body['consent'] ?? FALSE)) {
+            $this->api_response->error(
+                'validation_error',
+                'Persetujuan pemrosesan dokumen wajib dicentang.',
+                422,
+                array('consent' => 'Wajib disetujui.')
+            );
+            return;
+        }
+        $policy = mb_substr((string) ($body['policy_version'] ?? ''), 0, 20);
+        if ($policy === '') {
+            $policy = $this->sek_identity_model::POLICY_VERSION;
+        }
         $mediaIds = array();
         foreach (array_keys($requirements['documents']) as $field) {
             $mediaId = (int) ($body[$field] ?? 0);
@@ -465,6 +478,16 @@ class Sek_accounts extends Sek_api_base
             $fields[$field] = $mediaId;
         }
         $this->db->where('account_id', (int) $account['account_id'])->update('sek_account', $fields);
+        $device = $this->api_auth->device();
+        $this->db->insert('sek_consent', array(
+            'user_id' => (int) $this->api_auth->user_id(),
+            'scope' => 'business',
+            'granted' => 1,
+            'policy_version' => $policy,
+            'device_id' => is_array($device) ? (int) $device['device_id'] : NULL,
+            'granted_at' => $now,
+            'created_at' => $now,
+        ));
         $this->load->model('sek_job_model');
         $this->sek_job_model->enqueue('business_verification', (int) $account['account_id']);
         $this->api_response->json(array(

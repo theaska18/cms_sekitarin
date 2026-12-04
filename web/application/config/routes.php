@@ -13,6 +13,7 @@ $route['features'] = 'pages/features';
 $route['about'] = 'pages/about';
 $route['contact'] = 'pages/contact';
 $route['privacy'] = 'pages/privacy';
+$route['terms'] = 'pages/terms';
 $route['login'] = 'auth/index';
 $route['logout'] = 'auth/logout';
 $route['api/update/check'] = 'update_api/check';

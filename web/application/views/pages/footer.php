@@ -7,6 +7,7 @@
                 <li><a class="footer-link" href="/#fitur">Fitur</a></li>
                 <li><a class="footer-link" href="/#kelebihan">Kelebihan</a></li>
                 <li><a class="footer-link" href="/privacy">Kebijakan privasi</a></li>
+                <li><a class="footer-link" href="/terms">Syarat &amp; Ketentuan</a></li>
                 <li><a class="footer-link" href="/contact">Kontak</a></li>
                 <li><a class="footer-link" href="<?php echo $admin_user !== NULL ? '/admin' : '/login'; ?>"><?php echo $admin_user !== NULL ? html_escape($admin_user['display_name']) : 'Login'; ?></a></li>
             </ul>

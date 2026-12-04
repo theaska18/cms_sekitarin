@@ -13,7 +13,7 @@ class Sek_identity_model extends CI_Model
 {
     const COOLDOWN_SECONDS = 86400;
     const MAX_ATTEMPTS = 3;
-    const POLICY_VERSION = '2026-12-01';
+    const POLICY_VERSION = '2026-12-04';
     const RETAIN_APPROVED_DAYS = 90;
     const RETAIN_REJECTED_DAYS = 30;
     const RETAIN_PENDING_DAYS = 180;
