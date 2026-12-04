@@ -152,9 +152,15 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                     loadButton.addEventListener('click', function () {
                         loadButton.disabled = true;
                         status.textContent = <?= json_encode($t('ai_models_loading', 'Loading models…')) ?>;
-                        fetch('/admin/application/ai/models', {
+                        var saveForm = document.querySelector('form[action="/admin/application/ai"]');
+                        var saved = saveForm
+                            ? fetch(saveForm.action, {method: 'POST', body: new FormData(saveForm), credentials: 'same-origin'})
+                            : Promise.resolve();
+                        saved.catch(function () { return null; }).then(function () {
+                        return fetch('/admin/application/ai/models', {
                             method: 'GET',
                             headers: {'Accept': 'application/json'}
+                        });
                         }).then(function (response) {
                             if (!response.ok) {
                                 throw new Error('HTTP ' + response.status);
@@ -176,6 +182,7 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                             status.textContent = <?= json_encode($t('ai_models_error', 'Could not load models.')) ?> + (error && error.message ? ' — ' + error.message : '');
                         }).finally(function () {
                             loadButton.disabled = false;
+                        });
                         });
                     });
                 }
