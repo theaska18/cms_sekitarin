@@ -64,7 +64,7 @@
           module_key="sek_gps_blocks"
           module_description_key="sek_gps_blocks_description"
           module_focus_key="sek_gps_blocks_focus"
-          sort_order="5"
+          sort_order="6"
           status="active">
         <access code="sek_gps_blocks_update" name="Clear GPS block" />
     </menu>
@@ -77,7 +77,7 @@
           module_key="sek_reports"
           module_description_key="sek_reports_description"
           module_focus_key="sek_reports_focus"
-          sort_order="6"
+          sort_order="5"
           status="active">
         <access code="sek_reports_update" name="Block or reactivate account" />
     </menu>
@@ -90,7 +90,7 @@
           module_key="sek_areas"
           module_description_key="sek_areas_description"
           module_focus_key="sek_areas_focus"
-          sort_order="7"
+          sort_order="11"
           status="active">
         <access code="sek_areas_add" name="Add area" />
         <access code="sek_areas_update" name="Edit area" />
@@ -106,7 +106,7 @@
           module_key="sek_ai_queue"
           module_description_key="sek_ai_queue_description"
           module_focus_key="sek_ai_queue_focus"
-          sort_order="8"
+          sort_order="7"
           status="active">
         <access code="sek_ai_queue_update" name="Retry AI job" />
     </menu>
@@ -132,7 +132,7 @@
           module_key="sek_calls"
           module_description_key="sek_calls_description"
           module_focus_key="sek_calls_focus"
-          sort_order="10"
+          sort_order="8"
           status="active">
         <access code="sek_calls_update" name="Purge call diagnostics" />
     </menu>
@@ -145,7 +145,7 @@
           module_key="sek_reviews"
           module_description_key="sek_reviews_description"
           module_focus_key="sek_reviews_focus"
-          sort_order="11"
+          sort_order="10"
           status="active">
         <access code="sek_reviews_update" name="Hide or restore review" />
     </menu>
@@ -171,7 +171,7 @@
           module_key="sek_ai_config"
           module_description_key="sek_ai_config_description"
           module_focus_key="sek_ai_config_focus"
-          sort_order="13"
+          sort_order="14"
           status="active">
         <access code="sek_ai_config_update" name="Save AI configuration" />
     </menu>
@@ -184,7 +184,7 @@
           module_key="sek_app_release"
           module_description_key="sek_app_release_description"
           module_focus_key="sek_app_release_focus"
-          sort_order="14"
+          sort_order="13"
           status="active">
         <access code="sek_app_release_update" name="Publish app release" />
     </menu>
