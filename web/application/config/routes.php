@@ -130,6 +130,7 @@ $route['api/v1/orders/(:num)/payment'] = 'api/v1/sek_orders/payment/$1';
 $route['api/v1/orders/(:num)'] = 'api/v1/sek_orders/show/$1';
 $route['api/v1/orders'] = 'api/v1/sek_orders/index';
 $route['api/v1/accounts/search'] = 'api/v1/sek_accounts/search';
+$route['api/v1/payout-banks'] = 'api/v1/sek_payouts/banks';
 $route['api/v1/me/earnings'] = 'api/v1/sek_payouts/earnings';
 $route['api/v1/me/payouts'] = 'api/v1/sek_payouts/payouts';
 $route['api/v1/accounts/(:num)/business-verification'] = 'api/v1/sek_accounts/business_verification/$1';

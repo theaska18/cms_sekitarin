@@ -17,6 +17,52 @@ class Sek_payouts extends Sek_api_base
         $this->load->model('sek_ledger_model');
     }
 
+    /** Supported payout banks (code => display name). */
+    public function banks()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $data = array();
+        foreach ($this->bank_list() as $code => $name) {
+            $data[] = array('code' => $code, 'name' => $name);
+        }
+        $this->api_response->ok(array('data' => $data));
+    }
+
+    private function bank_list()
+    {
+        return array(
+            'BCA' => 'Bank Central Asia (BCA)',
+            'BNI' => 'Bank Negara Indonesia (BNI)',
+            'BRI' => 'Bank Rakyat Indonesia (BRI)',
+            'MANDIRI' => 'Bank Mandiri',
+            'BSI' => 'Bank Syariah Indonesia (BSI)',
+            'BTN' => 'Bank Tabungan Negara (BTN)',
+            'CIMB' => 'CIMB Niaga',
+            'PERMATA' => 'Bank Permata',
+            'DANAMON' => 'Bank Danamon',
+            'MAYBANK' => 'Maybank Indonesia',
+            'OCBC' => 'OCBC NISP',
+            'PANIN' => 'Panin Bank',
+            'MEGA' => 'Bank Mega',
+            'BJB' => 'Bank BJB',
+            'DKI' => 'Bank DKI',
+            'JATIM' => 'Bank Jatim',
+            'BTPN' => 'BTPN',
+            'JAGO' => 'Bank Jago',
+            'SEABANK' => 'SeaBank',
+            'NEO' => 'Bank Neo Commerce',
+            'BLU' => 'Blu by BCA Digital',
+            'UOB' => 'UOB Indonesia',
+            'DANA' => 'DANA (e-wallet)',
+            'OVO' => 'OVO (e-wallet)',
+            'SHOPEEPAY' => 'ShopeePay (e-wallet)',
+            'GOPAY' => 'GoPay (e-wallet)',
+            'LINKAJA' => 'LinkAja (e-wallet)',
+        );
+    }
+
     private function driver_account_ids($user_id)
     {
         $rows = $this->db->select('account_id')
@@ -129,10 +175,15 @@ class Sek_payouts extends Sek_api_base
             return;
         }
         $bank_code = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', (string) ($body['bank_code'] ?? '')), 0, 16));
-        $bank_name = trim((string) ($body['bank_name'] ?? ''));
+        $banks = $this->bank_list();
+        if (!isset($banks[$bank_code])) {
+            $this->api_response->error('validation_error', 'Bank/e-wallet tidak valid.', 422);
+            return;
+        }
+        $bank_name = $banks[$bank_code];
         $number = preg_replace('/\s+/', '', (string) ($body['account_number'] ?? ''));
         $name = trim((string) ($body['account_name'] ?? ''));
-        if ($bank_code === '' || $bank_name === '' || !preg_match('/^[0-9]{6,40}$/', $number) || mb_strlen($name) < 2) {
+        if (!preg_match('/^[0-9]{6,40}$/', $number) || mb_strlen($name) < 2) {
             $this->api_response->error('validation_error', 'Data rekening tidak valid.', 422);
             return;
         }
