@@ -375,10 +375,14 @@ Android screenshots and update the landing content:
   `provider` (vendor), `api_url`, `api_key_enc` (AES-256-GCM, only a masked
   tail is shown), `model`, and `verify_enabled`.
 - `Sek_ai_model::providers()` is the vendor catalog (`openai`, `opencode`,
-  `gemini`, `openrouter`, `groq`, `mistral`, `deepseek`, `xai`, `together`,
-  `ollama`, `custom`). For known vendors the URL is resolved server-side and the
-  CMS only asks for vendor + model + key; only Custom/Ollama accept a manual
-  URL. Never trust a submitted URL for a fixed vendor.
+  `opencode_go`, `gemini`, `openrouter`, `groq`, `mistral`, `deepseek`, `xai`,
+  `together`, `ollama`, `custom`). For known vendors the URL is resolved
+  server-side and the CMS only asks for vendor + model + key; only Custom/Ollama
+  accept a manual URL. Never trust a submitted URL for a fixed vendor.
+- OpenCode **Go** (`https://opencode.ai/zen/go/v1`) requires an
+  `x-opencode-session` header; `Sek_ai_model::provider_headers()` adds a random
+  one for every request. OpenCode **Zen** bills from the account balance and
+  returns 402 when it is empty, so Go subscriptions must use the Go vendor.
 - The **Muat model dari API** button posts to `/admin/application/ai/models`,
   which calls the provider `GET /models` (or `/api/tags` for Ollama) with the
   saved key and fills the model suggestions. The list is a convenience only;

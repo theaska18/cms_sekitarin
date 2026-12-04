@@ -27,7 +27,12 @@ class Sek_ai_model extends CI_Model
             ),
             'opencode' => array(
                 'url' => 'https://opencode.ai/zen/v1',
-                'models' => array('glm-5', 'glm-4.7', 'kimi-k2.5', 'minimax-m2.5', 'deepseek-v4-flash'),
+                'models' => array('mimo-v2.6-flash-free', 'kimi-k3', 'minimax-m3', 'deepseek-v4.1-flash', 'glm-5.3'),
+            ),
+            'opencode_go' => array(
+                'url' => 'https://opencode.ai/zen/go/v1',
+                'models' => array('deepseek-v4.1-flash', 'kimi-k3', 'minimax-m3', 'mimo-v2.6-flash', 'glm-5.3', 'glm-5.3-flash'),
+                'session_header' => TRUE,
             ),
             'gemini' => array(
                 'url' => 'https://generativelanguage.googleapis.com/v1beta/openai',
@@ -307,7 +312,7 @@ class Sek_ai_model extends CI_Model
         }
         $last_error = 'Daftar model tidak tersedia dari vendor ini.';
         foreach ($candidates as $endpoint) {
-            $response = $this->request_get($endpoint, (string) $api_key, 20);
+            $response = $this->request_get($endpoint, (string) $api_key, 20, $provider);
             if (!$response['ok']) {
                 $last_error = $response['error'];
                 continue;
@@ -321,6 +326,15 @@ class Sek_ai_model extends CI_Model
         return array('ok' => FALSE, 'models' => array(), 'message' => $last_error);
     }
 
+    private function provider_headers($provider)
+    {
+        if ((string) $provider === 'opencode_go') {
+            // The Go lane uses the session header for routing; any stable value works.
+            return array('x-opencode-session: sekitarin-' . bin2hex(random_bytes(8)));
+        }
+        return array();
+    }
+
     private function base_url($url)
     {
         $url = rtrim(trim((string) $url), '/');
@@ -330,7 +344,7 @@ class Sek_ai_model extends CI_Model
         return rtrim($url, '/');
     }
 
-    private function request_get($endpoint, $api_key, $timeout)
+    private function request_get($endpoint, $api_key, $timeout, $provider = '')
     {
         if (!preg_match('#^https?://#i', $endpoint)) {
             return array('ok' => FALSE, 'status' => 0, 'content' => '', 'error' => 'URL API tidak valid.');
@@ -338,10 +352,10 @@ class Sek_ai_model extends CI_Model
         $handle = curl_init($endpoint);
         curl_setopt_array($handle, array(
             CURLOPT_HTTPGET => TRUE,
-            CURLOPT_HTTPHEADER => array(
+            CURLOPT_HTTPHEADER => array_merge(array(
                 'Accept: application/json',
                 'Authorization: Bearer ' . $api_key,
-            ),
+            ), $this->provider_headers($provider)),
             CURLOPT_RETURNTRANSFER => TRUE,
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT => max(5, (int) $timeout),
@@ -458,10 +472,10 @@ class Sek_ai_model extends CI_Model
         curl_setopt_array($handle, array(
             CURLOPT_POST => TRUE,
             CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-            CURLOPT_HTTPHEADER => array(
+            CURLOPT_HTTPHEADER => array_merge(array(
                 'Content-Type: application/json',
                 'Authorization: Bearer ' . $api_key,
-            ),
+            ), $this->provider_headers(isset($config['provider']) ? (string) $config['provider'] : '')),
             CURLOPT_RETURNTRANSFER => TRUE,
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT => max(5, (int) $timeout),

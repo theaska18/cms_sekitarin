@@ -36,6 +36,7 @@ $provider = isset($ai_provider) && isset($providers[$ai_provider]) ? (string) $a
 $provider_labels = array(
     'openai' => 'OpenAI',
     'opencode' => 'OpenCode Zen',
+    'opencode_go' => 'OpenCode Go',
     'gemini' => 'Google Gemini',
     'openrouter' => 'OpenRouter',
     'groq' => 'Groq',
