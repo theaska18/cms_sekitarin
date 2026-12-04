@@ -42,3 +42,8 @@ $lang['ai_vendor_custom'] = 'カスタム / その他';
 $lang['ai_vendor_hint'] = 'ベンダーを選ぶと API URL が自動入力されます。その他の OpenAI 互換 URL は「カスタム」を選択してください。';
 $lang['ai_vendor_url_hint'] = '既知のベンダーは自動入力され、「カスタム」または Ollama のみ編集できます。';
 $lang['ai_vision_warning'] = '本人確認には image_url を受け付ける画像対応モデルが必要です。テキスト専用モデルは失敗し、手動審査に戻ります。';
+
+$lang['ai_load_models'] = 'API からモデルを読み込む';
+$lang['ai_models_loading'] = 'モデルを読み込み中…';
+$lang['ai_models_loaded_suffix'] = '件のモデルが見つかりました。';
+$lang['ai_models_error'] = 'モデルを読み込めませんでした。';

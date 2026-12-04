@@ -42,3 +42,8 @@ $lang['ai_vendor_custom'] = 'Custom / other';
 $lang['ai_vendor_hint'] = 'Choose a vendor to fill the API URL automatically. Pick Custom to enter another OpenAI-compatible URL.';
 $lang['ai_vendor_url_hint'] = 'Filled automatically for a known vendor; editable only for Custom or Ollama.';
 $lang['ai_vision_warning'] = 'Identity verification needs a vision-capable model that accepts image_url content. Text-only models will fail and fall back to manual review.';
+
+$lang['ai_load_models'] = 'Load models from API';
+$lang['ai_models_loading'] = 'Loading models…';
+$lang['ai_models_loaded_suffix'] = 'models found.';
+$lang['ai_models_error'] = 'Could not load models.';

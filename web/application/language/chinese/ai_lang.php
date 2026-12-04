@@ -42,3 +42,8 @@ $lang['ai_vendor_custom'] = '自定义 / 其他';
 $lang['ai_vendor_hint'] = '选择供应商以自动填写 API URL。选择“自定义”可输入其他兼容 OpenAI 的 URL。';
 $lang['ai_vendor_url_hint'] = '已知供应商自动填写；仅“自定义”或 Ollama 可编辑。';
 $lang['ai_vision_warning'] = '身份验证需要支持 image_url 的视觉模型。纯文本模型会失败并转为人工审核。';
+
+$lang['ai_load_models'] = '从 API 加载模型';
+$lang['ai_models_loading'] = '正在加载模型…';
+$lang['ai_models_loaded_suffix'] = '个模型已找到。';
+$lang['ai_models_error'] = '无法加载模型。';

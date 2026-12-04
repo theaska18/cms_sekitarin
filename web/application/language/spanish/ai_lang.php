@@ -42,3 +42,8 @@ $lang['ai_vendor_custom'] = 'Personalizado / otro';
 $lang['ai_vendor_hint'] = 'Elige un proveedor para rellenar la URL de API automáticamente. Elige Personalizado para otra URL compatible con OpenAI.';
 $lang['ai_vendor_url_hint'] = 'Se rellena automáticamente para un proveedor conocido; solo editable para Personalizado u Ollama.';
 $lang['ai_vision_warning'] = 'La verificación de identidad necesita un modelo con visión que acepte image_url. Los modelos solo de texto fallarán y pasarán a revisión manual.';
+
+$lang['ai_load_models'] = 'Cargar modelos desde la API';
+$lang['ai_models_loading'] = 'Cargando modelos…';
+$lang['ai_models_loaded_suffix'] = 'modelos encontrados.';
+$lang['ai_models_error'] = 'No se pudieron cargar los modelos.';

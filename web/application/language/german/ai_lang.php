@@ -42,3 +42,8 @@ $lang['ai_vendor_custom'] = 'Benutzerdefiniert / andere';
 $lang['ai_vendor_hint'] = 'Anbieter wählen, um die API-URL automatisch zu füllen. „Benutzerdefiniert“ für eine andere OpenAI-kompatible URL.';
 $lang['ai_vendor_url_hint'] = 'Bei bekanntem Anbieter automatisch gefüllt; nur bei Benutzerdefiniert oder Ollama editierbar.';
 $lang['ai_vision_warning'] = 'Die Identitätsprüfung benötigt ein bildfähiges Modell (image_url). Textmodelle schlagen fehl und fallen auf die manuelle Prüfung zurück.';
+
+$lang['ai_load_models'] = 'Modelle von der API laden';
+$lang['ai_models_loading'] = 'Modelle werden geladen…';
+$lang['ai_models_loaded_suffix'] = 'Modelle gefunden.';
+$lang['ai_models_error'] = 'Modelle konnten nicht geladen werden.';

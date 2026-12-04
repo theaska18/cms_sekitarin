@@ -42,3 +42,8 @@ $lang['ai_vendor_custom'] = '사용자 지정 / 기타';
 $lang['ai_vendor_hint'] = '공급자를 선택하면 API URL이 자동으로 채워집니다. 다른 OpenAI 호환 URL은 “사용자 지정”을 선택하세요.';
 $lang['ai_vendor_url_hint'] = '알려진 공급자는 자동 입력되며, 사용자 지정 또는 Ollama만 편집할 수 있습니다.';
 $lang['ai_vision_warning'] = '본인 확인에는 image_url을 지원하는 비전 모델이 필요합니다. 텍스트 전용 모델은 실패하고 수동 검토로 넘어갑니다.';
+
+$lang['ai_load_models'] = 'API에서 모델 불러오기';
+$lang['ai_models_loading'] = '모델 불러오는 중…';
+$lang['ai_models_loaded_suffix'] = '개의 모델을 찾았습니다.';
+$lang['ai_models_error'] = '모델을 불러오지 못했습니다.';

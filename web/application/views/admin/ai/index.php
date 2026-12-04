@@ -123,6 +123,14 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                             <option value="<?= html_escape($suggestion) ?>"></option>
                         <?php endforeach; ?>
                     </datalist>
+                    <div class="mt-2 flex flex-wrap items-center gap-2">
+                        <?php if ($can_update): ?>
+                            <button type="button" id="ai-load-models" class="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50">
+                                <?= html_escape($t('ai_load_models', 'Load models from API')) ?>
+                            </button>
+                        <?php endif; ?>
+                        <span id="ai-model-status" class="text-xs text-slate-500"></span>
+                    </div>
                     <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_model_hint', 'Model name required by the provider.')) ?></p>
                 </div>
             </div>
@@ -135,6 +143,41 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                 var model = document.getElementById('ai-model');
                 var datalist = document.getElementById('ai-model-options');
                 if (!select || !url || !model || !datalist) return;
+                var csrfName = <?= json_encode($csrf_name) ?>;
+                var csrfHash = <?= json_encode($csrf_hash) ?>;
+                var loadButton = document.getElementById('ai-load-models');
+                var status = document.getElementById('ai-model-status');
+                if (loadButton && status) {
+                    loadButton.addEventListener('click', function () {
+                        loadButton.disabled = true;
+                        status.textContent = <?= json_encode($t('ai_models_loading', 'Loading models…')) ?>;
+                        var body = new URLSearchParams();
+                        body.set(csrfName, csrfHash);
+                        fetch('/admin/application/ai/models', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                            body: body.toString()
+                        }).then(function (response) {
+                            return response.json();
+                        }).then(function (payload) {
+                            if (payload.ok && payload.models && payload.models.length) {
+                                datalist.innerHTML = '';
+                                payload.models.forEach(function (name) {
+                                    var option = document.createElement('option');
+                                    option.value = name;
+                                    datalist.appendChild(option);
+                                });
+                                status.textContent = payload.models.length + ' <?= html_escape($t('ai_models_loaded_suffix', 'models found.')) ?>';
+                            } else {
+                                status.textContent = <?= json_encode($t('ai_models_error', 'Could not load models.')) ?> + (payload.message ? ' — ' + payload.message : '');
+                            }
+                        }).catch(function () {
+                            status.textContent = <?= json_encode($t('ai_models_error', 'Could not load models.')) ?>;
+                        }).finally(function () {
+                            loadButton.disabled = false;
+                        });
+                    });
+                }
                 select.addEventListener('change', function () {
                     var provider = providers[select.value] || {};
                     url.readOnly = !provider.editable_url;

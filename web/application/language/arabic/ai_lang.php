@@ -42,3 +42,8 @@ $lang['ai_vendor_custom'] = 'مخصص / أخرى';
 $lang['ai_vendor_hint'] = 'اختر مزودًا لملء رابط API تلقائيًا. اختر مخصصًا لإدخال رابط آخر متوافق مع OpenAI.';
 $lang['ai_vendor_url_hint'] = 'يُملأ تلقائيًا للمزود المعروف؛ قابل للتعديل فقط لمخصص أو Ollama.';
 $lang['ai_vision_warning'] = 'يتطلب التحقق من الهوية نموذجًا قادرًا على قراءة الصور (image_url). النماذج النصية ستفشل وتعود للمراجعة اليدوية.';
+
+$lang['ai_load_models'] = 'تحميل الطرازات من API';
+$lang['ai_models_loading'] = 'جارٍ تحميل الطرازات…';
+$lang['ai_models_loaded_suffix'] = 'طراز تم العثور عليه.';
+$lang['ai_models_error'] = 'تعذر تحميل الطرازات.';

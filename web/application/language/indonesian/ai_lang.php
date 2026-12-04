@@ -42,3 +42,8 @@ $lang['ai_vendor_custom'] = 'Kustom / lainnya';
 $lang['ai_vendor_hint'] = 'Pilih vendor agar URL API terisi otomatis. Pilih Kustom untuk memasukkan URL lain yang kompatibel OpenAI.';
 $lang['ai_vendor_url_hint'] = 'Terisi otomatis untuk vendor yang dikenal; hanya bisa diedit untuk Kustom atau Ollama.';
 $lang['ai_vision_warning'] = 'Verifikasi identitas membutuhkan model yang bisa membaca gambar (image_url). Model teks saja akan gagal dan kembali ke peninjauan manual.';
+
+$lang['ai_load_models'] = 'Muat model dari API';
+$lang['ai_models_loading'] = 'Memuat model…';
+$lang['ai_models_loaded_suffix'] = 'model ditemukan.';
+$lang['ai_models_error'] = 'Gagal memuat model.';

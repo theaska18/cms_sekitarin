@@ -379,6 +379,10 @@ Android screenshots and update the landing content:
   `ollama`, `custom`). For known vendors the URL is resolved server-side and the
   CMS only asks for vendor + model + key; only Custom/Ollama accept a manual
   URL. Never trust a submitted URL for a fixed vendor.
+- The **Muat model dari API** button posts to `/admin/application/ai/models`,
+  which calls the provider `GET /models` (or `/api/tags` for Ollama) with the
+  saved key and fills the model suggestions. The list is a convenience only;
+  the model field stays free text and unknown endpoints fall back gracefully.
 - The provider must be OpenAI-compatible (`/chat/completions`, `image_url`
   content, `Authorization: Bearer`). `Sek_ai_model::review()` sends the e-KTP
   and selfie images plus the submitted NIK/name/birth date and expects strict

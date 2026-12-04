@@ -292,6 +292,112 @@ class Sek_ai_model extends CI_Model
         return array('status' => 'error', 'score' => $confidence, 'reason' => 'low_confidence', 'model' => $config['model']);
     }
 
+    /** Fetch the model catalog from the provider (GET /models). */
+    public function list_models($config, $api_key)
+    {
+        if (!is_array($config) || trim((string) $config['api_url']) === '' || (string) $api_key === '') {
+            return array('ok' => FALSE, 'models' => array(), 'message' => 'Konfigurasi belum lengkap.');
+        }
+        $base = $this->base_url($config['api_url']);
+        $provider = isset($config['provider']) ? (string) $config['provider'] : 'custom';
+        $candidates = array($base . '/models');
+        if ($provider === 'ollama') {
+            $root = preg_replace('#/v1$#', '', $base);
+            $candidates[] = $root . '/api/tags';
+        }
+        $last_error = 'Daftar model tidak tersedia dari vendor ini.';
+        foreach ($candidates as $endpoint) {
+            $response = $this->request_get($endpoint, (string) $api_key, 20);
+            if (!$response['ok']) {
+                $last_error = $response['error'];
+                continue;
+            }
+            $models = $this->parse_models($response['content']);
+            if ($models) {
+                return array('ok' => TRUE, 'models' => $models, 'message' => '');
+            }
+            $last_error = 'Respons daftar model tidak dikenali.';
+        }
+        return array('ok' => FALSE, 'models' => array(), 'message' => $last_error);
+    }
+
+    private function base_url($url)
+    {
+        $url = rtrim(trim((string) $url), '/');
+        if (substr($url, -17) === '/chat/completions') {
+            $url = substr($url, 0, -17);
+        }
+        return rtrim($url, '/');
+    }
+
+    private function request_get($endpoint, $api_key, $timeout)
+    {
+        if (!preg_match('#^https?://#i', $endpoint)) {
+            return array('ok' => FALSE, 'status' => 0, 'content' => '', 'error' => 'URL API tidak valid.');
+        }
+        $handle = curl_init($endpoint);
+        curl_setopt_array($handle, array(
+            CURLOPT_HTTPGET => TRUE,
+            CURLOPT_HTTPHEADER => array(
+                'Accept: application/json',
+                'Authorization: Bearer ' . $api_key,
+            ),
+            CURLOPT_RETURNTRANSFER => TRUE,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => max(5, (int) $timeout),
+            CURLOPT_SSL_VERIFYPEER => TRUE,
+        ));
+        $raw = curl_exec($handle);
+        $status = (int) curl_getinfo($handle, CURLINFO_HTTP_CODE);
+        $curl_error = curl_error($handle);
+        curl_close($handle);
+        if ($raw === FALSE) {
+            return array('ok' => FALSE, 'status' => $status, 'content' => '', 'error' => 'Koneksi gagal: ' . $curl_error);
+        }
+        $decoded = json_decode((string) $raw, TRUE);
+        if ($status < 200 || $status >= 300) {
+            $message = 'HTTP ' . $status;
+            if (is_array($decoded) && isset($decoded['error'])) {
+                $err = $decoded['error'];
+                $message .= ': ' . (is_array($err) ? (string) ($err['message'] ?? '') : (string) $err);
+            }
+            return array('ok' => FALSE, 'status' => $status, 'content' => '', 'error' => mb_substr($message, 0, 250));
+        }
+        return array('ok' => TRUE, 'status' => $status, 'content' => (string) $raw, 'error' => '');
+    }
+
+    private function parse_models($content)
+    {
+        $decoded = json_decode((string) $content, TRUE);
+        if (!is_array($decoded)) {
+            return array();
+        }
+        $rows = array();
+        if (isset($decoded['data']) && is_array($decoded['data'])) {
+            $rows = $decoded['data'];
+        } elseif (isset($decoded['models']) && is_array($decoded['models'])) {
+            $rows = $decoded['models'];
+        } elseif (array_keys($decoded) === range(0, count($decoded) - 1)) {
+            $rows = $decoded;
+        }
+        $models = array();
+        foreach ($rows as $row) {
+            if (is_string($row)) {
+                $id = trim($row);
+            } elseif (is_array($row)) {
+                $id = trim((string) ($row['id'] ?? ($row['name'] ?? ($row['model'] ?? ''))));
+            } else {
+                $id = '';
+            }
+            if ($id !== '' && strlen($id) <= 200) {
+                $models[$id] = TRUE;
+            }
+        }
+        $models = array_keys($models);
+        sort($models, SORT_NATURAL | SORT_FLAG_CASE);
+        return array_slice($models, 0, 500);
+    }
+
     /** Quick provider check used by the CMS "Test connection" button. */
     public function test($config, $api_key)
     {

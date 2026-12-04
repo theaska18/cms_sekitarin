@@ -111,6 +111,32 @@ class Admin_ai extends Admin
         ));
     }
 
+    /** AJAX: list the provider models so the CMS can fill the suggestion list. */
+    public function ai_models()
+    {
+        if (!$this->access_allowed()) {
+            return;
+        }
+        if ($this->input->method(TRUE) !== 'POST') {
+            $this->output->set_header('Allow: POST')->set_status_header(405);
+            return;
+        }
+        if (!$this->has_admin_access_code('sek_ai_config_update')) {
+            $this->output->set_status_header(403);
+            return;
+        }
+        $config = $this->sek_ai_model->config($this->tenant_id());
+        $api_key = is_array($config) ? $this->sek_ai_model->decrypt_secret($config['api_key_enc']) : NULL;
+        $result = $this->sek_ai_model->list_models($config, $api_key);
+        $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode(array(
+                'ok' => $result['ok'],
+                'models' => $result['models'],
+                'message' => $result['message'],
+            )));
+    }
+
     /** Provider check; keeps the last result on the configuration row. */
     public function ai_test()
     {
