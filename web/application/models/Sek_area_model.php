@@ -145,7 +145,8 @@ class Sek_area_model extends CI_Model
     {
         $sql = 'SELECT a.area_id, a.name, a.type, a.anchor_mode, a.country_name, a.country_code, '
             . 'a.region_name, a.city_name, a.district_name, a.status, a.created_at, a.updated_at, '
-            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\') AS business_count '
+            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\' '
+            . 'AND acc.type_code NOT LIKE \'driver_%\' AND acc.type_code <> \'courier\') AS business_count '
             . 'FROM sek_area a WHERE a.status = \'active\'';
         $params = array();
         if ($search !== '') {
@@ -189,7 +190,8 @@ class Sek_area_model extends CI_Model
         $row = $this->db->query(
             'SELECT a.*, ST_AsGeoJSON(a.polygon) AS polygon_geojson, '
             . geo_lat_expr('a.anchor') . ' AS anchor_lat, ' . geo_lng_expr('a.anchor') . ' AS anchor_lng, '
-            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\') AS business_count '
+            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\' '
+            . 'AND acc.type_code NOT LIKE \'driver_%\' AND acc.type_code <> \'courier\') AS business_count '
             . 'FROM sek_area a WHERE a.area_id = ? LIMIT 1',
             array((int) $area_id)
         )->row_array();
@@ -333,6 +335,18 @@ class Sek_area_model extends CI_Model
         if ((string) $account['type_code'] === 'personal' || (string) $account['status'] !== 'active') {
             return NULL;
         }
+        $type_code = (string) $account['type_code'];
+        if (strpos($type_code, 'driver_') === 0 || $type_code === 'courier') {
+            // Driver/courier accounts always keep their own map marker, even
+            // when their location is frozen; never group them into an area.
+            if ((int) $account['area_id'] > 0 || (int) $account['area_locked'] === 1) {
+                $this->db->where('account_id', $account_id)->update('sek_account', array(
+                    'area_id' => NULL,
+                    'area_locked' => 0,
+                ));
+            }
+            return NULL;
+        }
         if ((int) $account['area_excluded'] === 1) {
             if ((int) $account['area_id'] > 0) {
                 $this->db->where('account_id', $account_id)->update('sek_account', array('area_id' => NULL));
@@ -382,7 +396,9 @@ class Sek_area_model extends CI_Model
             'SELECT a.account_id FROM sek_account a '
             . 'INNER JOIN sek_account_location l ON l.account_id = a.account_id '
             . 'INNER JOIN sek_area ar ON ar.area_id = ? '
-            . 'WHERE a.status = \'active\' AND a.type_code <> \'personal\' AND a.area_locked = 0 AND a.area_excluded = 0 '
+            . 'WHERE a.status = \'active\' AND a.type_code <> \'personal\' '
+            . 'AND a.type_code NOT LIKE \'driver_%\' AND a.type_code <> \'courier\' '
+            . 'AND a.area_locked = 0 AND a.area_excluded = 0 '
             . 'AND ST_Intersects(ar.polygon, l.location)',
             array($area_id)
         )->result_array();
@@ -394,7 +410,8 @@ class Sek_area_model extends CI_Model
             'SELECT a.account_id FROM sek_account a '
             . 'LEFT JOIN sek_account_location l ON l.account_id = a.account_id '
             . 'INNER JOIN sek_area ar ON ar.area_id = ? '
-            . 'WHERE a.area_id = ? AND a.area_locked = 0 AND a.area_excluded = 0 '
+            . 'WHERE a.area_id = ? AND a.type_code NOT LIKE \'driver_%\' AND a.type_code <> \'courier\' '
+            . 'AND a.area_locked = 0 AND a.area_excluded = 0 '
             . 'AND (l.location IS NULL OR NOT ST_Intersects(ar.polygon, l.location))',
             array($area_id, $area_id)
         )->result_array();
@@ -410,6 +427,10 @@ class Sek_area_model extends CI_Model
         $account = $this->db->select('account_id, area_id, type_code')
             ->where('account_id', $account_id)->limit(1)->get('sek_account')->row_array();
         if (!is_array($account) || (string) $account['type_code'] === 'personal') {
+            return FALSE;
+        }
+        $type_code = (string) $account['type_code'];
+        if (strpos($type_code, 'driver_') === 0 || $type_code === 'courier') {
             return FALSE;
         }
         if ($locked) {
@@ -461,7 +482,8 @@ class Sek_area_model extends CI_Model
             . 'INNER JOIN sek_account_location l ON l.account_id = a.account_id '
             . 'LEFT JOIN sek_account_type t ON t.type_code = a.type_code '
             . 'INNER JOIN sek_user u ON u.user_id = a.user_id '
-            . 'WHERE a.area_id = ? AND a.status = \'active\'';
+            . 'WHERE a.area_id = ? AND a.status = \'active\' '
+            . 'AND a.type_code NOT LIKE \'driver_%\' AND a.type_code <> \'courier\'';
         $params = array((int) $area_id);
         if ($search !== '') {
             $sql .= ' AND (a.display_name LIKE ? OR a.handle LIKE ? OR a.unit_label LIKE ?)';
@@ -478,7 +500,8 @@ class Sek_area_model extends CI_Model
 
     public function count_businesses($area_id, $search = '')
     {
-        $sql = 'SELECT COUNT(*) AS total FROM sek_account a WHERE a.area_id = ? AND a.status = \'active\'';
+        $sql = 'SELECT COUNT(*) AS total FROM sek_account a WHERE a.area_id = ? AND a.status = \'active\' '
+            . 'AND a.type_code NOT LIKE \'driver_%\' AND a.type_code <> \'courier\'';
         $params = array((int) $area_id);
         if ($search !== '') {
             $sql .= ' AND (a.display_name LIKE ? OR a.handle LIKE ? OR a.unit_label LIKE ?)';
