@@ -258,9 +258,11 @@ class Sek_ai_model extends CI_Model
             . "Cocokkan NIK, nama, dan tanggal lahir pada KTP dengan data pengguna; "
             . "pastikan foto KTP jelas dan wajah pada selfie sama dengan wajah pada KTP.\n"
             . $data . "\n"
+            . "Jika gambar jelas bukan e-KTP/selfie, atau wajah jelas berbeda, tetap beri keputusan tegas. "
+            . "Set manual_review=true HANYA jika foto terlalu buram/terpotong atau wajah tidak bisa dibandingkan. "
             . "Balas HANYA JSON valid tanpa teks lain dengan bentuk: "
             . '{"verified": true|false, "confidence": 0.0-1.0, "nik_match": true|false, '
-            . '"face_match": true|false, "reason": "alasan singkat"}';
+            . '"face_match": true|false, "manual_review": true|false, "reason": "alasan singkat"}';
 
         $messages = array(
             array('role' => 'system', 'content' => 'Anda asisten verifikasi identitas yang ketat dan objektif.'),
@@ -286,6 +288,7 @@ class Sek_ai_model extends CI_Model
         $verified = !empty($decision['verified']);
         $nik_match = array_key_exists('nik_match', $decision) ? (bool) $decision['nik_match'] : NULL;
         $face_match = array_key_exists('face_match', $decision) ? (bool) $decision['face_match'] : NULL;
+        $manual_review = !empty($decision['manual_review']);
         $reason = isset($decision['reason']) ? trim((string) $decision['reason']) : '';
         if ($reason === '') {
             $reason = $verified ? 'AI: identitas cocok.' : 'AI: identitas tidak cocok.';
@@ -293,9 +296,10 @@ class Sek_ai_model extends CI_Model
         if ($verified && $confidence >= self::MIN_CONFIDENCE) {
             return array('status' => 'approved', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
         }
-        // Auto-reject only for a clear data mismatch. Anything involving an
-        // unclear photo or face is left for manual review.
-        if (!$verified && $confidence >= 0.75 && $nik_match === FALSE && $face_match !== FALSE) {
+        // Reject a clear mismatch (data or face) with confidence, but leave
+        // unclear/blurry photos and explicit manual_review for manual review.
+        if (!$manual_review && !$verified && $confidence >= 0.75
+            && ($nik_match === FALSE || $face_match === FALSE)) {
             return array('status' => 'rejected', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
         }
         if ($reason === '') {
