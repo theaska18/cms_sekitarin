@@ -36,3 +36,9 @@ $lang['ai_error_model_required'] = 'Model is required when AI verification is en
 $lang['ai_error_api_key_required'] = 'API key is required when AI verification is enabled.';
 $lang['ai_redirect_note'] = 'Saving or testing reloads this page.';
 $lang['ai_confidence_note'] = 'A submission is approved automatically only when the model is confident; unclear results go to manual review.';
+
+$lang['ai_provider_vendor'] = 'Vendor';
+$lang['ai_vendor_custom'] = 'Custom / other';
+$lang['ai_vendor_hint'] = 'Choose a vendor to fill the API URL automatically. Pick Custom to enter another OpenAI-compatible URL.';
+$lang['ai_vendor_url_hint'] = 'Filled automatically for a known vendor; editable only for Custom or Ollama.';
+$lang['ai_vision_warning'] = 'Identity verification needs a vision-capable model that accepts image_url content. Text-only models will fail and fall back to manual review.';

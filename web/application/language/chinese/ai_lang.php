@@ -36,3 +36,9 @@ $lang['ai_error_model_required'] = '启用 AI 验证时必须填写模型。';
 $lang['ai_error_api_key_required'] = '启用 AI 验证时必须填写 API 密钥。';
 $lang['ai_redirect_note'] = '保存或测试后页面会重新加载。';
 $lang['ai_confidence_note'] = '仅当模型有把握时自动批准；不明确的结果转人工审核。';
+
+$lang['ai_provider_vendor'] = '供应商';
+$lang['ai_vendor_custom'] = '自定义 / 其他';
+$lang['ai_vendor_hint'] = '选择供应商以自动填写 API URL。选择“自定义”可输入其他兼容 OpenAI 的 URL。';
+$lang['ai_vendor_url_hint'] = '已知供应商自动填写；仅“自定义”或 Ollama 可编辑。';
+$lang['ai_vision_warning'] = '身份验证需要支持 image_url 的视觉模型。纯文本模型会失败并转为人工审核。';

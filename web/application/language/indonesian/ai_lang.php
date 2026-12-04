@@ -36,3 +36,9 @@ $lang['ai_error_model_required'] = 'Model wajib diisi saat verifikasi AI diaktif
 $lang['ai_error_api_key_required'] = 'Kunci API wajib diisi saat verifikasi AI diaktifkan.';
 $lang['ai_redirect_note'] = 'Menyimpan atau menguji akan memuat ulang halaman ini.';
 $lang['ai_confidence_note'] = 'Pengajuan hanya disetujui otomatis saat model yakin; hasil yang meragukan masuk peninjauan manual.';
+
+$lang['ai_provider_vendor'] = 'Vendor';
+$lang['ai_vendor_custom'] = 'Kustom / lainnya';
+$lang['ai_vendor_hint'] = 'Pilih vendor agar URL API terisi otomatis. Pilih Kustom untuk memasukkan URL lain yang kompatibel OpenAI.';
+$lang['ai_vendor_url_hint'] = 'Terisi otomatis untuk vendor yang dikenal; hanya bisa diedit untuk Kustom atau Ollama.';
+$lang['ai_vision_warning'] = 'Verifikasi identitas membutuhkan model yang bisa membaca gambar (image_url). Model teks saja akan gagal dan kembali ke peninjauan manual.';

@@ -36,3 +36,9 @@ $lang['ai_error_model_required'] = 'AI 검토를 켜려면 모델이 필요합�
 $lang['ai_error_api_key_required'] = 'AI 검토를 켜려면 API 키가 필요합니다.';
 $lang['ai_redirect_note'] = '저장 또는 테스트 시 페이지가 새로고침됩니다.';
 $lang['ai_confidence_note'] = '모델이 확신할 때만 자동 승인하며 불명확한 결과는 수동 검토로 갑니다.';
+
+$lang['ai_provider_vendor'] = '공급자';
+$lang['ai_vendor_custom'] = '사용자 지정 / 기타';
+$lang['ai_vendor_hint'] = '공급자를 선택하면 API URL이 자동으로 채워집니다. 다른 OpenAI 호환 URL은 “사용자 지정”을 선택하세요.';
+$lang['ai_vendor_url_hint'] = '알려진 공급자는 자동 입력되며, 사용자 지정 또는 Ollama만 편집할 수 있습니다.';
+$lang['ai_vision_warning'] = '본인 확인에는 image_url을 지원하는 비전 모델이 필요합니다. 텍스트 전용 모델은 실패하고 수동 검토로 넘어갑니다.';

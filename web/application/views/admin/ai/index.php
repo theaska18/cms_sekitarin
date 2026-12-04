@@ -31,7 +31,24 @@ $status_labels = array(
     'test_ok' => $t('ai_status_test_ok', 'Connection test succeeded.'),
     'test_failed' => $t('ai_status_test_failed', 'Connection test failed.'),
 );
-$suggestions = array('gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1', 'o4-mini', 'gemini-2.0-flash', 'gemini-1.5-flash', 'claude-3-5-sonnet-latest');
+$providers = isset($ai_providers) && is_array($ai_providers) ? $ai_providers : array();
+$provider = isset($ai_provider) && isset($providers[$ai_provider]) ? (string) $ai_provider : 'custom';
+$provider_labels = array(
+    'openai' => 'OpenAI',
+    'opencode' => 'OpenCode Zen',
+    'gemini' => 'Google Gemini',
+    'openrouter' => 'OpenRouter',
+    'groq' => 'Groq',
+    'mistral' => 'Mistral',
+    'deepseek' => 'DeepSeek',
+    'xai' => 'xAI',
+    'together' => 'Together AI',
+    'ollama' => 'Ollama',
+    'custom' => $t('ai_vendor_custom', 'Custom / other'),
+);
+$provider_url = $api_url !== '' ? $api_url : (isset($providers[$provider]['url']) ? (string) $providers[$provider]['url'] : '');
+$editable_url = !empty($providers[$provider]['editable_url']);
+$suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['models'] : array();
 ?>
 <main class="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
     <nav aria-label="Breadcrumb" class="mb-5 text-sm text-slate-500">
@@ -77,9 +94,19 @@ $suggestions = array('gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1', 'o4-min
 
             <div class="mt-5 grid gap-5 sm:grid-cols-2">
                 <div class="sm:col-span-2">
+                    <label for="ai-provider" class="block text-sm font-semibold text-slate-800"><?= html_escape($t('ai_provider_vendor', 'Vendor')) ?></label>
+                    <select id="ai-provider" name="provider" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
+                        <?php foreach ($providers as $key => $definition): ?>
+                            <option value="<?= html_escape($key) ?>" <?= $key === $provider ? 'selected' : '' ?>><?= html_escape(isset($provider_labels[$key]) ? $provider_labels[$key] : $key) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_vendor_hint', 'Choose a vendor to fill the API URL automatically. Pick Custom to enter another OpenAI-compatible URL.')) ?></p>
+                </div>
+
+                <div class="sm:col-span-2">
                     <label for="ai-api-url" class="block text-sm font-semibold text-slate-800"><?= html_escape($t('ai_api_url', 'API URL')) ?></label>
-                    <input id="ai-api-url" name="api_url" type="url" value="<?= html_escape($api_url) ?>" placeholder="https://api.openai.com/v1" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
-                    <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_api_url_hint', 'Base URL or full chat completions endpoint.')) ?></p>
+                    <input id="ai-api-url" name="api_url" type="url" value="<?= html_escape($provider_url) ?>" placeholder="https://api.openai.com/v1" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update && $editable_url ? '' : 'readonly' ?> <?= $can_update ? '' : 'disabled' ?>>
+                    <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_vendor_url_hint', 'Filled automatically for a known vendor; editable only for Custom or Ollama.')) ?></p>
                 </div>
 
                 <div>
@@ -99,6 +126,29 @@ $suggestions = array('gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1', 'o4-min
                     <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_model_hint', 'Model name required by the provider.')) ?></p>
                 </div>
             </div>
+            <p class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"><?= html_escape($t('ai_vision_warning', 'Identity verification needs a vision-capable model that accepts image_url content. Text-only models will fail and fall back to manual review.')) ?></p>
+            <script>
+            (function () {
+                var providers = <?= json_encode($providers, JSON_UNESCAPED_SLASHES) ?>;
+                var select = document.getElementById('ai-provider');
+                var url = document.getElementById('ai-api-url');
+                var model = document.getElementById('ai-model');
+                var datalist = document.getElementById('ai-model-options');
+                if (!select || !url || !model || !datalist) return;
+                select.addEventListener('change', function () {
+                    var provider = providers[select.value] || {};
+                    url.readOnly = !provider.editable_url;
+                    if (provider.url) url.value = provider.url;
+                    if (!provider.editable_url) url.value = provider.url || '';
+                    datalist.innerHTML = '';
+                    (provider.models || []).forEach(function (name) {
+                        var option = document.createElement('option');
+                        option.value = name;
+                        datalist.appendChild(option);
+                    });
+                });
+            })();
+            </script>
         </section>
 
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">

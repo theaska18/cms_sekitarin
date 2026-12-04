@@ -8,6 +8,7 @@
 CREATE TABLE IF NOT EXISTS `sek_ai_config` (
     `config_id` bigint unsigned NOT NULL AUTO_INCREMENT,
     `tenant_id` bigint NOT NULL,
+    `provider` varchar(32) NOT NULL DEFAULT 'custom',
     `api_url` varchar(255) NOT NULL DEFAULT '',
     `api_key_enc` text,
     `api_key_masked` varchar(32) DEFAULT NULL,

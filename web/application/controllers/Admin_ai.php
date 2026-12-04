@@ -48,15 +48,24 @@ class Admin_ai extends Admin
                 show_error('You do not have permission to change the AI configuration.', 403);
                 return;
             }
+            $providers = $this->sek_ai_model->providers();
+            $provider = (string) $this->input->post('provider', TRUE);
+            if (!isset($providers[$provider])) {
+                $provider = 'custom';
+            }
             $api_url = trim((string) $this->input->post('api_url', TRUE));
+            if (empty($providers[$provider]['editable_url'])) {
+                $api_url = '';
+            }
             $model = trim((string) $this->input->post('model', TRUE));
             $api_key = trim((string) $this->input->post('api_key', TRUE));
             $enabled = $this->input->post('verify_enabled', TRUE) !== NULL;
             $existing = $this->sek_ai_model->config($tenant_id);
-            if ($api_url !== '' && !preg_match('#^https?://#i', $api_url)) {
+            $resolved_url = $this->sek_ai_model->provider_url($provider, $api_url);
+            if ($resolved_url !== '' && !preg_match('#^https?://#i', $resolved_url)) {
                 $errors[] = 'api_url_invalid';
             }
-            if ($enabled && $api_url === '') {
+            if ($enabled && $resolved_url === '') {
                 $errors[] = 'api_url_required';
             }
             if ($enabled && $model === '') {
@@ -68,6 +77,7 @@ class Admin_ai extends Admin
             }
             if (!$errors) {
                 $saved = $this->sek_ai_model->save($tenant_id, array(
+                    'provider' => $provider,
                     'api_url' => $api_url,
                     'api_key' => $api_key,
                     'model' => $model,
@@ -83,8 +93,13 @@ class Admin_ai extends Admin
             $this->session->set_flashdata('admin_ai_errors', $errors);
         }
         $config = $this->sek_ai_model->config($tenant_id);
+        $providers = $this->sek_ai_model->providers();
+        $current_provider = is_array($config) && !empty($config['provider']) && isset($providers[$config['provider']])
+            ? (string) $config['provider'] : 'custom';
         $this->render_admin('admin/ai/index', 'sek_ai_config_heading', '/admin/application/ai', array(
             'ai_config' => is_array($config) ? $config : array(),
+            'ai_providers' => $providers,
+            'ai_provider' => $current_provider,
             'ai_key_masked' => is_array($config) && !empty($config['api_key_masked'])
                 ? (string) $config['api_key_masked'] : '',
             'ai_has_key' => is_array($config) && !empty($config['api_key_enc']),

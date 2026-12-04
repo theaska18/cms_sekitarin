@@ -36,3 +36,9 @@ $lang['ai_error_model_required'] = 'Modell ist erforderlich, wenn die KI-Prüfun
 $lang['ai_error_api_key_required'] = 'API-Schlüssel ist erforderlich, wenn die KI-Prüfung aktiv ist.';
 $lang['ai_redirect_note'] = 'Speichern oder Testen lädt diese Seite neu.';
 $lang['ai_confidence_note'] = 'Automatisch genehmigt wird nur bei sicherer Antwort; unklare Ergebnisse gehen in die manuelle Prüfung.';
+
+$lang['ai_provider_vendor'] = 'Anbieter';
+$lang['ai_vendor_custom'] = 'Benutzerdefiniert / andere';
+$lang['ai_vendor_hint'] = 'Anbieter wählen, um die API-URL automatisch zu füllen. „Benutzerdefiniert“ für eine andere OpenAI-kompatible URL.';
+$lang['ai_vendor_url_hint'] = 'Bei bekanntem Anbieter automatisch gefüllt; nur bei Benutzerdefiniert oder Ollama editierbar.';
+$lang['ai_vision_warning'] = 'Die Identitätsprüfung benötigt ein bildfähiges Modell (image_url). Textmodelle schlagen fehl und fallen auf die manuelle Prüfung zurück.';

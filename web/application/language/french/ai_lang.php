@@ -36,3 +36,9 @@ $lang['ai_error_model_required'] = 'Le modèle est requis lorsque la vérificati
 $lang['ai_error_api_key_required'] = 'La clé API est requise lorsque la vérification IA est activée.';
 $lang['ai_redirect_note'] = 'Enregistrer ou tester recharge cette page.';
 $lang['ai_confidence_note'] = 'Une demande n\'est approuvée automatiquement que si le modèle est sûr ; les résultats ambigus vont en revue manuelle.';
+
+$lang['ai_provider_vendor'] = 'Fournisseur';
+$lang['ai_vendor_custom'] = 'Personnalisé / autre';
+$lang['ai_vendor_hint'] = 'Choisissez un fournisseur pour remplir l\'URL API automatiquement. Choisissez Personnalisé pour une autre URL compatible OpenAI.';
+$lang['ai_vendor_url_hint'] = 'Rempli automatiquement pour un fournisseur connu ; modifiable uniquement pour Personnalisé ou Ollama.';
+$lang['ai_vision_warning'] = 'La vérification d\'identité nécessite un modèle capable de lire les images (image_url). Les modèles texte échoueront et passeront en revue manuelle.';

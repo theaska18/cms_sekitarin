@@ -14,6 +14,73 @@ class Sek_ai_model extends CI_Model
     const MIN_CONFIDENCE = 0.6;
     const MAX_IMAGE_BYTES = 8388608;
 
+    /**
+     * Supported OpenAI-compatible vendors. The URL is resolved on the server so
+     * the CMS form only needs a vendor + model for known providers.
+     */
+    public function providers()
+    {
+        return array(
+            'openai' => array(
+                'url' => 'https://api.openai.com/v1',
+                'models' => array('gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1', 'o4-mini'),
+            ),
+            'opencode' => array(
+                'url' => 'https://opencode.ai/zen/v1',
+                'models' => array('glm-5', 'glm-4.7', 'kimi-k2.5', 'minimax-m2.5', 'deepseek-v4-flash'),
+            ),
+            'gemini' => array(
+                'url' => 'https://generativelanguage.googleapis.com/v1beta/openai',
+                'models' => array('gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-1.5-flash'),
+            ),
+            'openrouter' => array(
+                'url' => 'https://openrouter.ai/api/v1',
+                'models' => array('google/gemini-2.0-flash-001', 'openai/gpt-4o-mini', 'anthropic/claude-3.5-sonnet', 'meta-llama/llama-4-maverick'),
+            ),
+            'groq' => array(
+                'url' => 'https://api.groq.com/openai/v1',
+                'models' => array('meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct'),
+            ),
+            'mistral' => array(
+                'url' => 'https://api.mistral.ai/v1',
+                'models' => array('pixtral-12b-2409', 'pixtral-large-latest', 'mistral-small-2503'),
+            ),
+            'deepseek' => array(
+                'url' => 'https://api.deepseek.com/v1',
+                'models' => array('deepseek-chat', 'deepseek-reasoner'),
+            ),
+            'xai' => array(
+                'url' => 'https://api.x.ai/v1',
+                'models' => array('grok-2-vision-latest', 'grok-4-fast', 'grok-4'),
+            ),
+            'together' => array(
+                'url' => 'https://api.together.xyz/v1',
+                'models' => array('meta-llama/Llama-4-Scout-17B-16E-Instruct', 'Qwen/Qwen2.5-VL-72B-Instruct'),
+            ),
+            'ollama' => array(
+                'url' => 'http://localhost:11434/v1',
+                'models' => array('llava', 'llama3.2-vision', 'qwen2.5vl', 'minicpm-v'),
+                'editable_url' => TRUE,
+            ),
+            'custom' => array(
+                'url' => '',
+                'models' => array(),
+                'editable_url' => TRUE,
+            ),
+        );
+    }
+
+    public function provider_url($provider, $custom_url = '')
+    {
+        $providers = $this->providers();
+        $provider = isset($providers[$provider]) ? $provider : 'custom';
+        if (!empty($providers[$provider]['editable_url'])) {
+            $url = trim((string) $custom_url);
+            return $url !== '' ? $url : $providers[$provider]['url'];
+        }
+        return $providers[$provider]['url'];
+    }
+
     public function config($tenant_id)
     {
         return $this->db->where('tenant_id', (int) $tenant_id)
@@ -101,9 +168,15 @@ class Sek_ai_model extends CI_Model
         $existing = $this->config($tenant_id);
         $now = gmdate('Y-m-d H:i:s');
         $api_key = trim((string) ($data['api_key'] ?? ''));
+        $providers = $this->providers();
+        $provider = (string) ($data['provider'] ?? 'custom');
+        if (!isset($providers[$provider])) {
+            $provider = 'custom';
+        }
         $row = array(
             'tenant_id' => $tenant_id,
-            'api_url' => mb_substr(trim((string) ($data['api_url'] ?? '')), 0, 255),
+            'provider' => $provider,
+            'api_url' => mb_substr($this->provider_url($provider, $data['api_url'] ?? ''), 0, 255),
             'model' => mb_substr(trim((string) ($data['model'] ?? '')), 0, 120),
             'verify_enabled' => !empty($data['verify_enabled']) ? 1 : 0,
             'updated_by' => $user_id !== NULL ? (int) $user_id : NULL,

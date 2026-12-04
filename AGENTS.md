@@ -372,8 +372,13 @@ Android screenshots and update the landing content:
 
 - Menu **Application → Konfigurasi AI** (`sek_ai_config`, route
   `/admin/application/ai`) stores one provider per tenant in `sek_ai_config`:
-  `api_url`, `api_key_enc` (AES-256-GCM, only a masked tail is shown), `model`,
-  and `verify_enabled`.
+  `provider` (vendor), `api_url`, `api_key_enc` (AES-256-GCM, only a masked
+  tail is shown), `model`, and `verify_enabled`.
+- `Sek_ai_model::providers()` is the vendor catalog (`openai`, `opencode`,
+  `gemini`, `openrouter`, `groq`, `mistral`, `deepseek`, `xai`, `together`,
+  `ollama`, `custom`). For known vendors the URL is resolved server-side and the
+  CMS only asks for vendor + model + key; only Custom/Ollama accept a manual
+  URL. Never trust a submitted URL for a fixed vendor.
 - The provider must be OpenAI-compatible (`/chat/completions`, `image_url`
   content, `Authorization: Bearer`). `Sek_ai_model::review()` sends the e-KTP
   and selfie images plus the submitted NIK/name/birth date and expects strict
