@@ -466,6 +466,35 @@ class Sek_account_model extends CI_Model
         return $this->db->trans_status();
     }
 
+    /**
+     * Flag a fake/impossible location. Drivers are blocked from accepting
+     * orders for [block_hours] hours so spoofing cannot be used to grab trips.
+     */
+    public function flag_location_suspect($account_id, $reason, $block_hours = 0)
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $fields = array(
+            'location_suspect' => 1,
+            'location_suspect_at' => $now,
+            'location_suspect_reason' => mb_substr((string) $reason, 0, 120),
+            'updated_at' => $now,
+        );
+        if ((int) $block_hours > 0) {
+            $fields['location_block_until'] = gmdate('Y-m-d H:i:s', time() + ((int) $block_hours * 3600));
+            $fields['location_block_reason'] = mb_substr((string) $reason, 0, 120);
+        }
+        $this->db->where('account_id', (int) $account_id)->update('sek_account', $fields);
+        return $this->db->affected_rows() >= 0;
+    }
+
+    /** True when the driver is still inside the 24-hour GPS block window. */
+    public function location_blocked($account)
+    {
+        return is_array($account)
+            && !empty($account['location_block_until'])
+            && (string) $account['location_block_until'] > gmdate('Y-m-d H:i:s');
+    }
+
     public function delete_presence($account_id)
     {
         $now = gmdate('Y-m-d H:i:s');
@@ -487,7 +516,7 @@ class Sek_account_model extends CI_Model
         $base = array((float) $lng, (float) $lat);
 
         $place_sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, a.area_id, a.unit_label, a.avatar_media_id, '
-            . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.service_radius_m, t.label_id, t.label_en, u.identity_status, '
+            . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.business_verify_status, a.location_suspect, a.service_radius_m, t.label_id, t.label_en, u.identity_status, '
             . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng, '
             . sprintf($distance_sql, 'l') . ' AS distance_m, \'place\' AS source, NULL AS last_seen_at '
             . 'FROM sek_account a '
@@ -512,7 +541,7 @@ class Sek_account_model extends CI_Model
         $params[] = (int) $limit;
 
         $presence_sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, a.area_id, a.unit_label, a.avatar_media_id, '
-            . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.service_radius_m, t.label_id, t.label_en, u.identity_status, '
+            . 'a.is_online, a.is_active, a.active_until, a.location_mode, a.verified_at, a.business_verify_status, a.location_suspect, a.service_radius_m, t.label_id, t.label_en, u.identity_status, '
             . geo_lat_expr('p.location') . ' AS lat, ' . geo_lng_expr('p.location') . ' AS lng, '
             . sprintf($distance_sql, 'p') . ' AS distance_m, \'live\' AS source, p.updated_at AS last_seen_at '
             . 'FROM sek_account a '

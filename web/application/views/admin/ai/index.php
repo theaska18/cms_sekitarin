@@ -15,6 +15,7 @@ $has_key = !empty($ai_has_key);
 $masked = isset($ai_key_masked) ? (string) $ai_key_masked : '';
 $key_plain = isset($ai_key_plain) ? (string) $ai_key_plain : '';
 $place_provider = isset($ai_place_provider) ? (string) $ai_place_provider : 'osm';
+$route_url = isset($ai_route_url) ? (string) $ai_route_url : '';
 $place_key_plain = isset($ai_place_key_plain) ? (string) $ai_place_key_plain : '';
 $place_key_masked = isset($ai_place_key_masked) ? (string) $ai_place_key_masked : '';
 $api_url = isset($config['api_url']) ? (string) $config['api_url'] : '';
@@ -321,6 +322,16 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                     <input id="ai-place-key" name="place_api_key" type="text" value="<?= html_escape($place_key_plain) ?>" autocomplete="off" spellcheck="false" placeholder="<?= html_escape($place_key_masked !== '' ? $place_key_masked : $t('ai_api_key_missing', 'No key saved yet.')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm" <?= $can_update ? '' : 'disabled' ?>>
                     <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_place_key_hint', 'Leave blank to keep the saved key. OSM needs no key.')) ?></p>
                 </div>
+            </div>
+        </section>
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 class="text-lg font-semibold text-slate-900"><?= html_escape($t('ai_route_title', 'Route distance and duration')) ?></h2>
+            <p class="mt-1 text-sm text-slate-600"><?= html_escape($t('ai_route_hint', 'Orders compute distance and duration on the server so a client cannot fake a short trip. Leave blank to use the public OSRM server.')) ?></p>
+            <div class="mt-4">
+                <label class="block text-sm font-semibold text-slate-800" for="ai-route-url"><?= html_escape($t('ai_route_url', 'Routing server (OSRM base URL)')) ?></label>
+                <input id="ai-route-url" name="route_url" type="text" value="<?= html_escape($route_url) ?>" autocomplete="off" spellcheck="false" placeholder="https://router.project-osrm.org" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm" <?= $can_update ? '' : 'disabled' ?>>
+                <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_route_note', 'Self-hosting OSRM avoids the public server rate limit. If the router is unreachable the backend falls back to a straight-line estimate.')) ?></p>
             </div>
         </section>
 

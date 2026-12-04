@@ -128,6 +128,23 @@ class Sek_api_base extends CI_Controller
         );
     }
 
+    /**
+     * Verified badge source. Personal accounts inherit the user's identity
+     * verification; business accounts need their own approved verification.
+     */
+    protected function account_verified($account)
+    {
+        if (!is_array($account)) {
+            return FALSE;
+        }
+        if ((string) ($account['type_code'] ?? '') !== 'personal') {
+            return isset($account['business_verify_status'])
+                && (string) $account['business_verify_status'] === 'approved';
+        }
+        return !empty($account['verified_at'])
+            || (isset($account['identity_status']) && (string) $account['identity_status'] === 'verified');
+    }
+
     protected function account_payload($account, $private = FALSE)
     {
         $payload = array(
@@ -150,8 +167,11 @@ class Sek_api_base extends CI_Controller
             'is_online' => $this->account_is_online($account),
             'is_active' => $this->account_is_active($account),
             'active_until' => isset($account['active_until']) ? $this->utc($account['active_until']) : NULL,
-            'verified' => !empty($account['verified_at'])
-                || (isset($account['identity_status']) && (string) $account['identity_status'] === 'verified'),
+            'verified' => (string) ($account['type_code'] ?? '') === 'personal'
+                ? (!empty($account['verified_at'])
+                    || (isset($account['identity_status']) && (string) $account['identity_status'] === 'verified'))
+                : (isset($account['business_verify_status']) && (string) $account['business_verify_status'] === 'approved'),
+            'location_suspect' => !empty($account['location_suspect']),
             'status' => isset($account['status']) ? (string) $account['status'] : 'active',
             'created_at' => $this->utc(isset($account['created_at']) ? $account['created_at'] : NULL),
             'updated_at' => $this->utc(isset($account['updated_at']) ? $account['updated_at'] : NULL),
@@ -163,6 +183,14 @@ class Sek_api_base extends CI_Controller
             $payload['allows_presence'] = (int) $account['allows_presence'] === 1;
         }
         if ($private) {
+            $payload['business_verify_status'] = isset($account['business_verify_status']) ? (string) $account['business_verify_status'] : 'none';
+            $payload['location_suspect_at'] = $this->utc(isset($account['location_suspect_at']) ? $account['location_suspect_at'] : NULL);
+            $payload['location_suspect_reason'] = isset($account['location_suspect_reason']) && $account['location_suspect_reason'] !== NULL ? (string) $account['location_suspect_reason'] : NULL;
+            $payload['location_block_until'] = $this->utc(isset($account['location_block_until']) ? $account['location_block_until'] : NULL);
+            $payload['location_block_reason'] = isset($account['location_block_reason']) && $account['location_block_reason'] !== NULL ? (string) $account['location_block_reason'] : NULL;
+            $payload['business_verified_at'] = $this->utc(isset($account['business_verified_at']) ? $account['business_verified_at'] : NULL);
+            $payload['business_verify_note'] = isset($account['business_verify_note']) && $account['business_verify_note'] !== NULL ? (string) $account['business_verify_note'] : NULL;
+            $payload['vehicle_plate'] = isset($account['vehicle_plate']) && $account['vehicle_plate'] !== NULL ? (string) $account['vehicle_plate'] : NULL;
             $payload['phone'] = isset($account['phone']) && $account['phone'] !== NULL ? (string) $account['phone'] : NULL;
             if (isset($account['role'])) {
                 $payload['role'] = (string) $account['role'];

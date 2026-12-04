@@ -56,6 +56,11 @@ $lang['ai_price_toggle'] = 'Laisser l\'IA suggérer le prix initial';
 $lang['ai_price_hint'] = 'Lors du passage à la vérification, l\'IA remplit le prix initial selon la distance, la durée, le terrain, la ville et le pays. Le demandeur peut le modifier.';
 $lang['ai_price_note'] = 'Utilise le même fournisseur et modèle ci-dessus. Si l\'IA est désactivée ou échoue, l\'application utilise une estimation de distance basique.';
 
+$lang['ai_route_title'] = 'Distance et durée de l\'itinéraire';
+$lang['ai_route_hint'] = 'Les commandes calculent la distance et la durée côté serveur afin qu\'un client ne puisse pas falsifier un trajet court. Laissez vide pour utiliser le serveur OSRM public.';
+$lang['ai_route_url'] = 'Serveur d\'itinéraire (URL de base OSRM)';
+$lang['ai_route_note'] = 'Héberger OSRM soi-même évite la limite du serveur public. Si le serveur est injoignable, le backend utilise une estimation en ligne droite.';
+
 $lang['ai_place_title'] = 'Vérification du nom de zone';
 $lang['ai_place_hint'] = 'Avant de renommer ou d\'archiver une zone, le worker vérifie le nom auprès de sources cartographiques.';
 $lang['ai_place_provider'] = 'Source cartographique';

@@ -341,7 +341,10 @@ class Sek_identity_model extends CI_Model
             'identity_verified_at' => $now,
             'updated_at' => $now,
         ));
+        // Business accounts need their own verification; only personal
+        // accounts inherit the person's verified badge.
         $this->db->where('user_id', $user_id)
+            ->where('type_code', 'personal')
             ->where('verified_at IS NULL', NULL, FALSE)
             ->update('sek_account', array('verified_at' => $now, 'updated_at' => $now));
         $this->event($verification_id, $admin_user_id, 'approved');

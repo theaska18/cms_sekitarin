@@ -25,7 +25,7 @@ $status_classes = array(
 ?>
 <main class="-mx-4 w-[calc(100%+2rem)] px-4 py-6 sm:mx-auto sm:w-full sm:max-w-7xl sm:px-6 sm:py-8 lg:px-8">
     <nav aria-label="Breadcrumb" class="mb-5 text-sm text-slate-500"><ol class="flex flex-wrap items-center gap-2"><li><?= html_escape($t('application', 'Application')) ?></li><li aria-hidden="true">/</li><li aria-current="page" class="font-medium text-slate-800"><?= html_escape($t('sek_verification_heading', 'Identity verification')) ?></li></ol></nav>
-    <header class="mb-6 max-w-3xl"><h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl"><?= html_escape($t('sek_verification_heading', 'Identity verification')) ?></h1><p class="mt-2 text-base leading-7 text-slate-600"><?= html_escape($t('sek_verification_intro', '')) ?></p></header>
+    <header class="mb-6 flex flex-wrap items-end justify-between gap-3"><div class="max-w-3xl"><h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl"><?= html_escape($t('sek_verification_heading', 'Identity verification')) ?></h1><p class="mt-2 text-base leading-7 text-slate-600"><?= html_escape($t('sek_verification_intro', '')) ?></p></div><a class="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50" href="/admin/application/verification/business"><?= html_escape($t('sek_business_verification_heading', 'Business verification')) ?></a></header>
 
     <?php if (!empty($verification_status_key) && isset($status_messages[$verification_status_key])): ?>
         <?php $message = $status_messages[$verification_status_key]; ?>

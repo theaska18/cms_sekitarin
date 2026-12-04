@@ -38,14 +38,12 @@ class Sek_chat_orders extends Sek_api_base
             $this->api_response->error('validation_error', 'Titik awal/tujuan tidak valid.', 422);
             return;
         }
-        $distance_m = max(0, (int) ($body['distance_m'] ?? 0));
-        $duration_s = max(0, (int) ($body['duration_s'] ?? 0));
-        if ($distance_m <= 0) {
-            $distance_m = (int) round($this->haversine_m((float) $start_lat, (float) $start_lng, (float) $end_lat, (float) $end_lng));
-            if ($duration_s <= 0) {
-                $duration_s = (int) round(($distance_m / 1000) / 25 * 3600);
-            }
-        }
+        // Distance and duration are always computed on the server; values from
+        // the app could be forged to lower the price.
+        $this->load->model('sek_route_model');
+        $route = $this->sek_route_model->estimate($start_lat, $start_lng, $end_lat, $end_lng);
+        $distance_m = (int) $route['distance_m'];
+        $duration_s = (int) $route['duration_s'];
         $this->load->model('sek_ai_model');
         $estimate = $this->sek_ai_model->estimate_price(array(
             'start_lat' => $start_lat,
@@ -180,6 +178,7 @@ class Sek_chat_orders extends Sek_api_base
             . 'da.display_name AS driver_name, da.handle AS driver_handle, da.type_code AS driver_type, '
             . 'da.avatar_media_id AS driver_avatar_media_id, da.is_active AS driver_active, '
             . 'da.is_online AS driver_online, da.verified_at AS driver_verified_at, '
+            . 'da.business_verify_status AS driver_business_verify_status, '
             . 'du.identity_status AS driver_identity_status '
             . 'FROM sek_chat_order o '
             . 'LEFT JOIN sek_account ra ON ra.account_id = o.requester_account_id '
@@ -205,16 +204,20 @@ class Sek_chat_orders extends Sek_api_base
             $payload['requester_type'] = (string) ($row['requester_type'] ?? '');
             $payload['requester_active'] = !empty($row['requester_active']);
             $payload['requester_online'] = !empty($row['requester_online']);
-            $payload['requester_verified'] =
-                (isset($row['requester_identity_status']) && (string) $row['requester_identity_status'] === 'verified');
+            $payload['requester_verified'] = (isset($row['requester_identity_status'])
+                && (string) $row['requester_identity_status'] === 'verified');
             $payload['driver_type'] = (string) ($row['driver_type'] ?? '');
             $payload['driver_avatar_media_id'] =
                 isset($row['driver_avatar_media_id']) && $row['driver_avatar_media_id'] !== NULL
                     ? (int) $row['driver_avatar_media_id'] : NULL;
             $payload['driver_active'] = !empty($row['driver_active']);
             $payload['driver_online'] = !empty($row['driver_online']);
-            $payload['driver_verified'] = !empty($row['driver_verified_at'])
-                || (isset($row['driver_identity_status']) && (string) $row['driver_identity_status'] === 'verified');
+            $payload['driver_verified'] = $this->account_verified(array(
+                'type_code' => (string) ($row['driver_type'] ?? ''),
+                'verified_at' => $row['driver_verified_at'] ?? NULL,
+                'identity_status' => $row['driver_identity_status'] ?? NULL,
+                'business_verify_status' => $row['driver_business_verify_status'] ?? NULL,
+            ));
             $data[] = $payload;
         }
         $this->api_response->ok(array(
@@ -273,10 +276,17 @@ class Sek_chat_orders extends Sek_api_base
                 $requester_account_id = $personal_id;
             }
         }
+        if (!empty($driver['location_block_until'])
+            && (string) $driver['location_block_until'] > gmdate('Y-m-d H:i:s')) {
+            $this->api_response->error('driver_blocked', 'Driver sedang diblokir sementara karena lokasi tidak valid.', 423);
+            return;
+        }
         $currency = strtoupper(trim((string) ($driver['currency_code'] ?? 'IDR')));
         if (!preg_match('/^[A-Z]{3}$/', $currency)) {
             $currency = 'IDR';
         }
+        $this->load->model('sek_route_model');
+        $route = $this->sek_route_model->estimate($start_lat, $start_lng, $end_lat, $end_lng);
         $now = gmdate('Y-m-d H:i:s');
         $this->db->insert('sek_chat_order', array(
             'conversation_id' => (int) $conversation_id,
@@ -290,8 +300,8 @@ class Sek_chat_orders extends Sek_api_base
             'end_label' => isset($body['end_label']) ? mb_substr(trim((string) $body['end_label']), 0, 255) : NULL,
             'end_lat' => (float) $end_lat,
             'end_lng' => (float) $end_lng,
-            'distance_m' => max(0, (int) ($body['distance_m'] ?? 0)),
-            'duration_s' => max(0, (int) ($body['duration_s'] ?? 0)),
+            'distance_m' => (int) $route['distance_m'],
+            'duration_s' => (int) $route['duration_s'],
             'currency_code' => $currency,
             'expires_at' => gmdate('Y-m-d H:i:s', time() + 300),
             'requester_price' => $price,
@@ -432,6 +442,16 @@ class Sek_chat_orders extends Sek_api_base
             return;
         }
         if ($driver) {
+            $driver_account = $this->sek_account_model->find((int) $order['driver_account_id']);
+            if (is_array($driver_account) && !empty($driver_account['location_block_until'])
+                && (string) $driver_account['location_block_until'] > gmdate('Y-m-d H:i:s')) {
+                $this->api_response->error(
+                    'location_blocked',
+                    'Akun ini diblokir sementara (24 jam) karena lokasi terdeteksi palsu.',
+                    423
+                );
+                return;
+            }
             if ($order['requester_price'] === NULL) {
                 $this->api_response->error('unprocessable', 'Pemesan tidak menetapkan harga.', 422);
                 return;
@@ -745,6 +765,9 @@ class Sek_chat_orders extends Sek_api_base
             'driver_account_id' => (int) $order['driver_account_id'],
             'driver_vehicle_plate' => isset($order['driver_vehicle_plate']) && $order['driver_vehicle_plate'] !== NULL
                 ? (string) $order['driver_vehicle_plate'] : NULL,
+            'driver_location_blocked' => isset($order['driver_location_block_until'])
+                && $order['driver_location_block_until'] !== NULL
+                && (string) $order['driver_location_block_until'] > gmdate('Y-m-d H:i:s'),
             'status' => 'dibatalkan',
             'cancelled_by' => (string) $actor,
             'reason' => $reason,
@@ -824,7 +847,7 @@ class Sek_chat_orders extends Sek_api_base
 
     private function find($order_id)
     {
-        return $this->db->select('o.*, a.vehicle_plate AS driver_vehicle_plate')
+        return $this->db->select('o.*, a.vehicle_plate AS driver_vehicle_plate, a.location_block_until AS driver_location_block_until')
             ->from('sek_chat_order o')
             ->join('sek_account a', 'a.account_id = o.driver_account_id', 'left')
             ->where('o.order_id', (int) $order_id)

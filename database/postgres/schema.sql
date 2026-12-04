@@ -765,9 +765,26 @@ CREATE TABLE "sek_account" (
   "is_active" smallint NOT NULL DEFAULT 1,
   "active_until" timestamp(0),
   "verified_at" timestamp(0),
+  "business_verify_status" varchar(16) NOT NULL DEFAULT 'none',
+  "business_verified_at" timestamp(0),
+  "business_verify_note" varchar(255),
+  "business_ai_status" varchar(16),
+  "business_ai_score" numeric(4,3),
+  "business_ai_reason" varchar(255),
+  "business_ai_checked_at" timestamp(0),
+  "stnk_media_id" bigint,
+  "vehicle_photo_media_id" bigint,
+  "vehicle_selfie_media_id" bigint,
+  "business_verify_submitted_at" timestamp(0),
+  "business_reviewed_by" bigint,
+  "location_suspect" smallint NOT NULL DEFAULT 0,
   "status" varchar(9) NOT NULL DEFAULT 'active' CHECK ("status" IN ('active', 'suspended', 'archived')),
   "created_at" timestamp(0) NOT NULL,
-  "updated_at" timestamp(0) NOT NULL
+  "updated_at" timestamp(0) NOT NULL,
+  "location_suspect_at" timestamp(0),
+  "location_suspect_reason" varchar(120),
+  "location_block_until" timestamp(0),
+  "location_block_reason" varchar(120)
 );
 
 CREATE TABLE "sek_account_hours" (
@@ -834,7 +851,8 @@ CREATE TABLE "sek_ai_config" (
   "created_at" timestamp(0) NOT NULL,
   "updated_at" timestamp(0) NOT NULL,
   "place_api_key_enc" text,
-  "place_api_key_masked" varchar(32)
+  "place_api_key_masked" varchar(32),
+  "route_url" varchar(255) NOT NULL DEFAULT ''
 );
 
 CREATE TABLE "sek_area" (

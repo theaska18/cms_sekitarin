@@ -66,6 +66,10 @@ class Admin_ai extends Admin
                 $place_provider = 'osm';
             }
             $place_api_key = trim((string) $this->input->post('place_api_key', TRUE));
+            $route_url = trim((string) $this->input->post('route_url', TRUE));
+            if ($route_url !== '' && !preg_match('#^https?://#i', $route_url)) {
+                $errors[] = 'route_url_invalid';
+            }
             $existing = $this->sek_ai_model->config($tenant_id);
             $resolved_url = $this->sek_ai_model->provider_url($provider, $api_url);
             if ($resolved_url !== '' && !preg_match('#^https?://#i', $resolved_url)) {
@@ -91,6 +95,7 @@ class Admin_ai extends Admin
                     'price_enabled' => $price_enabled,
                     'place_provider' => $place_provider,
                     'place_api_key' => $place_api_key,
+                    'route_url' => $route_url,
                 ), isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL);
                 $this->session->set_flashdata(
                     'admin_ai_status',
@@ -113,6 +118,8 @@ class Admin_ai extends Admin
             'ai_place_provider' => is_array($config) && !empty($config['place_provider']) ? (string) $config['place_provider'] : 'osm',
             'ai_place_key_plain' => $place_key_plain !== NULL ? $place_key_plain : '',
             'ai_place_key_masked' => is_array($config) && !empty($config['place_api_key_masked']) ? (string) $config['place_api_key_masked'] : '',
+            'ai_route_url' => is_array($config) && !empty($config['route_url'])
+                ? (string) $config['route_url'] : '',
             'ai_providers' => $providers,
             'ai_provider' => $current_provider,
             'ai_key_masked' => is_array($config) && !empty($config['api_key_masked'])

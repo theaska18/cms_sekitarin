@@ -56,6 +56,11 @@ $lang['ai_price_toggle'] = 'AI가 초기 가격을 제안하도록 허용';
 $lang['ai_price_hint'] = '주문 검토로 넘어가면 AI가 거리, 시간, 지형, 도시, 국가를 바탕으로 초기 가격을 채웁니다. 요청자는 수정할 수 있습니다.';
 $lang['ai_price_note'] = '위와 같은 공급자와 모델을 사용합니다. AI가 꺼져 있거나 실패하면 앱은 기본 거리 추정을 사용합니다.';
 
+$lang['ai_route_title'] = '경로 거리 및 소요 시간';
+$lang['ai_route_hint'] = '주문의 거리와 소요 시간은 서버에서 계산하므로 앱이 짧은 이동을 위조할 수 없습니다. 비워 두면 공용 OSRM 서버를 사용합니다.';
+$lang['ai_route_url'] = '라우팅 서버(OSRM 기본 URL)';
+$lang['ai_route_note'] = 'OSRM을 직접 운영하면 공용 서버 제한을 피할 수 있습니다. 연결할 수 없으면 백엔드가 직선 거리로 추정합니다.';
+
 $lang['ai_place_title'] = '지역 이름 확인';
 $lang['ai_place_hint'] = 'AI가 지역 이름을 변경하거나 보관하기 전에 워커가 지도 소스에서 이름을 확인합니다.';
 $lang['ai_place_provider'] = '지도 소스';

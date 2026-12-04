@@ -191,6 +191,7 @@ class Sek_ai_model extends CI_Model
             'verify_enabled' => !empty($data['verify_enabled']) ? 1 : 0,
             'price_enabled' => !empty($data['price_enabled']) ? 1 : 0,
             'place_provider' => $place_provider,
+            'route_url' => mb_substr(trim((string) ($data['route_url'] ?? '')), 0, 255),
             'updated_by' => $user_id !== NULL ? (int) $user_id : NULL,
             'created_at' => is_array($existing) ? (string) $existing['created_at'] : $now,
             'updated_at' => $now,
@@ -917,6 +918,99 @@ class Sek_ai_model extends CI_Model
         $d_lng = deg2rad($lng2 - $lng1);
         $a = sin($d_lat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($d_lng / 2) ** 2;
         return 2 * $r * asin(min(1, sqrt($a)));
+    }
+
+    /**
+     * Review driver/business verification: STNK, vehicle photo with plate,
+     * selfie with the vehicle, and the user's verified face reference.
+     */
+    public function review_business_verification(array $account, array $owner)
+    {
+        $config = $this->enabled_config();
+        if (!is_array($config)) {
+            return array('status' => 'skipped', 'reason' => 'not_configured');
+        }
+        $api_key = $this->decrypt_secret($config['api_key_enc']);
+        if ($api_key === NULL || $api_key === '') {
+            return array('status' => 'error', 'reason' => 'api_key_unreadable');
+        }
+        $stnk = $this->media_image((int) ($account['stnk_media_id'] ?? 0));
+        $vehicle = $this->media_image((int) ($account['vehicle_photo_media_id'] ?? 0));
+        $selfie = $this->media_image((int) ($account['vehicle_selfie_media_id'] ?? 0));
+        $referenceId = (int) $this->db->select('selfie_media_id')
+            ->where('user_id', (int) $owner['user_id'])
+            ->where('status', 'approved')
+            ->order_by('verification_id', 'DESC')->limit(1)
+            ->get('sek_verification')->row()->selfie_media_id ?? 0;
+        if ($referenceId <= 0) {
+            $personal = $this->db->select('avatar_media_id')->where('user_id', (int) $owner['user_id'])
+                ->where('type_code', 'personal')->limit(1)->get('sek_account')->row_array();
+            $referenceId = (int) ($personal['avatar_media_id'] ?? 0);
+        }
+        $reference = $this->media_image($referenceId);
+        if ($stnk === NULL || $vehicle === NULL || $selfie === NULL) {
+            return array('status' => 'error', 'reason' => 'media_unavailable', 'model' => $config['model']);
+        }
+        $plate = (string) ($account['vehicle_plate'] ?? '');
+        $prompt = "Periksa verifikasi bisnis driver berikut.\n"
+            . "Gambar 1: foto STNK. Gambar 2: foto kendaraan dengan plat nomor terlihat. "
+            . "Gambar 3: selfie pemilik bersama kendaraan. "
+            . ($reference !== NULL ? "Gambar 4: referensi wajah dari verifikasi identitas pengguna. " : '')
+            . "\nPlat nomor yang didaftarkan: " . $plate . "\n"
+            . "Nama pemilik: " . (string) ($owner['display_name'] ?? '') . "\n"
+            . "Tugas: pastikan STNK milik pengguna, plat pada STNK/foto kendaraan cocok dengan plat yang didaftarkan, "
+            . "dan wajah pada selfie cocok dengan referensi wajah. "
+            . "Jika foto buram/tidak lengkap gunakan manual_review=true. "
+            . "Balas HANYA JSON: {\"verified\":true|false,\"confidence\":0.0-1.0,"
+            . "\"manual_review\":true|false,\"reason\":\"singkat\"}";
+        $content = array(array('type' => 'text', 'text' => $prompt),
+            array('type' => 'image_url', 'image_url' => array('url' => $stnk)),
+            array('type' => 'image_url', 'image_url' => array('url' => $vehicle)),
+            array('type' => 'image_url', 'image_url' => array('url' => $selfie)));
+        if ($reference !== NULL) {
+            $content[] = array('type' => 'image_url', 'image_url' => array('url' => $reference));
+        }
+        $messages = array(
+            array('role' => 'system', 'content' => 'Anda pemeriksa verifikasi bisnis yang ketat dan objektif.'),
+            array('role' => 'user', 'content' => $content),
+        );
+        $response = $this->request($config, $api_key, $messages, 60);
+        if (!$response['ok']) {
+            return array('status' => 'error', 'reason' => $response['error'], 'model' => $config['model']);
+        }
+        $decision = $this->decode_decision($response['content']);
+        if ($decision === NULL) {
+            return array('status' => 'error', 'reason' => 'invalid_response', 'model' => $config['model']);
+        }
+        $confidence = isset($decision['confidence']) ? (float) $decision['confidence'] : 0.0;
+        $verified = !empty($decision['verified']);
+        $manual = !empty($decision['manual_review']);
+        $reason = trim((string) ($decision['reason'] ?? ''));
+        if ($reason === '') {
+            $reason = $verified ? 'Dokumen dan wajah cocok.' : 'Dokumen atau wajah tidak cocok.';
+        }
+        if ($manual) {
+            return array('status' => 'manual', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
+        }
+        if ($verified && $confidence >= self::MIN_CONFIDENCE) {
+            return array('status' => 'approved', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
+        }
+        if (!$verified && $confidence >= 0.75) {
+            return array('status' => 'rejected', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
+        }
+        return array('status' => 'manual', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
+    }
+
+    private function media_image($media_id)
+    {
+        if ((int) $media_id <= 0) {
+            return NULL;
+        }
+        $media = $this->db->where('media_id', (int) $media_id)->limit(1)->get('sek_media')->row_array();
+        if (!is_array($media) || (string) $media['status'] !== 'ready') {
+            return NULL;
+        }
+        return $this->image_part($media['path'], $media['mime']);
     }
 
     /** Quick provider check used by the CMS "Test connection" button. */

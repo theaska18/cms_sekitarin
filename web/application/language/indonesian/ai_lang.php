@@ -56,6 +56,11 @@ $lang['ai_price_toggle'] = 'Biarkan AI menyarankan harga awal order';
 $lang['ai_price_hint'] = 'Saat pemesan menekan Berikutnya, AI mengisi harga awal berdasarkan jarak, durasi, medan, kota, dan negara. Pemesan tetap bisa mengubahnya.';
 $lang['ai_price_note'] = 'Memakai penyedia dan model yang sama di atas. Jika AI nonaktif atau gagal, aplikasi memakai perkiraan jarak dasar.';
 
+$lang['ai_route_title'] = 'Jarak dan durasi rute';
+$lang['ai_route_hint'] = 'Order menghitung jarak dan durasi di server, jadi aplikasi tidak bisa memalsukan perjalanan pendek. Kosongkan untuk memakai server OSRM publik.';
+$lang['ai_route_url'] = 'Server rute (URL dasar OSRM)';
+$lang['ai_route_note'] = 'OSRM mandiri menghindari batas server publik. Jika server rute tidak dapat dihubungi, backend memakai estimasi garis lurus.';
+
 $lang['ai_place_title'] = 'Verifikasi nama area';
 $lang['ai_place_hint'] = 'Sebelum AI mengganti nama atau mengarsipkan area, worker mengecek nama ke sumber peta.';
 $lang['ai_place_provider'] = 'Sumber peta';

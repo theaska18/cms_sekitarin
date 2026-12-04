@@ -506,6 +506,32 @@ Android screenshots and update the landing content:
 - Disabled/readonly inputs must look muted while remaining readable; do not rely
   on color alone to communicate state.
 
+## Trust & safety (orders, drivers, GPS)
+
+- **Business verification is separate from identity verification.** A personal
+  identity approval only verifies the person's personal accounts; every business
+  account needs its own approval. Drivers/couriers submit `stnk_media_id`,
+  `vehicle_photo_media_id` (plate visible) and `vehicle_selfie_media_id` through
+  `POST /api/v1/accounts/{id}/business-verification`. The plate must equal
+  `sek_account.vehicle_plate`, the owner must already be identity-verified, and
+  the worker (`business_verification` job) runs the AI reviewer. AI approves at
+  confidence ≥ 0.6; rejects only a clear mismatch at ≥ 0.75 without
+  `manual_review`; everything else stays pending for the CMS review at
+  `/admin/application/verification/business`.
+- **Badge colour comes from `verified` only.** `Sek_api_base::account_verified()`
+  is the single source: personal accounts use the owner's identity status,
+  business accounts use `business_verify_status = 'approved'`. Never compute the
+  badge from `verified_at` directly in a controller or view. Unapproved business
+  accounts are blue, approved ones green.
+- **Distances are server-side.** `Sek_route_model` asks the configured OSRM base
+  URL (`sek_ai_config.route_url`, public OSRM by default) and stores
+  `distance_m`/`duration_s`. Client values are ignored; on router failure the
+  model falls back to Haversine × 1.35 at 25 km/h.
+- **Fake GPS:** presence with `mock_location=true`, or a jump faster than
+  55 m/s, sets `location_suspect` on the account. Driver/courier accounts also
+  get `location_block_until = now + 24 h` and cannot create/accept chat orders
+  until it expires. Do not clear the block without an explicit admin action.
+
 ## Calls (Jitsi)
 
 - Direct calls live in `sek_call` (scope `direct`) and ring via WS

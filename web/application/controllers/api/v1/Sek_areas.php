@@ -157,8 +157,7 @@ class Sek_areas extends Sek_api_base
                 'is_online' => (int) $row['is_online'] === 1,
                 'is_active' => $this->account_business_available($row),
                 'active_until' => isset($row['active_until']) ? $this->utc($row['active_until']) : NULL,
-                'verified' => !empty($row['verified_at'])
-                    || (isset($row['identity_status']) && (string) $row['identity_status'] === 'verified'),
+                'verified' => $this->account_verified($row),
                 'area_locked' => !empty($row['area_locked']),
             );
         }

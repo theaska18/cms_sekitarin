@@ -668,8 +668,7 @@ class Sek_conversations extends Sek_api_base
                         'is_online' => $this->account_is_online($account),
                         'order_busy' => $this->order_busy_for((int) $account_id),
                         'order_busy' => $this->order_busy_for((int) $account['account_id']),
-            'verified' => !empty($account['verified_at'])
-                            || (isset($account['identity_status']) && (string) $account['identity_status'] === 'verified'),
+            'verified' => $this->account_verified($account),
                     );
                 }
             }
@@ -762,8 +761,7 @@ class Sek_conversations extends Sek_api_base
             'type_label' => isset($account['label_id']) ? (string) $account['label_id'] : NULL,
             'is_active' => $this->account_business_available($account),
             'is_online' => $this->account_is_online($account),
-            'verified' => !empty($account['verified_at'])
-                || (isset($account['identity_status']) && (string) $account['identity_status'] === 'verified'),
+            'verified' => $this->account_verified($account),
         );
     }
 

@@ -1,0 +1,133 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+/**
+ * Server-side route distance/duration.
+ *
+ * Order distances used to be taken from the app payload, which let a client
+ * fake a short trip and pay less. The server now asks a routing service (OSRM)
+ * for the driving route and stores that result. When the router is unreachable
+ * the Haversine distance plus a road factor keeps orders working.
+ *
+ * The OSRM base URL is configurable in the CMS (Application -> AI
+ * configuration) so a self-hosted router can replace the public one.
+ */
+class Sek_route_model extends CI_Model
+{
+    const DEFAULT_URL = 'https://router.project-osrm.org';
+    const TIMEOUT_SECONDS = 4;
+    /** Roads are longer than the straight line; used by the fallback only. */
+    const ROAD_FACTOR = 1.35;
+    /** Assumed average speed (km/h) for the fallback duration. */
+    const FALLBACK_KMH = 25.0;
+
+    public function base_url()
+    {
+        $row = $this->db->select('route_url')
+            ->order_by('config_id', 'ASC')
+            ->limit(1)
+            ->get('sek_ai_config')
+            ->row_array();
+        $url = is_array($row) ? trim((string) $row['route_url']) : '';
+        return $url !== '' ? $url : self::DEFAULT_URL;
+    }
+
+    /**
+     * Distance/duration between two points.
+     * Returns array(distance_m, duration_s, source).
+     */
+    public function estimate($start_lat, $start_lng, $end_lat, $end_lng)
+    {
+        $start_lat = (float) $start_lat;
+        $start_lng = (float) $start_lng;
+        $end_lat = (float) $end_lat;
+        $end_lng = (float) $end_lng;
+        $route = $this->osrm($start_lat, $start_lng, $end_lat, $end_lng);
+        if ($route !== NULL && $route['distance_m'] > 0) {
+            return $route;
+        }
+        $straight = $this->haversine_m($start_lat, $start_lng, $end_lat, $end_lng);
+        $distance = (int) round($straight * self::ROAD_FACTOR);
+        $duration = (int) round(($distance / 1000) / self::FALLBACK_KMH * 3600);
+        return array(
+            'distance_m' => max(0, $distance),
+            'duration_s' => max(0, $duration),
+            'source' => 'haversine',
+        );
+    }
+
+    private function osrm($start_lat, $start_lng, $end_lat, $end_lng)
+    {
+        $base = rtrim($this->base_url(), '/');
+        if (!preg_match('#^https?://#i', $base)) {
+            return NULL;
+        }
+        $url = $base . '/route/v1/driving/'
+            . rawurlencode($start_lng . ',' . $start_lat) . ';'
+            . rawurlencode($end_lng . ',' . $end_lat)
+            . '?overview=false&alternatives=false&steps=false';
+        $body = $this->http_get($url);
+        if ($body === NULL) {
+            return NULL;
+        }
+        $decoded = json_decode($body, TRUE);
+        if (!is_array($decoded) || (string) ($decoded['code'] ?? '') !== 'Ok'
+            || empty($decoded['routes'][0])) {
+            return NULL;
+        }
+        $route = $decoded['routes'][0];
+        $distance = isset($route['distance']) ? (float) $route['distance'] : 0.0;
+        $duration = isset($route['duration']) ? (float) $route['duration'] : 0.0;
+        if ($distance <= 0) {
+            return NULL;
+        }
+        if ($duration <= 0) {
+            $duration = ($distance / 1000) / self::FALLBACK_KMH * 3600;
+        }
+        return array(
+            'distance_m' => (int) round($distance),
+            'duration_s' => (int) round($duration),
+            'source' => 'osrm',
+        );
+    }
+
+    private function http_get($url)
+    {
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, array(
+                CURLOPT_RETURNTRANSFER => TRUE,
+                CURLOPT_CONNECTTIMEOUT => self::TIMEOUT_SECONDS,
+                CURLOPT_TIMEOUT => self::TIMEOUT_SECONDS,
+                CURLOPT_FOLLOWLOCATION => TRUE,
+                CURLOPT_MAXREDIRS => 2,
+                CURLOPT_USERAGENT => 'Sekitarin/1.0 (+https://sekitarin.ckamal.com)',
+                CURLOPT_HTTPHEADER => array('Accept: application/json'),
+            ));
+            $body = curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if ($body === FALSE || $status < 200 || $status >= 300) {
+                return NULL;
+            }
+            return (string) $body;
+        }
+        $context = stream_context_create(array('http' => array(
+            'method' => 'GET',
+            'timeout' => self::TIMEOUT_SECONDS,
+            'header' => "Accept: application/json\r\nUser-Agent: Sekitarin/1.0\r\n",
+        )));
+        $body = @file_get_contents($url, FALSE, $context);
+        return $body === FALSE ? NULL : (string) $body;
+    }
+
+    public function haversine_m($lat1, $lng1, $lat2, $lng2)
+    {
+        $r = 6371000.0;
+        $d_lat = deg2rad($lat2 - $lat1);
+        $d_lng = deg2rad($lng2 - $lng1);
+        $a = sin($d_lat / 2) ** 2
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($d_lng / 2) ** 2;
+        return 2 * $r * asin(min(1.0, sqrt($a)));
+    }
+}

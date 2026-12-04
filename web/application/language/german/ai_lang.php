@@ -56,6 +56,11 @@ $lang['ai_price_toggle'] = 'KI den Startpreis vorschlagen lassen';
 $lang['ai_price_hint'] = 'Beim Weiter zur Bestellprüfung füllt die KI den Startpreis anhand von Entfernung, Dauer, Gelände, Stadt und Land. Der Besteller kann ihn ändern.';
 $lang['ai_price_note'] = 'Verwendet denselben Anbieter und dasselbe Modell oben. Ist die KI aus oder schlägt fehl, nutzt die App eine einfache Entfernungsschätzung.';
 
+$lang['ai_route_title'] = 'Streckendistanz und Dauer';
+$lang['ai_route_hint'] = 'Bestellungen berechnen Distanz und Dauer auf dem Server, damit eine App keine kurze Fahrt vortäuschen kann. Leer lassen, um den öffentlichen OSRM-Server zu nutzen.';
+$lang['ai_route_url'] = 'Routing-Server (OSRM-Basis-URL)';
+$lang['ai_route_note'] = 'Ein eigener OSRM-Server vermeidet das Limit des öffentlichen Servers. Ist der Router nicht erreichbar, nutzt das Backend eine Luftlinien-Schätzung.';
+
 $lang['ai_place_title'] = 'Gebietsnamen-Prüfung';
 $lang['ai_place_hint'] = 'Bevor die KI ein Gebiet umbenennt oder archiviert, prüft der Worker den Namen bei Kartenquellen.';
 $lang['ai_place_provider'] = 'Kartenquelle';

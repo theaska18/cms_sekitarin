@@ -483,7 +483,7 @@ class Sek_area_model extends CI_Model
     {
         $sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, '
             . 'a.avatar_media_id, a.unit_label, a.area_locked, a.area_excluded, a.is_online, a.is_active, a.active_until, '
-            . 'a.verified_at, t.label_id, t.label_en, u.identity_status, '
+            . 'a.verified_at, a.business_verify_status, a.location_suspect, t.label_id, t.label_en, u.identity_status, '
             . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng '
             . 'FROM sek_account a '
             . 'INNER JOIN sek_account_location l ON l.account_id = a.account_id '

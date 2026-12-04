@@ -56,6 +56,11 @@ $lang['ai_price_toggle'] = 'Dejar que la IA sugiera el precio inicial';
 $lang['ai_price_hint'] = 'Al continuar a la revisión, la IA rellena el precio inicial según distancia, duración, terreno, ciudad y país. El solicitante puede cambiarlo.';
 $lang['ai_price_note'] = 'Usa el mismo proveedor y modelo de arriba. Si la IA está desactivada o falla, la app usa una estimación básica por distancia.';
 
+$lang['ai_route_title'] = 'Distancia y duración de la ruta';
+$lang['ai_route_hint'] = 'Los pedidos calculan la distancia y la duración en el servidor para que una app no pueda falsear un viaje corto. Déjelo vacío para usar el servidor público de OSRM.';
+$lang['ai_route_url'] = 'Servidor de rutas (URL base de OSRM)';
+$lang['ai_route_note'] = 'Alojar OSRM propio evita el límite del servidor público. Si el servidor no responde, el backend usa una estimación en línea recta.';
+
 $lang['ai_place_title'] = 'Verificación del nombre de área';
 $lang['ai_place_hint'] = 'Antes de renombrar o archivar un área, el worker comprueba el nombre en fuentes de mapas.';
 $lang['ai_place_provider'] = 'Fuente de mapa';

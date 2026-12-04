@@ -79,6 +79,151 @@ class Admin_verification extends Admin
         ));
     }
 
+    // ----- Driver/business verification ---------------------------------
+
+    public function business_index()
+    {
+        if (!$this->require_verification_access()) {
+            return;
+        }
+        $status = (string) $this->input->get('status', TRUE);
+        if (!in_array($status, array('pending', 'approved', 'rejected', 'all'), TRUE)) {
+            $status = 'pending';
+        }
+        $this->db->select('a.*, u.display_name AS owner_name, u.email AS owner_email, u.identity_status')
+            ->from('sek_account a')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
+            ->where_in('a.type_code', array('driver_motor', 'driver_mobil', 'courier'))
+            ->where('a.business_verify_status <>', 'none')
+            ->order_by('a.business_verify_submitted_at', 'DESC');
+        if ($status !== 'all') {
+            $this->db->where('a.business_verify_status', $status);
+        }
+        $rows = $this->db->get()->result_array();
+        $flash = $this->session->flashdata('admin_verification_status');
+        $this->render_admin('admin/verification/business_index', 'sek_business_verification_heading', '/admin/application/verification/business', array(
+            'business_rows' => $rows,
+            'business_status' => $status,
+            'verification_status_key' => is_string($flash) ? $flash : '',
+            'verification_can_review' => $this->has_admin_access_code('sek_verification_update'),
+        ));
+    }
+
+    public function business_detail($account_id = 0)
+    {
+        if (!$this->require_verification_access()) {
+            return;
+        }
+        $account = $this->db->select('a.*, u.display_name AS owner_name, u.email AS owner_email, u.identity_status')
+            ->from('sek_account a')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
+            ->where('a.account_id', (int) $account_id)
+            ->limit(1)->get()->row_array();
+        if (!is_array($account)) {
+            show_404();
+            return;
+        }
+        $media = array();
+        foreach (array('stnk_media_id', 'vehicle_photo_media_id', 'vehicle_selfie_media_id') as $field) {
+            $media[$field] = !empty($account[$field])
+                ? $this->db->where('media_id', (int) $account[$field])->limit(1)->get('sek_media')->row_array()
+                : NULL;
+        }
+        $flash = $this->session->flashdata('admin_verification_status');
+        $this->render_admin('admin/verification/business_detail', 'sek_business_verification_heading', '/admin/application/verification/business', array(
+            'business' => $account,
+            'business_media' => $media,
+            'verification_status_key' => is_string($flash) ? $flash : '',
+            'verification_can_review' => $this->has_admin_access_code('sek_verification_update'),
+        ));
+    }
+
+    public function business_media($account_id = 0, $kind = 'stnk')
+    {
+        if (!$this->require_verification_access()) {
+            return;
+        }
+        $account = $this->db->where('account_id', (int) $account_id)->limit(1)->get('sek_account')->row_array();
+        if (!is_array($account)) {
+            show_404();
+            return;
+        }
+        $field = $kind === 'vehicle' ? 'vehicle_photo_media_id'
+            : ($kind === 'selfie' ? 'vehicle_selfie_media_id' : 'stnk_media_id');
+        $media = !empty($account[$field])
+            ? $this->db->where('media_id', (int) $account[$field])->limit(1)->get('sek_media')->row_array()
+            : NULL;
+        if (!is_array($media)) {
+            show_404();
+            return;
+        }
+        $path = (string) $media['path'];
+        $root = realpath(FCPATH . 'data/sekitar-media');
+        $file = realpath(FCPATH . $path);
+        if ($file === FALSE || $root === FALSE || strpos($file, $root) !== 0 || !is_file($file)) {
+            show_404();
+            return;
+        }
+        $this->output->set_header('Cache-Control: no-store, private, max-age=0')
+            ->set_header('X-Content-Type-Options: nosniff')
+            ->set_content_type((string) $media['mime'])
+            ->set_output(file_get_contents($file));
+    }
+
+    public function business_approve($account_id = 0)
+    {
+        if (!$this->require_verification_access('sek_verification_update') || !$this->require_post()) {
+            return;
+        }
+        $account = $this->db->where('account_id', (int) $account_id)->limit(1)->get('sek_account')->row_array();
+        if (!is_array($account)) {
+            show_404();
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('account_id', (int) $account_id)->update('sek_account', array(
+            'business_verify_status' => 'approved',
+            'business_verified_at' => $now,
+            'business_reviewed_by' => isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL,
+            'business_verify_note' => NULL,
+            'verified_at' => $now,
+            'updated_at' => $now,
+        ));
+        $this->notify((int) $account['user_id'], 'Verifikasi bisnis disetujui',
+            'Akun bisnis ' . (string) $account['display_name'] . ' kini berbadge hijau.',
+            array('status' => 'approved', 'account_id' => (int) $account_id));
+        $this->set_status('approved');
+        redirect('/admin/application/verification/business');
+    }
+
+    public function business_reject($account_id = 0)
+    {
+        if (!$this->require_verification_access('sek_verification_update') || !$this->require_post()) {
+            return;
+        }
+        $account = $this->db->where('account_id', (int) $account_id)->limit(1)->get('sek_account')->row_array();
+        if (!is_array($account)) {
+            show_404();
+            return;
+        }
+        $reason = trim((string) $this->input->post('reject_reason', TRUE));
+        if ($reason === '') {
+            $reason = 'Dokumen atau foto kendaraan tidak sesuai.';
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('account_id', (int) $account_id)->update('sek_account', array(
+            'business_verify_status' => 'rejected',
+            'business_reviewed_by' => isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL,
+            'business_verify_note' => mb_substr($reason, 0, 255),
+            'verified_at' => NULL,
+            'updated_at' => $now,
+        ));
+        $this->notify((int) $account['user_id'], 'Verifikasi bisnis ditolak', $reason,
+            array('status' => 'rejected', 'account_id' => (int) $account_id));
+        $this->set_status('rejected');
+        redirect('/admin/application/verification/business');
+    }
+
     public function verification_detail($verification_id = 0)
     {
         if (!$this->require_verification_access()) {

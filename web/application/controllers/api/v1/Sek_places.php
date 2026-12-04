@@ -37,6 +37,8 @@ class Sek_places extends Sek_api_base
             $this->api_response->error('validation_error', 'source tidak valid.', 422);
             return;
         }
+        $mock = $this->api_validation->bool_value(isset($body['mock_location']) ? $body['mock_location'] : NULL);
+        $this->flag_if_suspect($account, $body, $mock, NULL);
         $this->sek_account_model->set_location(
             (int) $account['account_id'],
             (float) $body['lat'],
@@ -45,7 +47,8 @@ class Sek_places extends Sek_api_base
             $source
         );
         $location = $this->sek_account_model->location((int) $account['account_id']);
-        $this->api_response->ok(array('location' => $this->location_payload($location)));
+        $fresh = $this->sek_account_model->find((int) $account['account_id']);
+        $this->api_response->ok(array('location' => $this->location_payload($location), 'account' => $this->account_payload($fresh, TRUE)));
     }
 
     public function presence($account_id = 0)
@@ -98,6 +101,10 @@ class Sek_places extends Sek_api_base
         $accuracy = isset($body['accuracy_m']) ? max(0, min(10000, (int) $body['accuracy_m'])) : NULL;
         $heading = isset($body['heading']) ? max(0, min(359, (int) $body['heading'])) : NULL;
         $speed = isset($body['speed_mps']) ? max(0, min(200, (float) $body['speed_mps'])) : NULL;
+        $mock = $this->api_validation->bool_value(isset($body['mock_location']) ? $body['mock_location'] : NULL);
+
+        $previous = $this->sek_account_model->presence((int) $account['account_id']);
+        $this->flag_if_suspect($account, $body, $mock, $previous);
 
         $this->sek_account_model->upsert_presence(
             (int) $account['account_id'],
@@ -108,7 +115,8 @@ class Sek_places extends Sek_api_base
             $speed
         );
         $presence = $this->sek_account_model->presence((int) $account['account_id']);
-        $this->api_response->ok(array('presence' => $this->presence_payload($presence)));
+        $fresh = $this->sek_account_model->find((int) $account['account_id']);
+        $this->api_response->ok(array('presence' => $this->presence_payload($presence), 'account' => $this->account_payload($fresh, TRUE)));
     }
 
     public function nearby()
@@ -193,8 +201,8 @@ class Sek_places extends Sek_api_base
                 'location_mode' => isset($row['location_mode']) ? (string) $row['location_mode'] : 'fixed',
                 'source' => (string) $row['source'],
                 'order_busy' => isset($this->sek_account_model->busy_order_account_ids(array((int) $row['account_id']))[(int) $row['account_id']]),
-                'verified' => !empty($row['verified_at'])
-                    || (isset($row['identity_status']) && (string) $row['identity_status'] === 'verified'),
+                'verified' => $this->account_verified($row),
+                'location_suspect' => !empty($row['location_suspect']),
                 'last_seen_at' => $this->utc($row['last_seen_at']),
             );
         }
@@ -218,6 +226,52 @@ class Sek_places extends Sek_api_base
             return NULL;
         }
         return $account;
+    }
+
+    /**
+     * Mark the account when the device reports a mocked location or jumps
+     * faster than physically possible. Drivers lose the right to accept orders
+     * for 24 hours.
+     */
+    private function flag_if_suspect($account, $body, $mock, $previous)
+    {
+        $accountId = (int) $account['account_id'];
+        $reason = '';
+        if ($mock) {
+            $reason = 'mock_location';
+        } elseif (is_array($previous) && !empty($previous['updated_at'])
+            && $previous['lat'] !== NULL && $previous['lng'] !== NULL) {
+            $prevTs = strtotime((string) $previous['updated_at'] . ' UTC');
+            $elapsed = $prevTs === FALSE ? 0 : (time() - $prevTs);
+            if ($elapsed >= 3) {
+                $distance = $this->haversine_m(
+                    (float) $previous['lat'],
+                    (float) $previous['lng'],
+                    (float) $body['lat'],
+                    (float) $body['lng']
+                );
+                // 55 m/s is ~198 km/h: impossible for a road vehicle in traffic.
+                if (($distance / $elapsed) > 55) {
+                    $reason = 'impossible_speed';
+                }
+            }
+        }
+        if ($reason === '') {
+            return;
+        }
+        $type = (string) $account['type_code'];
+        $isDriver = strpos($type, 'driver_') === 0 || $type === 'courier';
+        $this->sek_account_model->flag_location_suspect($accountId, $reason, $isDriver ? 24 : 0);
+    }
+
+    private function haversine_m($lat1, $lng1, $lat2, $lng2)
+    {
+        $r = 6371000.0;
+        $d_lat = deg2rad($lat2 - $lat1);
+        $d_lng = deg2rad($lng2 - $lng1);
+        $a = sin($d_lat / 2) ** 2
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($d_lng / 2) ** 2;
+        return 2 * $r * asin(min(1.0, sqrt($a)));
     }
 
     private function location_consent_granted()

@@ -56,6 +56,11 @@ $lang['ai_price_toggle'] = '让 AI 建议初始订单价格';
 $lang['ai_price_hint'] = '当请求者继续到订单确认时，AI 根据距离、时长、地形、城市和国家填写初始价格。请求者仍可修改。';
 $lang['ai_price_note'] = '使用上方的同一提供商和模型。若 AI 关闭或失败，应用使用基础距离估算。';
 
+$lang['ai_route_title'] = '路线距离和时长';
+$lang['ai_route_hint'] = '订单的距离和时长由服务器计算，客户端无法伪造短途行程。留空则使用公共 OSRM 服务器。';
+$lang['ai_route_url'] = '路线服务器（OSRM 基础地址）';
+$lang['ai_route_note'] = '自建 OSRM 可避免公共服务器限流。若路线服务器不可达，后端会使用直线估算。';
+
 $lang['ai_place_title'] = '区域名称验证';
 $lang['ai_place_hint'] = 'AI 重命名或归档区域前，worker 会在地图来源中核对名称。';
 $lang['ai_place_provider'] = '地图来源';

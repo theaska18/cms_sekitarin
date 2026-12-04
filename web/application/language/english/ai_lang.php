@@ -56,6 +56,11 @@ $lang['ai_price_toggle'] = 'Let AI suggest the initial order price';
 $lang['ai_price_hint'] = 'When the requester continues to the order review, AI fills the initial price from distance, duration, terrain, city and country. The requester can still change it.';
 $lang['ai_price_note'] = 'Uses the same provider and model above. If AI is off or fails, the app uses a basic distance estimate.';
 
+$lang['ai_route_title'] = 'Route distance and duration';
+$lang['ai_route_hint'] = 'Orders compute distance and duration on the server so a client cannot fake a short trip. Leave blank to use the public OSRM server.';
+$lang['ai_route_url'] = 'Routing server (OSRM base URL)';
+$lang['ai_route_note'] = 'Self-hosting OSRM avoids the public server rate limit. If the router is unreachable the backend falls back to a straight-line estimate.';
+
 $lang['ai_place_title'] = 'Area name verification';
 $lang['ai_place_hint'] = 'Before AI renames or archives an area, the worker checks the name against map sources.';
 $lang['ai_place_provider'] = 'Map source';
