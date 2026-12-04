@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<menu-group code="ops"
+            name="Operations"
+            label_key="admin_operational"
+            version="1.0.0"
+            sort_order="2">
+    <menu code="sek_overview"
+          name="Overview"
+          label_key="admin_sek_overview"
+          icon="layout-dashboard"
+          route="/admin/ops/overview"
+          module_key="sek_overview"
+          module_description_key="sek_overview_description"
+          module_focus_key="sek_overview_focus"
+          sort_order="1"
+          status="active" />
+
+    <menu code="sek_orders"
+          name="Orders"
+          label_key="admin_sek_orders"
+          icon="receipt-text"
+          route="/admin/ops/orders"
+          module_key="sek_orders"
+          module_description_key="sek_orders_description"
+          module_focus_key="sek_orders_focus"
+          sort_order="2"
+          status="active">
+        <access code="sek_orders_update" name="Force cancel order" />
+    </menu>
+
+    <menu code="sek_business_verification"
+          name="Business verification"
+          label_key="admin_sek_business_verification"
+          icon="shield-check"
+          route="/admin/application/verification/business"
+          module_key="sek_business_verification"
+          module_description_key="sek_business_verification_description"
+          module_focus_key="sek_business_verification_focus"
+          sort_order="3"
+          status="active">
+        <access code="sek_verification_update" name="Review or reject business verification" />
+    </menu>
+
+    <menu code="sek_gps_blocks"
+          name="GPS blocks"
+          label_key="admin_sek_gps_blocks"
+          icon="map-pin"
+          route="/admin/application/gps-blocks"
+          module_key="sek_gps_blocks"
+          module_description_key="sek_gps_blocks_description"
+          module_focus_key="sek_gps_blocks_focus"
+          sort_order="4"
+          status="active">
+        <access code="sek_gps_blocks_update" name="Clear GPS block" />
+    </menu>
+
+    <menu code="sek_ai_queue"
+          name="AI queue"
+          label_key="admin_sek_ai_queue"
+          icon="cpu"
+          route="/admin/ops/ai-queue"
+          module_key="sek_ai_queue"
+          module_description_key="sek_ai_queue_description"
+          module_focus_key="sek_ai_queue_focus"
+          sort_order="5"
+          status="active">
+        <access code="sek_ai_queue_update" name="Retry AI job" />
+    </menu>
+
+    <menu code="sek_push_queue"
+          name="Push queue"
+          label_key="admin_sek_push_queue"
+          icon="send"
+          route="/admin/ops/push-queue"
+          module_key="sek_push_queue"
+          module_description_key="sek_push_queue_description"
+          module_focus_key="sek_push_queue_focus"
+          sort_order="6"
+          status="active">
+        <access code="sek_push_queue_update" name="Retry push" />
+    </menu>
+
+    <menu code="sek_calls"
+          name="Calls"
+          label_key="admin_sek_calls"
+          icon="phone"
+          route="/admin/ops/calls"
+          module_key="sek_calls"
+          module_description_key="sek_calls_description"
+          module_focus_key="sek_calls_focus"
+          sort_order="7"
+          status="active">
+        <access code="sek_calls_update" name="Purge call diagnostics" />
+    </menu>
+
+    <menu code="sek_reviews"
+          name="Reviews"
+          label_key="admin_sek_reviews"
+          icon="star"
+          route="/admin/ops/reviews"
+          module_key="sek_reviews"
+          module_description_key="sek_reviews_description"
+          module_focus_key="sek_reviews_focus"
+          sort_order="8"
+          status="active">
+        <access code="sek_reviews_update" name="Hide or restore review" />
+    </menu>
+
+    <menu code="sek_media_admin"
+          name="Media"
+          label_key="admin_sek_media_admin"
+          icon="image"
+          route="/admin/ops/media"
+          module_key="sek_media_admin"
+          module_description_key="sek_media_admin_description"
+          module_focus_key="sek_media_admin_focus"
+          sort_order="9"
+          status="active">
+        <access code="sek_media_admin_update" name="Delete media" />
+    </menu>
+
+    <menu code="sek_app_release"
+          name="App release"
+          label_key="admin_sek_app_release"
+          icon="smartphone"
+          route="/admin/ops/release"
+          module_key="sek_app_release"
+          module_description_key="sek_app_release_description"
+          module_focus_key="sek_app_release_focus"
+          sort_order="10"
+          status="active">
+        <access code="sek_app_release_update" name="Publish app release" />
+    </menu>
+
+    <menu code="sek_broadcast"
+          name="Broadcast"
+          label_key="admin_sek_broadcast"
+          icon="megaphone"
+          route="/admin/ops/broadcast"
+          module_key="sek_broadcast"
+          module_description_key="sek_broadcast_description"
+          module_focus_key="sek_broadcast_focus"
+          sort_order="11"
+          status="active">
+        <access code="sek_broadcast_update" name="Send broadcast" />
+    </menu>
+</menu-group>

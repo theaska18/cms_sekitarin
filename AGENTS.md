@@ -506,6 +506,38 @@ Android screenshots and update the landing content:
 - Disabled/readonly inputs must look muted while remaining readable; do not rely
   on color alone to communicate state.
 
+## Operations menu group
+
+The app is supported from a dedicated **Operasional / Operations** menu group
+(`web/application/views/admin/menu_manifest/ops.xml`, controller `Admin_ops`,
+routes under `/admin/ops/...`). It contains:
+
+- **Ringkasan** (`sek_overview`) — users, orders, revenue today, pending reviews,
+  GPS blocks, AI/push backlog.
+- **Pesanan** (`sek_orders`) — chat order list/detail with route flags,
+  `destination_reported`, cancel reason; force-cancel requires
+  `sek_orders_update`.
+- **Verifikasi Bisnis** and **Blokir GPS** — moved here from Application; their
+  routes and access codes are unchanged.
+- **Antrean AI** (`sek_ai_queue`) — queue status and retry; retry resets
+  `available_at`.
+- **Antrean push** (`sek_push_queue`) — failed FCM deliveries and retry.
+- **Panggilan** (`sek_calls`) — call history, WebRTC diagnostics
+  (`sek_call_debug`) and purge older than N days.
+- **Ulasan** (`sek_reviews`) — hide/restore reviews (`hidden_at`); hidden rows are
+  excluded from every review list and average in `Sek_review_model`.
+- **Media** (`sek_media_admin`) — storage usage, orphan filter, delete only when
+  `referenced_count()` is zero.
+- **Rilis aplikasi** (`sek_app_release`) — uploads the APK, computes size/sha256
+  and rewrites `data/app/latest.json`; PHP limits are raised in
+  `docker/php/security.ini` (64M upload / 80M post).
+- **Siaran** (`sek_broadcast`) — in-app notification + push to all/personal/
+  driver users via `Sek_notifier`.
+
+Every new menu must be added to `ops.xml` (or another group) **and** seeded into
+`sys_tenant_menu`, `sys_tenant_menu_access`, `app_role_menu` and
+`app_role_menu_access` in a migration, otherwise it never appears in the sidebar.
+
 ## Trust & safety (orders, drivers, GPS)
 
 - **Business verification is separate from identity verification.** A personal

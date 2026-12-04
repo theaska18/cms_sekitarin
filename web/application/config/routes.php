@@ -183,6 +183,25 @@ $route['admin/finance/(:any)'] = 'admin_finance/index/$1';
 
 // Sekitar identity verification (manual review in the CMS).
 // Sekitar account reports (review, block, reactivate).
+$route['admin/ops/orders/(:num)/cancel'] = 'admin_ops/ops_order_cancel/$1';
+$route['admin/ops/orders/(:num)'] = 'admin_ops/ops_order/$1';
+$route['admin/ops/orders'] = 'admin_ops/ops_orders';
+$route['admin/ops/ai-queue/(:num)/retry'] = 'admin_ops/ops_ai_retry/$1';
+$route['admin/ops/ai-queue'] = 'admin_ops/ops_ai_queue';
+$route['admin/ops/push-queue/(:num)/retry'] = 'admin_ops/ops_push_retry/$1';
+$route['admin/ops/push-queue'] = 'admin_ops/ops_push_queue';
+$route['admin/ops/calls/debug/purge'] = 'admin_ops/ops_call_debug_purge';
+$route['admin/ops/calls/debug'] = 'admin_ops/ops_call_debug';
+$route['admin/ops/calls'] = 'admin_ops/ops_calls';
+$route['admin/ops/reviews/(:num)/toggle'] = 'admin_ops/ops_review_toggle/$1';
+$route['admin/ops/reviews'] = 'admin_ops/ops_reviews';
+$route['admin/ops/media/(:num)/delete'] = 'admin_ops/ops_media_delete/$1';
+$route['admin/ops/media'] = 'admin_ops/ops_media';
+$route['admin/ops/release/publish'] = 'admin_ops/ops_release_publish';
+$route['admin/ops/release'] = 'admin_ops/ops_release';
+$route['admin/ops/broadcast/send'] = 'admin_ops/ops_broadcast_send';
+$route['admin/ops/broadcast'] = 'admin_ops/ops_broadcast';
+$route['admin/ops/overview'] = 'admin_ops/ops_overview';
 $route['admin/application/gps-blocks/(:num)/clear'] = 'admin_gps_blocks/gps_clear/$1';
 $route['admin/application/gps-blocks'] = 'admin_gps_blocks/gps_index';
 $route['admin/application/areas/data'] = 'admin_areas/areas_data';

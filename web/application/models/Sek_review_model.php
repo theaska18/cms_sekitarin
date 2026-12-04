@@ -7,6 +7,7 @@ class Sek_review_model extends CI_Model
     {
         $row = $this->db->select('COUNT(*) AS total, ROUND(AVG(rating), 2) AS average')
             ->where('account_id', (int) $account_id)
+            ->where('hidden_at IS NULL', NULL, FALSE)
             ->get('sek_review')
             ->row_array();
         return array(
@@ -23,6 +24,7 @@ class Sek_review_model extends CI_Model
             ->from('sek_review r')
             ->join('sek_user u', 'u.user_id = r.user_id', 'inner')
             ->where('r.account_id', (int) $account_id)
+            ->where('r.hidden_at IS NULL', NULL, FALSE)
             ->order_by('r.updated_at', 'DESC')
             ->limit(max(1, min(100, (int) $limit)))
             ->get()
@@ -88,6 +90,7 @@ class Sek_review_model extends CI_Model
         }
         $row = $this->db->select('COUNT(*) AS total, ROUND(AVG(rating), 2) AS average')
             ->where_in('account_id', $ids)
+            ->where('hidden_at IS NULL', NULL, FALSE)
             ->get('sek_review')
             ->row_array();
         return array(
@@ -109,7 +112,8 @@ class Sek_review_model extends CI_Model
             ->from('sek_review r')
             ->join('sek_user u', 'u.user_id = r.user_id', 'inner')
             ->join('sek_account a', 'a.account_id = r.account_id', 'inner')
-            ->where_in('r.account_id', $ids);
+            ->where_in('r.account_id', $ids)
+            ->where('r.hidden_at IS NULL', NULL, FALSE);
         if ((int) $before_id > 0) {
             $this->db->where('r.review_id <', (int) $before_id);
         }

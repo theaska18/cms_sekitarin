@@ -49,18 +49,6 @@
         <access code="sek_verification_revoke" name="Revoke verification" />
     </menu>
 
-    <menu code="sek_business_verification"
-          name="Business verification"
-          label_key="admin_sek_business_verification"
-          icon="shield-check"
-          route="/admin/application/verification/business"
-          module_key="sek_business_verification"
-          module_description_key="sek_business_verification_description"
-          module_focus_key="sek_business_verification_focus"
-          sort_order="8"
-          status="active">
-        <access code="sek_verification_update" name="Review or reject business verification" />
-    </menu>
 
     <menu code="sek_reports"
           name="Account reports"
@@ -75,18 +63,6 @@
         <access code="sek_reports_update" name="Block or reactivate account" />
     </menu>
 
-    <menu code="sek_gps_blocks"
-          name="GPS blocks"
-          label_key="admin_sek_gps_blocks"
-          icon="map-pin"
-          route="/admin/application/gps-blocks"
-          module_key="sek_gps_blocks"
-          module_description_key="sek_gps_blocks_description"
-          module_focus_key="sek_gps_blocks_focus"
-          sort_order="9"
-          status="active">
-        <access code="sek_gps_blocks_update" name="Clear GPS block" />
-    </menu>
 
     <menu code="sek_areas"
           name="Areas"

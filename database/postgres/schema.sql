@@ -1315,7 +1315,9 @@ CREATE TABLE "sek_review" (
   "replied_at" timestamp(0),
   "replied_by" bigint,
   "created_at" timestamp(0) NOT NULL,
-  "updated_at" timestamp(0) NOT NULL
+  "updated_at" timestamp(0) NOT NULL,
+  "hidden_at" timestamp(0),
+  "hidden_by" bigint
 );
 
 CREATE TABLE "sek_service" (
