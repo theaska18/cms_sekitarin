@@ -90,3 +90,10 @@ The staging app is at <http://localhost:8089>. MySQL is untouched.
 - Rollback: `docker compose --profile legacy-mysql up -d cms-db cms-app`, point
   `sekitarin.ckamal.com` back to port 8088, and restart `sekitar-push` (MySQL)
   while stopping `sekitar-push-pg`.
+- Verified on 2026-12-04 against a restored copy (`cmsdb_sekitarin_qa`):
+  `pg_restore` completed with 113 tables and PostGIS 3.4 intact, then register,
+  media upload/get/delete, identity verification submit/withdraw, direct call
+  (ringing ack, heartbeat, answer, end), chat message + reaction +
+  delivered/read, chat order create/offer/accept/finish/rate, CMS finance
+  create + CSV export all succeeded. A post-cutover dump is stored as
+  `database_backup/pg/sekitarin-postcut-*.dump`.

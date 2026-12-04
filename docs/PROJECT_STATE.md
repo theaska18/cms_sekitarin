@@ -40,6 +40,12 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   `sek_maintenance purge` sudah diarahkan ke `cms_sekitarin_app_pg`.
   Rollback: `docker compose --profile legacy-mysql up -d cms-db cms-app` lalu
   arahkan Cloudflare kembali ke 8088.
+- Uji cutover (2026-12-04, pada salinan restore `cmsdb_sekitarin_qa`): restore
+  `pg_restore` 113 tabel + PostGIS OK; register, upload/hapus media, verifikasi
+  identitas (kirim/tarik), panggilan langsung (ringing/heartbeat/answer/end),
+  chat + reaksi + delivered/read, order chat (buat/tawar/setujui/selesai/rating),
+  dan CMS finance (buat akun + export CSV) semuanya berhasil. Dump pasca-cutover:
+  `database_backup/pg/sekitarin-postcut-*.dump`.
 - Migration terbaru: `20261204000100_sekitar_areas.sql`, `20261126000100_add_finance_revision.sql`,
   `20261125000100_add_notification_feed_indexes.sql`,
   `20261119001600_unique_api_secret.sql`, dan
