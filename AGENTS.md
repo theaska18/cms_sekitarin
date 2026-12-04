@@ -521,7 +521,10 @@ Android screenshots and update the landing content:
   `sek_account.vehicle_plate`, the owner must already be identity-verified, and
   the worker (`business_verification` job) runs the AI reviewer. AI approves at
   confidence ≥ 0.6; rejects only a clear mismatch at ≥ 0.75 without
-  `manual_review`; everything else stays pending for the CMS review at
+  `manual_review`; a clear mismatch or unreadable/missing document is rejected
+  immediately (confidence ≥ 0.75, `manual_review` ignored) and the user may
+  resubmit right away — never block the account for a failed submission.
+  Everything else stays pending for the CMS review at
   `/admin/application/verification/business` (sidebar menu **Verifikasi Bisnis**,
   code `sek_business_verification`; seed the tenant/role menu rows in the
   migration whenever the manifest gains a menu).

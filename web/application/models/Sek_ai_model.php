@@ -960,7 +960,10 @@ class Sek_ai_model extends CI_Model
             . "Nama pemilik: " . (string) ($owner['display_name'] ?? '') . "\n"
             . "Tugas: pastikan STNK milik pengguna, plat pada STNK/foto kendaraan cocok dengan plat yang didaftarkan, "
             . "dan wajah pada selfie cocok dengan referensi wajah. "
-            . "Jika foto buram/tidak lengkap gunakan manual_review=true. "
+            . "Jika salah satu foto tidak tersedia, tidak terlihat, buram, bukan dokumen yang diminta, "
+            . "atau plat nomor tidak terbaca, maka verified=false dengan confidence minimal 0.85 dan manual_review=false "
+            . "(pengguna harus mengunggah ulang). Gunakan manual_review=true HANYA bila semua foto jelas "
+            . "tetapi masih ada keraguan kecil yang perlu dilihat admin. "
             . "Balas HANYA JSON: {\"verified\":true|false,\"confidence\":0.0-1.0,"
             . "\"manual_review\":true|false,\"reason\":\"singkat\"}";
         $content = array(array('type' => 'text', 'text' => $prompt),
@@ -989,14 +992,18 @@ class Sek_ai_model extends CI_Model
         if ($reason === '') {
             $reason = $verified ? 'Dokumen dan wajah cocok.' : 'Dokumen atau wajah tidak cocok.';
         }
+        // A clear mismatch/unreadable document is rejected immediately, even
+        // when the model also sets manual_review: the user can resubmit right
+        // away (no cooldown, no account block). Manual review is only for
+        // genuinely ambiguous cases.
+        if (!$verified && $confidence >= 0.75) {
+            return array('status' => 'rejected', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
+        }
         if ($manual) {
             return array('status' => 'manual', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
         }
         if ($verified && $confidence >= self::MIN_CONFIDENCE) {
             return array('status' => 'approved', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
-        }
-        if (!$verified && $confidence >= 0.75) {
-            return array('status' => 'rejected', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
         }
         return array('status' => 'manual', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
     }
