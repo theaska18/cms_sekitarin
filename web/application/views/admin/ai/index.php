@@ -157,6 +157,36 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                 if (!select || !url || !modelSelect || !modelManual || !model) return;
                 var customLabel = <?= json_encode($t('ai_model_custom_option', 'Lainnya / ketik manual…')) ?>;
                 var placeholderLabel = <?= json_encode('— ' . $t('ai_model_select_placeholder', 'Pilih model') . ' —') ?>;
+                var saveForm = document.querySelector('form[action="/admin/application/ai"]');
+                function updateCsrfFromHtml(html) {
+                    var match = String(html || '').match(/name="csrf_test_name" value="([^"]+)"/);
+                    if (!match) return;
+                    document.querySelectorAll('input[name="csrf_test_name"]').forEach(function (input) {
+                        input.value = match[1];
+                    });
+                }
+                function refreshCsrf() {
+                    return fetch(window.location.href, {credentials: 'same-origin'})
+                        .then(function (response) { return response.text(); })
+                        .then(updateCsrfFromHtml);
+                }
+                if (saveForm) {
+                    saveForm.addEventListener('submit', function (event) {
+                        if (saveForm.dataset.csrfReady === '1') {
+                            delete saveForm.dataset.csrfReady;
+                            return;
+                        }
+                        event.preventDefault();
+                        refreshCsrf().catch(function () { return null; }).then(function () {
+                            saveForm.dataset.csrfReady = '1';
+                            if (saveForm.requestSubmit) {
+                                saveForm.requestSubmit();
+                            } else {
+                                saveForm.submit();
+                            }
+                        });
+                    });
+                }
                 function toggleManual() {
                     if (modelSelect.value === '__custom__') {
                         modelManual.classList.remove('hidden');
@@ -204,9 +234,10 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                     loadButton.addEventListener('click', function () {
                         loadButton.disabled = true;
                         status.textContent = <?= json_encode($t('ai_models_loading', 'Loading models…')) ?>;
-                        var saveForm = document.querySelector('form[action="/admin/application/ai"]');
                         var saved = saveForm
                             ? fetch(saveForm.action, {method: 'POST', body: new FormData(saveForm), credentials: 'same-origin'})
+                                .then(function (response) { return response.text(); })
+                                .then(updateCsrfFromHtml)
                             : Promise.resolve();
                         saved.catch(function () { return null; }).then(function () {
                         return fetch('/admin/application/ai/models', {
