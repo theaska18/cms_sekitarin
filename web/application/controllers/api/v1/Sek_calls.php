@@ -139,6 +139,32 @@ class Sek_calls extends Sek_api_base
         ));
     }
 
+    /** Warm XMPP/WebRTC join while the call is still ringing (no status change). */
+    public function prejoin($call_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $call = $this->sek_call_model->find((int) $call_id);
+        if (!is_array($call) || (string) $call['scope'] !== 'direct') {
+            $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        if ((int) $call['caller_user_id'] !== $user_id && (int) $call['callee_user_id'] !== $user_id) {
+            $this->api_response->error('forbidden', 'Tidak berhak pada panggilan ini.', 403);
+            return;
+        }
+        if (!in_array((string) $call['status'], array('ringing', 'answered'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Panggilan sudah berakhir.', 422);
+            return;
+        }
+        $this->api_response->ok(array(
+            'call' => $this->call_payload($call, $user_id),
+            'jitsi' => $this->jitsi_payload($call, $user_id),
+        ));
+    }
+
     public function answer($call_id = 0)
     {
         if (!$this->require_method('POST')) {
