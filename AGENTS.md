@@ -341,6 +341,10 @@ Android screenshots and update the landing content:
 - Schema/data conversion lives in `tools/mysql_to_postgres.py`; generated SQL
   in `database/postgres/`. Compatibility helpers are in
   `database/postgres/compat.sql` and `application/helpers/geo_sql_helper.php`.
+- CI3's PostgreSQL driver (`web/system/database/drivers/postgre/postgre_driver.php`)
+  is patched so `field_data()` returns `primary_key`; shared stores
+  (`Finance_store`, `User_store`, ...) use it to detect usable tables. Do not
+  replace that file with an unpatched upstream copy.
 - Keep shared model SQL working on both databases until cutover: use
   `db_is_postgres()`, `geo_lat_expr()`/`geo_lng_expr()`, `db_ago_expr()` and
   `db_upsert_row()` instead of new MySQL-only syntax.

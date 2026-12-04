@@ -443,6 +443,26 @@ class CI_DB_postgre_driver extends CI_DB {
 		}
 		$query = $query->result_object();
 
+		// PostgreSQL's field_data() must expose primary_key because shared stores
+		// (Finance_store, User_store, ...) use it to detect a usable table.
+		$pk_sql = 'SELECT kcu."column_name"'
+			. ' FROM "information_schema"."table_constraints" tc'
+			. ' JOIN "information_schema"."key_column_usage" kcu'
+			. ' ON kcu."constraint_name" = tc."constraint_name"'
+			. ' AND kcu."table_schema" = tc."table_schema"'
+			. ' AND kcu."table_name" = tc."table_name"'
+			. ' WHERE tc."table_schema" = '.$this->escape($this->schema)
+			. ' AND LOWER(tc."table_name") = '.$this->escape(strtolower($table))
+			. ' AND tc."constraint_type" = \'PRIMARY KEY\'';
+		$primary = array();
+		if (($pk_query = $this->query($pk_sql)) !== FALSE)
+		{
+			foreach ($pk_query->result_array() as $pk_row)
+			{
+				$primary[] = $pk_row['column_name'];
+			}
+		}
+
 		$retval = array();
 		for ($i = 0, $c = count($query); $i < $c; $i++)
 		{
@@ -451,6 +471,7 @@ class CI_DB_postgre_driver extends CI_DB {
 			$retval[$i]->type		= $query[$i]->data_type;
 			$retval[$i]->max_length		= ($query[$i]->character_maximum_length > 0) ? $query[$i]->character_maximum_length : $query[$i]->numeric_precision;
 			$retval[$i]->default		= $query[$i]->column_default;
+			$retval[$i]->primary_key	= in_array($query[$i]->column_name, $primary, TRUE) ? 1 : 0;
 		}
 
 		return $retval;
