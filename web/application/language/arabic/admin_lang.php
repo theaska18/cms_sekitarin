@@ -285,3 +285,4 @@ $lang['sek_verification_ai_ai_review'] = 'إعادة المراجعة بالذك
 $lang['sek_verification_ai_ai_review_hint'] = 'شغّل مراجع الذكاء الاصطناعي مرة أخرى. إذا فشل، يبقى الطلب للمراجعة اليدوية.';
 $lang['sek_verification_ai_ai_error'] = 'فشلت مراجعة الذكاء الاصطناعي. يبقى الطلب للمراجعة اليدوية.';
 $lang['sek_verification_ai_ai_unavailable'] = 'التحقق بالذكاء الاصطناعي غير مهيأ أو معطّل.';
+$lang['sek_verification_ai_manual'] = 'الذكاء الاصطناعي غير متأكد من الصورة أو الوجه. يُترك الطلب للمراجعة اليدوية.';

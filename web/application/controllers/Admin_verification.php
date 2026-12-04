@@ -209,6 +209,11 @@ class Admin_verification extends Admin
             $this->finish($result, 'rejected', (int) $verification_id);
             return;
         }
+        if ($ai['status'] === 'manual') {
+            $this->set_status('ai_manual');
+            redirect('/admin/application/verification/' . (int) $verification_id);
+            return;
+        }
         $this->set_status($ai['status'] === 'skipped' ? 'ai_unavailable' : 'ai_error');
         redirect('/admin/application/verification/' . (int) $verification_id);
     }

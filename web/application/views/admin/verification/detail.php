@@ -22,6 +22,7 @@ $status_messages = array(
     'error' => array('err', $t('sek_verification_error', 'The action failed.')),
     'ai_error' => array('err', $t('sek_verification_ai_error', 'AI review failed. The submission stays pending for manual review.')),
     'ai_unavailable' => array('err', $t('sek_verification_ai_unavailable', 'AI verification is not configured or disabled.')),
+    'ai_manual' => array('err', $t('sek_verification_ai_manual', 'AI is unsure about the photo or face. The submission is left for manual review.')),
 );
 $status = (string) $v['status'];
 $identity_verified = !empty($verification_identity);
@@ -131,7 +132,7 @@ $reasons = array(
     </section>
 
     <?php if ($status === 'pending' && !empty($verification_can_review)
-        && in_array((string) ($v['ai_status'] ?? ''), array('', 'error', 'skipped'), TRUE)): ?>
+        && in_array((string) ($v['ai_status'] ?? ''), array('', 'error', 'skipped', 'manual'), TRUE)): ?>
         <section class="mt-6 rounded-xl border border-indigo-200 bg-indigo-50 p-5">
             <h2 class="text-lg font-semibold text-indigo-950"><?= html_escape($t('sek_verification_ai_review', 'Review again with AI')) ?></h2>
             <p class="mt-1 text-sm text-indigo-900"><?= html_escape($t('sek_verification_ai_review_hint', 'Run the configured AI reviewer again. If it still fails, the submission remains pending for manual review.')) ?></p>

@@ -284,6 +284,8 @@ class Sek_ai_model extends CI_Model
         }
         $confidence = isset($decision['confidence']) ? (float) $decision['confidence'] : 0.0;
         $verified = !empty($decision['verified']);
+        $nik_match = array_key_exists('nik_match', $decision) ? (bool) $decision['nik_match'] : NULL;
+        $face_match = array_key_exists('face_match', $decision) ? (bool) $decision['face_match'] : NULL;
         $reason = isset($decision['reason']) ? trim((string) $decision['reason']) : '';
         if ($reason === '') {
             $reason = $verified ? 'AI: identitas cocok.' : 'AI: identitas tidak cocok.';
@@ -291,10 +293,15 @@ class Sek_ai_model extends CI_Model
         if ($verified && $confidence >= self::MIN_CONFIDENCE) {
             return array('status' => 'approved', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
         }
-        if (!$verified) {
+        // Auto-reject only for a clear data mismatch. Anything involving an
+        // unclear photo or face is left for manual review.
+        if (!$verified && $confidence >= 0.75 && $nik_match === FALSE && $face_match !== FALSE) {
             return array('status' => 'rejected', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
         }
-        return array('status' => 'error', 'score' => $confidence, 'reason' => 'low_confidence', 'model' => $config['model']);
+        if ($reason === '') {
+            $reason = 'AI ragu atau foto/wajah tidak jelas.';
+        }
+        return array('status' => 'manual', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
     }
 
     /** Fetch the model catalog from the provider (GET /models). */

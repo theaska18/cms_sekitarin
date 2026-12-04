@@ -285,3 +285,4 @@ $lang['sek_verification_ai_ai_review'] = 'AI로 다시 검토';
 $lang['sek_verification_ai_ai_review_hint'] = 'AI 검토를 다시 실행합니다. 실패하면 수동 검토로 남습니다.';
 $lang['sek_verification_ai_ai_error'] = 'AI 검토에 실패했습니다. 신청은 수동 검토로 남습니다.';
 $lang['sek_verification_ai_ai_unavailable'] = 'AI 검증이 설정되지 않았거나 비활성화되어 있습니다.';
+$lang['sek_verification_ai_manual'] = 'AI가 사진이나 얼굴을 확신하지 못합니다. 수동 검토로 넘깁니다.';

@@ -393,9 +393,12 @@ Android screenshots and update the landing content:
   and selfie images plus the submitted NIK/name/birth date and expects strict
   JSON `{verified, confidence, nik_match, face_match, reason}`.
 - `POST /me/verification` calls the reviewer inline. `verified=true` with
-  confidence >= 0.6 approves the submission, `verified=false` rejects it with
-  `reject_code=ai_rejected`, and any error, timeout, missing media, invalid
-  response or low confidence leaves the row `pending` for manual review.
+  confidence >= 0.6 approves the submission. Auto-reject (`ai_rejected`) only
+  happens for a clear data mismatch (`verified=false`, confidence >= 0.75,
+  `nik_match=false`, face not reported as mismatched). Anything else — unclear
+  photo/face, low confidence, missing fields, error, timeout, invalid response
+  or missing media — returns `manual`/`error` and leaves the row `pending` for
+  manual review.
   `reviewed_by` is `0` for AI actions; `sek_verification.ai_*` stores the
   outcome for the CMS detail page.
 - Never block verification on AI: `review()` must always return

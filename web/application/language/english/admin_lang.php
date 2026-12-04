@@ -323,3 +323,4 @@ $lang['sek_verification_ai_ai_review'] = 'Review again with AI';
 $lang['sek_verification_ai_ai_review_hint'] = 'Run the configured AI reviewer again. If it still fails, the submission remains pending for manual review.';
 $lang['sek_verification_ai_ai_error'] = 'AI review failed. The submission stays pending for manual review.';
 $lang['sek_verification_ai_ai_unavailable'] = 'AI verification is not configured or disabled.';
+$lang['sek_verification_ai_manual'] = 'AI is unsure about the photo or face. The submission is left for manual review.';

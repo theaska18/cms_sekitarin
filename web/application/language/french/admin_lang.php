@@ -285,3 +285,4 @@ $lang['sek_verification_ai_ai_review'] = 'Réexaminer avec l’IA';
 $lang['sek_verification_ai_ai_review_hint'] = 'Relancez l\'examen IA. En cas d\'échec, la demande reste en revue manuelle.';
 $lang['sek_verification_ai_ai_error'] = 'L\'examen IA a échoué. La demande reste en revue manuelle.';
 $lang['sek_verification_ai_ai_unavailable'] = 'La vérification IA n\'est pas configurée ou est désactivée.';
+$lang['sek_verification_ai_manual'] = 'L\'IA n\'est pas sûre de la photo ou du visage. La demande passe en revue manuelle.';
