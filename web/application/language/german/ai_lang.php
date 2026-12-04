@@ -50,3 +50,8 @@ $lang['ai_models_error'] = 'Modelle konnten nicht geladen werden.';
 
 $lang['ai_model_select_placeholder'] = 'Modell wählen';
 $lang['ai_model_custom_option'] = 'Andere / manuell eingeben…';
+
+$lang['ai_price_title'] = 'KI-Startpreis für Bestellungen';
+$lang['ai_price_toggle'] = 'KI den Startpreis vorschlagen lassen';
+$lang['ai_price_hint'] = 'Beim Weiter zur Bestellprüfung füllt die KI den Startpreis anhand von Entfernung, Dauer, Gelände, Stadt und Land. Der Besteller kann ihn ändern.';
+$lang['ai_price_note'] = 'Verwendet denselben Anbieter und dasselbe Modell oben. Ist die KI aus oder schlägt fehl, nutzt die App eine einfache Entfernungsschätzung.';

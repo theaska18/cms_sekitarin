@@ -50,3 +50,8 @@ $lang['ai_models_error'] = 'Impossible de charger les modèles.';
 
 $lang['ai_model_select_placeholder'] = 'Choisir un modèle';
 $lang['ai_model_custom_option'] = 'Autre / saisir manuellement…';
+
+$lang['ai_price_title'] = 'Prix initial de commande par IA';
+$lang['ai_price_toggle'] = 'Laisser l\'IA suggérer le prix initial';
+$lang['ai_price_hint'] = 'Lors du passage à la vérification, l\'IA remplit le prix initial selon la distance, la durée, le terrain, la ville et le pays. Le demandeur peut le modifier.';
+$lang['ai_price_note'] = 'Utilise le même fournisseur et modèle ci-dessus. Si l\'IA est désactivée ou échoue, l\'application utilise une estimation de distance basique.';

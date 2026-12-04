@@ -383,6 +383,13 @@ Android screenshots and update the landing content:
   `x-opencode-session` header; `Sek_ai_model::provider_headers()` adds a random
   one for every request. OpenCode **Zen** bills from the account balance and
   returns 402 when it is empty, so Go subscriptions must use the Go vendor.
+- `sek_ai_config.price_enabled` enables **AI order pricing**. The app calls
+  `POST /api/v1/chat-orders/estimate` when the requester continues to the order
+  review; the backend reverse-geocodes start/end (Photon), passes distance,
+  duration, average speed (terrain/congestion proxy), vehicle, city, region,
+  country and currency to the model, and clamps the answer to a distance/time
+  formula range. Disabled or failed AI returns a formula estimate (or
+  `enabled=false` when the toggle is off).
 - The **Muat model dari API** button uses `GET /admin/application/ai/models`
   (read-only, so a rotated CSRF token cannot break it after another POST). It
   calls the provider `GET /models` (or `/api/tags` for Ollama) with the saved

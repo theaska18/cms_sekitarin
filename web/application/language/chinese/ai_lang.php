@@ -50,3 +50,8 @@ $lang['ai_models_error'] = '无法加载模型。';
 
 $lang['ai_model_select_placeholder'] = '选择模型';
 $lang['ai_model_custom_option'] = '其他 / 手动输入…';
+
+$lang['ai_price_title'] = 'AI 初始订单价格';
+$lang['ai_price_toggle'] = '让 AI 建议初始订单价格';
+$lang['ai_price_hint'] = '当请求者继续到订单确认时，AI 根据距离、时长、地形、城市和国家填写初始价格。请求者仍可修改。';
+$lang['ai_price_note'] = '使用上方的同一提供商和模型。若 AI 关闭或失败，应用使用基础距离估算。';

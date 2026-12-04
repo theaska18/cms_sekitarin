@@ -95,6 +95,7 @@ $route['api/v1/posts/(:num)'] = 'api/v1/sek_posts/show/$1';
 $route['api/v1/posts'] = 'api/v1/sek_posts/index';
 $route['api/v1/comments/(:num)'] = 'api/v1/sek_posts/delete_comment/$1';
 $route['api/v1/comments/(:num)/like'] = 'api/v1/sek_posts/like_comment/$1';
+$route['api/v1/chat-orders/estimate'] = 'api/v1/sek_chat_orders/estimate';
 $route['api/v1/me/chat-orders'] = 'api/v1/sek_chat_orders/mine';
 $route['api/v1/conversations/(:num)/chat-orders'] = 'api/v1/sek_chat_orders/index/$1';
 $route['api/v1/chat-orders/(:num)/offer'] = 'api/v1/sek_chat_orders/offer/$1';

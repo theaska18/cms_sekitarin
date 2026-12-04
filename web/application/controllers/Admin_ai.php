@@ -60,6 +60,7 @@ class Admin_ai extends Admin
             $model = trim((string) $this->input->post('model', TRUE));
             $api_key = trim((string) $this->input->post('api_key', TRUE));
             $enabled = $this->input->post('verify_enabled', TRUE) !== NULL;
+            $price_enabled = $this->input->post('price_enabled', TRUE) !== NULL;
             $existing = $this->sek_ai_model->config($tenant_id);
             $resolved_url = $this->sek_ai_model->provider_url($provider, $api_url);
             if ($resolved_url !== '' && !preg_match('#^https?://#i', $resolved_url)) {
@@ -82,6 +83,7 @@ class Admin_ai extends Admin
                     'api_key' => $api_key,
                     'model' => $model,
                     'verify_enabled' => $enabled,
+                    'price_enabled' => $price_enabled,
                 ), isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL);
                 $this->session->set_flashdata(
                     'admin_ai_status',
@@ -106,6 +108,7 @@ class Admin_ai extends Admin
                 ? (string) $config['api_key_masked'] : '',
             'ai_has_key' => is_array($config) && !empty($config['api_key_enc']),
             'ai_enabled' => is_array($config) && (int) $config['verify_enabled'] === 1,
+            'ai_price_enabled' => is_array($config) && !empty($config['price_enabled']),
             'ai_can_update' => $can_update,
             'ai_errors' => $this->session->flashdata('admin_ai_errors') ?: $errors,
             'ai_status' => (string) $this->session->flashdata('admin_ai_status'),

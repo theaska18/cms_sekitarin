@@ -8,6 +8,67 @@ class Sek_chat_orders extends Sek_api_base
 {
     private $active_statuses = array('mengirim', 'terkirim', 'ditawar', 'disetujui', 'batal_diminta');
 
+    /** AI initial price estimate for the order review step. */
+    public function estimate()
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        if (!$this->api_auth->rate_limit('chat_order_price|' . $this->api_auth->user_id(), 60, 3600, 60)) {
+            $this->api_response->error('rate_limited', 'Terlalu banyak permintaan harga. Coba lagi nanti.', 429);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $driver_id = (int) ($body['driver_account_id'] ?? 0);
+        $driver = $this->sek_account_model->find($driver_id);
+        if (!is_array($driver) || (string) $driver['status'] !== 'active'
+            || !$this->is_driver_type((string) $driver['type_code'])) {
+            $this->api_response->error('validation_error', 'Akun driver tidak valid.', 422);
+            return;
+        }
+        $start_lat = $body['start_lat'] ?? NULL;
+        $start_lng = $body['start_lng'] ?? NULL;
+        $end_lat = $body['end_lat'] ?? NULL;
+        $end_lng = $body['end_lng'] ?? NULL;
+        if (!$this->valid_lat($start_lat) || !$this->valid_lng($start_lng)
+            || !$this->valid_lat($end_lat) || !$this->valid_lng($end_lng)) {
+            $this->api_response->error('validation_error', 'Titik awal/tujuan tidak valid.', 422);
+            return;
+        }
+        $distance_m = max(0, (int) ($body['distance_m'] ?? 0));
+        $duration_s = max(0, (int) ($body['duration_s'] ?? 0));
+        if ($distance_m <= 0) {
+            $distance_m = (int) round($this->haversine_m((float) $start_lat, (float) $start_lng, (float) $end_lat, (float) $end_lng));
+            if ($duration_s <= 0) {
+                $duration_s = (int) round(($distance_m / 1000) / 25 * 3600);
+            }
+        }
+        $this->load->model('sek_ai_model');
+        $estimate = $this->sek_ai_model->estimate_price(array(
+            'start_lat' => $start_lat,
+            'start_lng' => $start_lng,
+            'end_lat' => $end_lat,
+            'end_lng' => $end_lng,
+            'distance_m' => $distance_m,
+            'duration_s' => $duration_s,
+            'vehicle' => strpos((string) $driver['type_code'], 'mobil') !== FALSE ? 'mobil' : 'motor',
+            'currency' => (string) ($driver['currency_code'] ?? 'IDR'),
+        ));
+        $this->api_response->ok(array('estimate' => $estimate));
+    }
+
+    private function haversine_m($lat1, $lng1, $lat2, $lng2)
+    {
+        $r = 6371000.0;
+        $d_lat = deg2rad($lat2 - $lat1);
+        $d_lng = deg2rad($lng2 - $lng1);
+        $a = sin($d_lat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($d_lng / 2) ** 2;
+        return 2 * $r * asin(min(1, sqrt($a)));
+    }
+
     public function index($conversation_id = 0)
     {
         if (!$this->require_method(array('GET', 'POST'))) {

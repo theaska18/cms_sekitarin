@@ -41,6 +41,16 @@ class Sek_identity_model extends CI_Model
         return (bool) preg_match('/^\d{16}$/', (string) $nik);
     }
 
+    /** Driver licenses (SIM) use 8-20 digits; e-KTP uses exactly 16. */
+    public function valid_document_number($document_type, $number)
+    {
+        $number = preg_replace('/\D+/', '', (string) $number);
+        if ((string) $document_type === 'sim') {
+            return (bool) preg_match('/^\d{8,20}$/', $number);
+        }
+        return $this->valid_nik($number);
+    }
+
     private function crypto_key()
     {
         $key = (string) config_item('encryption_key');
@@ -177,9 +187,11 @@ class Sek_identity_model extends CI_Model
             return 'attempts_exceeded';
         }
 
-        $nik = preg_replace('/\D+/', '', (string) ($data['nik'] ?? ''));
-        if (!$this->valid_nik($nik)) {
-            return 'invalid_nik';
+        $document_type = strtolower(trim((string) ($data['document_type'] ?? 'ktp')));
+        $document_type = $document_type === 'sim' ? 'sim' : 'ktp';
+        $nik = preg_replace('/\D+/', '', (string) ($data['document_number'] ?? ($data['nik'] ?? '')));
+        if (!$this->valid_document_number($document_type, $nik)) {
+            return 'invalid_document_number';
         }
         $full_name = trim((string) ($data['full_name'] ?? ''));
         if (mb_strlen($full_name) < 2 || mb_strlen($full_name) > 120) {
@@ -208,6 +220,7 @@ class Sek_identity_model extends CI_Model
         $this->db->insert('sek_verification', array(
             'user_id' => $user_id,
             'status' => 'pending',
+            'document_type' => $document_type,
             'nik' => NULL,
             'nik_enc' => $this->encrypt_nik($nik),
             'nik_hash' => $nik_hash,
@@ -307,6 +320,7 @@ class Sek_identity_model extends CI_Model
         $this->db->trans_start();
         $this->db->insert('sek_identity', array(
             'user_id' => $user_id,
+            'document_type' => isset($verification['document_type']) ? (string) $verification['document_type'] : 'ktp',
             'nik_hash' => (string) $verification['nik_hash'],
             'nik_masked' => (string) $verification['nik_masked'],
             'full_name' => (string) $verification['full_name'],

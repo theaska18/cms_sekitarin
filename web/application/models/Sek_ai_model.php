@@ -184,6 +184,7 @@ class Sek_ai_model extends CI_Model
             'api_url' => mb_substr($this->provider_url($provider, $data['api_url'] ?? ''), 0, 255),
             'model' => mb_substr(trim((string) ($data['model'] ?? '')), 0, 120),
             'verify_enabled' => !empty($data['verify_enabled']) ? 1 : 0,
+            'price_enabled' => !empty($data['price_enabled']) ? 1 : 0,
             'updated_by' => $user_id !== NULL ? (int) $user_id : NULL,
             'created_at' => is_array($existing) ? (string) $existing['created_at'] : $now,
             'updated_at' => $now,
@@ -422,6 +423,189 @@ class Sek_ai_model extends CI_Model
         $models = array_keys($models);
         sort($models, SORT_NATURAL | SORT_FLAG_CASE);
         return array_slice($models, 0, 500);
+    }
+
+    /** First configuration with AI order pricing enabled. */
+    public function price_config()
+    {
+        return $this->db->where('price_enabled', 1)
+            ->where('api_url <>', '')
+            ->where('model <>', '')
+            ->where('api_key_enc IS NOT NULL', NULL, FALSE)
+            ->order_by('config_id', 'ASC')
+            ->limit(1)
+            ->get('sek_ai_config')
+            ->row_array();
+    }
+
+    /**
+     * Suggest an initial order price from distance, duration, terrain proxy,
+     * city and country. Falls back to a basic distance formula when the AI
+     * request fails, and returns enabled=false when pricing is disabled.
+     */
+    public function estimate_price(array $data)
+    {
+        $distance_m = max(0, (int) ($data['distance_m'] ?? 0));
+        $duration_s = max(0, (int) ($data['duration_s'] ?? 0));
+        $km = $distance_m / 1000;
+        $minutes = $duration_s / 60;
+        $currency = strtoupper(trim((string) ($data['currency'] ?? 'IDR')));
+        if (!preg_match('/^[A-Z]{3}$/', $currency)) {
+            $currency = 'IDR';
+        }
+        $vehicle = (string) ($data['vehicle'] ?? 'motor');
+        $formula = $this->price_formula($km, $minutes, $vehicle, $currency);
+        $config = $this->price_config();
+        if (!is_array($config)) {
+            return array(
+                'enabled' => FALSE,
+                'source' => 'disabled',
+                'price' => NULL,
+                'min' => NULL,
+                'max' => NULL,
+                'currency' => $currency,
+                'reason' => '',
+                'model' => NULL,
+                'distance_km' => round($km, 2),
+                'duration_min' => (int) round($minutes),
+                'city' => '',
+                'country' => '',
+            );
+        }
+        $api_key = $this->decrypt_secret($config['api_key_enc']);
+        if ($api_key === NULL || $api_key === '') {
+            return $this->price_fallback($formula, $currency, $km, $minutes, 'api_key_unreadable');
+        }
+        $start = $this->reverse_geo((float) ($data['start_lat'] ?? 0), (float) ($data['start_lng'] ?? 0));
+        $end = $this->reverse_geo((float) ($data['end_lat'] ?? 0), (float) ($data['end_lng'] ?? 0));
+        $city = trim((string) ($end['city'] ?? ''));
+        if ($city === '') {
+            $city = trim((string) ($start['city'] ?? ''));
+        }
+        $region = trim((string) ($end['state'] ?? ($start['state'] ?? '')));
+        $country = trim((string) ($end['country'] ?? ($start['country'] ?? '')));
+        if ($country === '') {
+            $country = trim((string) ($start['country'] ?? ''));
+        }
+        $speed = $duration_s > 0 ? ($km / ($duration_s / 3600)) : 0;
+        $prompt = "Anda penentu tarif awal jasa antar/ojek.\n"
+            . "Negara: " . ($country !== '' ? $country : '-') . "\n"
+            . "Kota/wilayah: " . trim($city . ($region !== '' ? ', ' . $region : '')) . "\n"
+            . "Jarak: " . number_format($km, 1, '.', '') . " km\n"
+            . "Durasi: " . (int) round($minutes) . " menit\n"
+            . "Kecepatan rata-rata: " . number_format($speed, 1, '.', '') . " km/jam (indikasi medan/kemacetan)\n"
+            . "Kendaraan: " . ($vehicle === 'mobil' ? 'mobil' : 'motor') . "\n"
+            . "Mata uang: " . $currency . "\n"
+            . "Tentukan harga awal yang wajar (bukan tarif final), mempertimbangkan biaya hidup setempat, medan, kepadatan, dan jarak. "
+            . "Balas HANYA JSON valid: {\"price\": angka, \"min\": angka, \"max\": angka, \"reason\": \"alasan singkat\"} "
+            . "tanpa pemisah ribuan.";
+        $messages = array(
+            array('role' => 'system', 'content' => 'Anda penentu tarif transportasi lokal yang objektif.'),
+            array('role' => 'user', 'content' => $prompt),
+        );
+        $response = $this->request($config, $api_key, $messages, 45);
+        if (!$response['ok']) {
+            return $this->price_fallback($formula, $currency, $km, $minutes, $response['error'], $city, $country, $config['model']);
+        }
+        $decision = $this->decode_json($response['content']);
+        $price = is_array($decision) ? (int) ($decision['price'] ?? 0) : 0;
+        if ($price <= 0) {
+            return $this->price_fallback($formula, $currency, $km, $minutes, 'invalid_response', $city, $country, $config['model']);
+        }
+        $min = isset($decision['min']) && (int) $decision['min'] > 0 ? (int) $decision['min'] : $formula['min'];
+        $max = isset($decision['max']) && (int) $decision['max'] > 0 ? (int) $decision['max'] : $formula['max'];
+        $price = max($formula['min'], min($formula['max'], $price));
+        $reason = isset($decision['reason']) ? mb_substr(trim((string) $decision['reason']), 0, 255) : '';
+        return array(
+            'enabled' => TRUE,
+            'source' => 'ai',
+            'price' => $this->round_price($price, $currency),
+            'min' => $this->round_price(max($formula['min'], min($min, $price)), $currency),
+            'max' => $this->round_price(min($formula['max'], max($max, $price)), $currency),
+            'currency' => $currency,
+            'reason' => $reason,
+            'model' => $config['model'],
+            'distance_km' => round($km, 2),
+            'duration_min' => (int) round($minutes),
+            'city' => $city,
+            'country' => $country,
+        );
+    }
+
+    private function price_formula($km, $minutes, $vehicle, $currency)
+    {
+        $is_car = $vehicle === 'mobil';
+        $base = $is_car ? 12000 : 7000;
+        $per_km = $is_car ? 4500 : 2500;
+        $per_min = $is_car ? 350 : 250;
+        $price = $base + ($per_km * max(0, $km)) + ($per_min * max(0, $minutes));
+        return array(
+            'price' => $this->round_price($price, $currency),
+            'min' => $this->round_price($price * 0.7, $currency),
+            'max' => $this->round_price($price * 1.6, $currency),
+        );
+    }
+
+    private function round_price($value, $currency)
+    {
+        $value = max(0, (float) $value);
+        if ($currency === 'IDR') {
+            return (int) (round($value / 500) * 500);
+        }
+        return (int) round($value);
+    }
+
+    private function price_fallback($formula, $currency, $km, $minutes, $reason = '', $city = '', $country = '', $model = NULL)
+    {
+        return array(
+            'enabled' => TRUE,
+            'source' => 'formula',
+            'price' => $formula['price'],
+            'min' => $formula['min'],
+            'max' => $formula['max'],
+            'currency' => $currency,
+            'reason' => $reason,
+            'model' => $model,
+            'distance_km' => round($km, 2),
+            'duration_min' => (int) round($minutes),
+            'city' => $city,
+            'country' => $country,
+        );
+    }
+
+    private function reverse_geo($lat, $lng)
+    {
+        if ($lat == 0 && $lng == 0) {
+            return array();
+        }
+        $url = 'https://photon.komoot.io/reverse?lat=' . rawurlencode((string) $lat)
+            . '&lon=' . rawurlencode((string) $lng) . '&limit=1';
+        $handle = curl_init($url);
+        curl_setopt_array($handle, array(
+            CURLOPT_RETURNTRANSFER => TRUE,
+            CURLOPT_TIMEOUT => 5,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_HTTPHEADER => array('Accept: application/json', 'User-Agent: Sekitarin/1.0'),
+        ));
+        $raw = curl_exec($handle);
+        curl_close($handle);
+        $decoded = json_decode((string) $raw, TRUE);
+        $props = $decoded['features'][0]['properties'] ?? array();
+        return is_array($props) ? $props : array();
+    }
+
+    private function decode_json($content)
+    {
+        $text = trim((string) $content);
+        $text = preg_replace('/^```(?:json)?/i', '', $text);
+        $text = preg_replace('/```$/', '', $text);
+        $start = strpos($text, '{');
+        $end = strrpos($text, '}');
+        if ($start === FALSE || $end === FALSE || $end <= $start) {
+            return NULL;
+        }
+        $decoded = json_decode(substr($text, $start, $end - $start + 1), TRUE);
+        return is_array($decoded) ? $decoded : NULL;
     }
 
     /** Quick provider check used by the CMS "Test connection" button. */

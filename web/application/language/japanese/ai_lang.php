@@ -50,3 +50,8 @@ $lang['ai_models_error'] = 'モデルを読み込めませんでした。';
 
 $lang['ai_model_select_placeholder'] = 'モデルを選択';
 $lang['ai_model_custom_option'] = 'その他 / 手動入力…';
+
+$lang['ai_price_title'] = 'AI による注文の初期価格';
+$lang['ai_price_toggle'] = 'AI に初期価格を提案させる';
+$lang['ai_price_hint'] = '注文確認に進むと、距離・時間・地形・都市・国に基づいて AI が初期価格を入力します。依頼者は変更できます。';
+$lang['ai_price_note'] = '上記と同じプロバイダーとモデルを使用します。AI が無効または失敗した場合、アプリは基本的な距離見積もりを使用します。';

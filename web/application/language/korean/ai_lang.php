@@ -50,3 +50,8 @@ $lang['ai_models_error'] = '모델을 불러오지 못했습니다.';
 
 $lang['ai_model_select_placeholder'] = '모델 선택';
 $lang['ai_model_custom_option'] = '기타 / 직접 입력…';
+
+$lang['ai_price_title'] = 'AI 초기 주문 가격';
+$lang['ai_price_toggle'] = 'AI가 초기 가격을 제안하도록 허용';
+$lang['ai_price_hint'] = '주문 검토로 넘어가면 AI가 거리, 시간, 지형, 도시, 국가를 바탕으로 초기 가격을 채웁니다. 요청자는 수정할 수 있습니다.';
+$lang['ai_price_note'] = '위와 같은 공급자와 모델을 사용합니다. AI가 꺼져 있거나 실패하면 앱은 기본 거리 추정을 사용합니다.';

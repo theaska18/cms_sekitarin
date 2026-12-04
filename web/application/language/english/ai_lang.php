@@ -50,3 +50,8 @@ $lang['ai_models_error'] = 'Could not load models.';
 
 $lang['ai_model_select_placeholder'] = 'Select a model';
 $lang['ai_model_custom_option'] = 'Other / type manually…';
+
+$lang['ai_price_title'] = 'AI initial order price';
+$lang['ai_price_toggle'] = 'Let AI suggest the initial order price';
+$lang['ai_price_hint'] = 'When the requester continues to the order review, AI fills the initial price from distance, duration, terrain, city and country. The requester can still change it.';
+$lang['ai_price_note'] = 'Uses the same provider and model above. If AI is off or fails, the app uses a basic distance estimate.';

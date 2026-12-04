@@ -10,6 +10,7 @@ $status = isset($ai_status) ? (string) $ai_status : '';
 $message = isset($ai_message) ? (string) $ai_message : '';
 $can_update = !empty($ai_can_update);
 $enabled = !empty($ai_enabled);
+$price_enabled = !empty($ai_price_enabled);
 $has_key = !empty($ai_has_key);
 $masked = isset($ai_key_masked) ? (string) $ai_key_masked : '';
 $key_plain = isset($ai_key_plain) ? (string) $ai_key_plain : '';
@@ -288,6 +289,16 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                 <?= html_escape($t('ai_fallback_note', 'If the AI request fails, times out, or returns an unclear answer, the submission is left pending for manual review.')) ?>
             </div>
             <p class="mt-2 text-xs text-slate-500"><?= html_escape($t('ai_confidence_note', 'A submission is approved automatically only when the model is confident; unclear results go to manual review.')) ?></p>
+        </section>
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 class="text-lg font-semibold text-slate-900"><?= html_escape($t('ai_price_title', 'AI initial order price')) ?></h2>
+            <p class="mt-1 text-sm text-slate-600"><?= html_escape($t('ai_price_hint', 'When the requester continues to the order review, AI fills the initial price from distance, duration, terrain, city and country. The requester can still change it.')) ?></p>
+            <label class="mt-4 flex items-start gap-3">
+                <input type="checkbox" name="price_enabled" value="1" class="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" <?= $price_enabled ? 'checked' : '' ?> <?= $can_update ? '' : 'disabled' ?>>
+                <span class="block text-sm font-semibold text-slate-900"><?= html_escape($t('ai_price_toggle', 'Let AI suggest the initial order price')) ?></span>
+            </label>
+            <p class="mt-2 text-xs text-slate-500"><?= html_escape($t('ai_price_note', 'Uses the same provider and model above. If AI is off or fails, the app leaves the price empty/uses a basic distance estimate.')) ?></p>
         </section>
 
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
