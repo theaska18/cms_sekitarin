@@ -135,7 +135,7 @@ class Sek_ai_worker extends CI_Controller
         if ($ai['status'] !== 'ok') {
             $this->db->where('report_id', (int) $reportId)->update('sek_area_report', array(
                 'ai_status' => $ai['status'] === 'skipped' ? 'skipped' : 'error',
-                'ai_reason' => mb_substr((string) ($ai['reason'] ?? ''), 0, 255),
+                'ai_reason' => mb_substr($aiReason, 0, 255),
                 'ai_processed_at' => $now,
             ));
             $this->sek_job_model->complete((int) $job['job_id'], $ai['status'] === 'skipped' ? 'skipped' : 'done');
@@ -144,21 +144,44 @@ class Sek_ai_worker extends CI_Controller
         $action = (string) $ai['action'];
         $confidence = (float) $ai['confidence'];
         $newName = trim((string) ($ai['new_name'] ?? ''));
+        $aiReason = trim((string) ($ai['reason'] ?? ''));
+        $lat = (float) ($area['anchor_lat'] ?? 0);
+        $lng = (float) ($area['anchor_lng'] ?? 0);
+        if ($lat == 0.0 && $lng == 0.0) {
+            $lat = ((float) ($area['min_lat'] ?? 0) + (float) ($area['max_lat'] ?? 0)) / 2;
+            $lng = ((float) ($area['min_lng'] ?? 0) + (float) ($area['max_lng'] ?? 0)) / 2;
+        }
         $applied = FALSE;
         if ($action === 'rename' && $confidence >= 0.85 && $newName !== ''
             && mb_strlen($newName) >= 3 && mb_strlen($newName) <= 120) {
-            $this->db->where('area_id', (int) $area['area_id'])->update('sek_area', array(
-                'name' => $newName, 'updated_at' => $now,
-            ));
-            $applied = TRUE;
-        } elseif ($action === 'archive' && $confidence >= 0.90) {
-            $this->db->where('area_id', (int) $area['area_id'])->update('sek_area', array(
-                'status' => 'archived', 'updated_at' => $now,
-            ));
-            $this->db->where('area_id', (int) $area['area_id'])->update('sek_account', array(
-                'area_id' => NULL, 'area_locked' => 0,
-            ));
-            $applied = TRUE;
+            $check = $this->sek_ai_model->verify_area_name($newName, $lat, $lng, 800);
+            if (!empty($check['found'])) {
+                $this->db->where('area_id', (int) $area['area_id'])->update('sek_area', array(
+                    'name' => $newName, 'updated_at' => $now,
+                ));
+                $applied = TRUE;
+                $aiReason .= ' Terverifikasi di peta: ' . (string) $check['matched_name']
+                    . ' (' . (int) $check['distance_m'] . ' m).';
+            } else {
+                $action = 'manual';
+                $aiReason .= ' Nama baru tidak ditemukan di peta sekitar; perlu tinjauan admin.';
+            }
+        } elseif ($action === 'archive' && $confidence >= 0.90 && (string) $report['reason'] === 'missing') {
+            $check = $this->sek_ai_model->verify_area_name((string) $area['name'], $lat, $lng, 300);
+            if (!empty($check['found'])) {
+                $action = 'manual';
+                $aiReason .= ' Nama area masih ditemukan di peta sekitar; tidak diarsipkan.';
+            } else {
+                $this->db->where('area_id', (int) $area['area_id'])->update('sek_area', array(
+                    'status' => 'archived', 'updated_at' => $now,
+                ));
+                $this->db->where('area_id', (int) $area['area_id'])->update('sek_account', array(
+                    'area_id' => NULL, 'area_locked' => 0,
+                ));
+                $applied = TRUE;
+            }
+        } else {
+            $action = $action === 'archive' ? 'manual' : $action;
         }
         $this->db->where('report_id', (int) $reportId)->update('sek_area_report', array(
             'ai_status' => $applied ? 'applied' : 'manual',

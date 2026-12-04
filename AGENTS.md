@@ -435,7 +435,10 @@ Android screenshots and update the landing content:
 - Area reports are enqueued as `area_report`. The worker asks the configured AI
   for `rename|archive|manual|no_change`: rename auto-applies only with
   confidence >= 0.85 and a valid new name; archive (never hard delete) only with
-  confidence >= 0.90; location/polygon changes stay manual. Every result is
+  confidence >= 0.90 and report reason `missing`. Before applying either action
+  the worker cross-checks the name against OSM/Photon around the area anchor
+  (800 m for rename, 300 m for archive); no match/still found means manual.
+  Location/polygon changes stay manual. Every result is
   stored in `sek_area_report.ai_*` and shown in the CMS reports page.
 - Jobs retry 3 times with exponential backoff and stale `processing` jobs are
   reset after 10 minutes. Keep the worker idempotent: it must skip rows that are

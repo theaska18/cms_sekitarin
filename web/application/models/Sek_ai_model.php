@@ -723,6 +723,77 @@ class Sek_ai_model extends CI_Model
         );
     }
 
+    /**
+     * Cross-check a place name against OSM/Photon around a coordinate.
+     * Used before auto-renaming or auto-archiving an area.
+     */
+    public function verify_area_name($name, $lat, $lng, $radius_m = 800)
+    {
+        $name = trim((string) $name);
+        if ($name === '' || (float) $lat == 0.0 && (float) $lng == 0.0) {
+            return array('found' => FALSE, 'matched_name' => NULL, 'distance_m' => NULL, 'city' => '');
+        }
+        $url = 'https://photon.komoot.io/api/?q=' . rawurlencode($name)
+            . '&limit=10&lat=' . rawurlencode((string) $lat)
+            . '&lon=' . rawurlencode((string) $lng);
+        $handle = curl_init($url);
+        curl_setopt_array($handle, array(
+            CURLOPT_RETURNTRANSFER => TRUE,
+            CURLOPT_TIMEOUT => 6,
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_HTTPHEADER => array('Accept: application/json', 'User-Agent: Sekitarin/1.0'),
+        ));
+        $raw = curl_exec($handle);
+        curl_close($handle);
+        $decoded = json_decode((string) $raw, TRUE);
+        if (!is_array($decoded) || empty($decoded['features'])) {
+            return array('found' => FALSE, 'matched_name' => NULL, 'distance_m' => NULL, 'city' => '');
+        }
+        $needle = $this->normalize_place_name($name);
+        $best = NULL;
+        foreach ($decoded['features'] as $feature) {
+            $props = $feature['properties'] ?? array();
+            $coords = $feature['geometry']['coordinates'] ?? NULL;
+            if (!is_array($props) || !is_array($coords) || count($coords) < 2) {
+                continue;
+            }
+            $candidate = trim((string) ($props['name'] ?? ''));
+            if ($candidate === '') {
+                continue;
+            }
+            $haystack = $this->normalize_place_name($candidate);
+            $similar = similar_text($needle, $haystack, $percent);
+            if ($haystack === '' || ($percent < 70 && strpos($haystack, $needle) === FALSE && strpos($needle, $haystack) === FALSE)) {
+                continue;
+            }
+            $distance = $this->haversine_m((float) $lat, (float) $lng, (float) $coords[1], (float) $coords[0]);
+            if ($distance <= (float) $radius_m && ($best === NULL || $distance < $best['distance_m'])) {
+                $best = array(
+                    'found' => TRUE,
+                    'matched_name' => $candidate,
+                    'distance_m' => (int) round($distance),
+                    'city' => trim((string) ($props['city'] ?? '')),
+                );
+            }
+        }
+        return $best !== NULL ? $best : array('found' => FALSE, 'matched_name' => NULL, 'distance_m' => NULL, 'city' => '');
+    }
+
+    private function normalize_place_name($value)
+    {
+        $value = mb_strtolower(trim((string) $value));
+        return preg_replace('/[^a-z0-9]+/u', '', $value);
+    }
+
+    private function haversine_m($lat1, $lng1, $lat2, $lng2)
+    {
+        $r = 6371000.0;
+        $d_lat = deg2rad($lat2 - $lat1);
+        $d_lng = deg2rad($lng2 - $lng1);
+        $a = sin($d_lat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($d_lng / 2) ** 2;
+        return 2 * $r * asin(min(1, sqrt($a)));
+    }
+
     /** Quick provider check used by the CMS "Test connection" button. */
     public function test($config, $api_key)
     {
