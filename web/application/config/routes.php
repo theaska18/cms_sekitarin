@@ -67,7 +67,6 @@ $route['api/v1/conversations/(:num)'] = 'api/v1/sek_conversations/show/$1';
 $route['api/v1/conversations'] = 'api/v1/sek_conversations/index';
 $route['api/v1/messages/(:num)/reaction'] = 'api/v1/sek_messages/reaction/$1';
 $route['api/v1/messages/(:num)'] = 'api/v1/sek_messages/show/$1';
-$route['api/v1/calls/(:num)/prejoin'] = 'api/v1/sek_calls/prejoin/$1';
 $route['api/v1/calls/(:num)/answer'] = 'api/v1/sek_calls/answer/$1';
 $route['api/v1/calls/(:num)/heartbeat'] = 'api/v1/sek_calls/heartbeat/$1';
 $route['api/v1/calls/(:num)/ringing'] = 'api/v1/sek_calls/ringing/$1';
