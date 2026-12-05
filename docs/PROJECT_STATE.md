@@ -29,6 +29,9 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   Seeding massal mal/pasar kota besar dari OpenStreetMap memakai
   `tools/import_osm_areas.py` (Overpass + Photon, cek duplikat/overlap); saat ini
   ±298 area aktif untuk 20 kota besar.
+- Apache app container (2026-12-05): `docker/apache/mpm_prefork.conf` memakai
+  `MaxRequestWorkers 150` (plafon, bukan reservasi) dan
+  `MaxConnectionsPerChild 800` agar worker didaur ulang setelah 800 request.
 - Ringkasan CMS (2026-12-04): halaman **Overview** punya kartu keuangan —
   saldo Duitku (live dari API disbursement bila kredensial diisi, selain itu
   estimasi `pembayaran lunas - pencairan dibayar`), saldo user siap cair,

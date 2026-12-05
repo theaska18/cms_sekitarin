@@ -148,6 +148,7 @@ services:
       - app_cache_pg:/var/www/html/application/cache
       - app_logs_pg:/var/www/html/application/logs
       - ./docker/php/security.ini:/usr/local/etc/php/conf.d/zz-security.ini:ro
+      - ./docker/apache/mpm_prefork.conf:/etc/apache2/mods-available/mpm_prefork.conf:ro
 
   cms-pg:
     image: postgis/postgis:16-3.4

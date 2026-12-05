@@ -199,6 +199,12 @@ volume) until a provider is chosen; development responses expose `dev_*` tokens.
 - Compose requires `CMS_PG_PASSWORD` (and the PG connection vars); example
   values are placeholders. If port 8089 is occupied, change the Compose mapping
   and `CI_BASE_URL` together.
+- Apache prefork tuning lives in `docker/apache/mpm_prefork.conf` (mounted over
+  `/etc/apache2/mods-available/mpm_prefork.conf`). `MaxRequestWorkers` stays at
+  the stock 150 because it is a ceiling, not a reservation; the one change is
+  `MaxConnectionsPerChild 800` so a PHP worker is recycled periodically and
+  slow memory growth cannot accumulate for weeks. Changing it needs
+  `docker compose up -d --no-deps cms-app-pg`.
 - The legacy MySQL stack was removed on 2026-12-05: `cms-app`, `cms-db` and
   `sekitar-push` no longer exist in `docker-compose.yml`. Only the dump and the
   `cms_sekitarin_db_data` volume remain for rollback reference.
