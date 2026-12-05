@@ -604,6 +604,11 @@ must match the entity that actually operates the service.
   (`payout_clearing → bank`). Orders switch `payout_status`
   pending → requested → paid. Duitku disbursement is not wired yet; do not
   mark a payout paid before the bank transfer is confirmed.
+- **User locations page** (`/admin/ops/locations`, menu `sek_locations`,
+  `Admin_ops::ops_locations`): lists every account with its last GPS position
+  (`sek_account_location`), source, mode and update time, plus a Google Maps
+  link. Menu rows are seeded in
+  `20261205000100_sekitar_locations_menu.sql`.
 - **Overview finance cards** (`/admin/ops/overview`, `Admin_ops::finance_summary`):
   show Duitku cash, user balance, payouts in process and commission
   (`duitku − user − payouts`). The Duitku figure comes from the disbursement

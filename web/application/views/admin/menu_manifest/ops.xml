@@ -227,4 +227,14 @@
           status="active">
         <access code="sek_broadcast_update" name="Send broadcast" />
     </menu>
+    <menu code="sek_locations"
+          name="User locations"
+          label_key="admin_sek_locations"
+          icon="map"
+          route="/admin/ops/locations"
+          module_key="sek_locations"
+          module_description_key="sek_locations_description"
+          module_focus_key="sek_locations_focus"
+          sort_order="18"
+          status="active" />
 </menu-group>

@@ -193,6 +193,126 @@ class Admin_ops extends Admin
         ), $extra));
     }
 
+    // --------------------------------------------------------------- locations
+
+    private function locations_config()
+    {
+        return $this->filter_config('#ops-data-table', array(
+            array('type' => 'select', 'name' => 'located', 'label' => 'Lokasi', 'options' => array(
+                '1' => 'Ada', '0' => 'Belum ada',
+            )),
+            array('type' => 'select', 'name' => 'mode', 'label' => 'Mode lokasi', 'options' => array(
+                'fixed' => 'Fixed', 'realtime' => 'Realtime',
+            )),
+        ), FALSE);
+    }
+
+    private function locations_query($filters, $search = '', $length = NULL, $start = 0, $order = 'last_seen', $direction = 'DESC')
+    {
+        $this->db->select('a.account_id, a.display_name, a.handle, a.type_code, a.location_mode, a.status, '
+                . 'u.user_id, u.display_name AS owner_name, u.email, l.source, l.address, l.updated_at, '
+                . "COALESCE(l.updated_at, '1970-01-01'::timestamp) AS last_seen, "
+                . 'CASE WHEN l.location IS NULL THEN NULL ELSE ST_Y(l.location) END AS lat, '
+                . 'CASE WHEN l.location IS NULL THEN NULL ELSE ST_X(l.location) END AS lng', FALSE)
+            ->from('sek_account a')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'left')
+            ->join('sek_account_location l', 'l.account_id = a.account_id', 'left');
+        $this->apply_date($filters, 'l.', 'updated_at');
+        $located = $this->field($filters, 'located');
+        if ($located === '1') {
+            $this->db->where('l.location IS NOT NULL', NULL, FALSE);
+        } elseif ($located === '0') {
+            $this->db->where('l.location IS NULL', NULL, FALSE);
+        }
+        $mode = $this->field($filters, 'mode');
+        if ($mode !== '') {
+            $this->db->where('a.location_mode', $mode);
+        }
+        if ($search !== '') {
+            $this->db->group_start()
+                ->like('a.display_name', $search)->or_like('a.handle', $search)
+                ->or_like('u.display_name', $search)->or_like('u.email', $search)
+                ->group_end();
+        }
+        if ($length === NULL) {
+            return (int) $this->db->count_all_results();
+        }
+        return $this->db->order_by($order, $direction)
+            ->limit((int) $length, (int) $start)->get()->result_array();
+    }
+
+    public function ops_locations()
+    {
+        if (!$this->access('sek_locations')) {
+            return;
+        }
+        $this->render_list('admin/ops/locations', 'sek_locations_heading', '/admin/ops/locations',
+            $this->locations_config(),
+            array('Akun', 'Pemilik', 'Tipe', 'Koordinat', 'Sumber', 'Terakhir update', ''),
+            array(
+                array('data' => 'account_html', 'name' => 'a.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'owner_html', 'name' => 'u.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'type_html', 'name' => 'a.type_code', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'coords_html', 'name' => 'last_seen', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'source', 'name' => 'l.source', 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'updated_html', 'name' => 'last_seen', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
+                array('data' => 'actions_html', 'name' => 'a.account_id', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-right'),
+            ), '/admin/ops/locations/data', array('ops_dt_order' => array(5, 'desc')));
+    }
+
+    public function ops_locations_data()
+    {
+        if (!$this->has_admin_menu_code('sek_locations')) {
+            $this->datatable_server->error(403);
+            return;
+        }
+        $filters = $this->finance_filter_panel->filters($this->locations_config());
+        $columns = array(0 => 'a.display_name', 1 => 'u.display_name', 4 => 'l.source', 5 => 'last_seen');
+        $this->datatable_server->respond(
+            $columns,
+            function () use ($filters) { return $this->locations_query($filters); },
+            function ($search) use ($filters) { return $this->locations_query($filters, $search); },
+            function ($search, $length, $start, $order, $direction) use ($filters) {
+                $rows = $this->locations_query($filters, $search, $length, $start, $order, $direction);
+                $now = time();
+                foreach ($rows as &$row) {
+                    $row['account_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['display_name'] ?? '-')
+                        . '</div><div class="text-slate-400">@' . $this->esc($row['handle'] ?? '') . '</div>';
+                    $row['owner_html'] = '<div>' . $this->esc($row['owner_name'] ?? '-')
+                        . '</div><div class="text-slate-400">' . $this->esc($row['email'] ?? '') . '</div>';
+                    $row['type_html'] = '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">'
+                        . $this->esc($row['type_code'] ?? '') . '</span>';
+                    if ($row['lat'] === NULL || $row['lng'] === NULL) {
+                        $row['coords_html'] = '<span class="text-slate-400">Belum ada lokasi</span>';
+                        $row['actions_html'] = '<span class="text-slate-300">—</span>';
+                    } else {
+                        $lat = (float) $row['lat'];
+                        $lng = (float) $row['lng'];
+                        $coords = number_format($lat, 5, '.', '') . ', ' . number_format($lng, 5, '.', '');
+                        $row['coords_html'] = '<span class="font-mono">' . $this->esc($coords) . '</span>';
+                        $row['actions_html'] = '<a class="underline" target="_blank" rel="noopener" '
+                            . 'href="https://www.google.com/maps?q=' . $lat . ',' . $lng . '">Buka peta</a>';
+                    }
+                    if (!empty($row['updated_at'])) {
+                        $stamp = strtotime($row['updated_at'] . ' UTC');
+                        $mins = $stamp ? max(0, (int) floor(($now - $stamp) / 60)) : 0;
+                        $relative = $mins < 1 ? 'baru saja'
+                            : ($mins < 60 ? $mins . ' mnt lalu'
+                            : ($mins < 1440 ? (int) floor($mins / 60) . ' j lalu'
+                            : (int) floor($mins / 1440) . ' h lalu'));
+                        $row['updated_html'] = '<div>' . $this->esc($row['updated_at']) . ' UTC</div>'
+                            . '<div class="text-slate-400">' . $this->esc($relative) . '</div>';
+                    } else {
+                        $row['updated_html'] = '<span class="text-slate-400">Belum pernah</span>';
+                    }
+                }
+                unset($row);
+                return $rows;
+            },
+            array('max_length' => 500, 'default_order' => 'last_seen')
+        );
+    }
+
     // ---------------------------------------------------------------- overview
 
     public function ops_overview()

@@ -29,6 +29,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   Seeding massal mal/pasar kota besar dari OpenStreetMap memakai
   `tools/import_osm_areas.py` (Overpass + Photon, cek duplikat/overlap); saat ini
   ±298 area aktif untuk 20 kota besar.
+- Menu **Lokasi pengguna** (2026-12-05): halaman `/admin/ops/locations`
+  menampilkan semua akun beserta posisi GPS terakhir, sumber, mode lokasi dan
+  waktu pembaruannya, dengan tautan Google Maps. Menu `sek_locations` di-seed
+  lewat `20261205000100_sekitar_locations_menu.sql`.
 - Apache app container (2026-12-05): `docker/apache/mpm_prefork.conf` memakai
   `MaxRequestWorkers 150` (plafon, bukan reservasi) dan
   `MaxConnectionsPerChild 800` agar worker didaur ulang setelah 800 request.
