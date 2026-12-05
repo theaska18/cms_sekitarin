@@ -192,12 +192,16 @@ volume) until a provider is chosen; development responses expose `dev_*` tokens.
 
 - Work from the repository root. Copy `.env.example` with `cp -n .env.example .env`,
   set local DB credentials, then `chmod 600 .env`. Never print or commit secrets.
-- Start with `docker compose up -d --build`. App: `http://localhost:8088/`;
-  MySQL host port: `3308`. Containers: `cms_sekitarin_app`, `cms_sekitarin_db`; app root:
-  `/var/www/html`. Do not casually remove the persistent `db_data` volume.
-- Compose requires `CMS_DB_PASSWORD` and `CMS_DB_ROOT_PASSWORD`; example values
-  are placeholders. If port 8088 is occupied, change the Compose mapping and
-  `CI_BASE_URL` together.
+- Start with `docker compose up -d --build`. App: `http://localhost:8089/`;
+  PostgreSQL host port: `5434`. Containers: `cms_sekitarin_app_pg`,
+  `cms_sekitarin_pg`; app root `/var/www/html`. Do not casually remove the
+  persistent `pg_data` volume.
+- Compose requires `CMS_PG_PASSWORD` (and the PG connection vars); example
+  values are placeholders. If port 8089 is occupied, change the Compose mapping
+  and `CI_BASE_URL` together.
+- The legacy MySQL stack was removed on 2026-12-05: `cms-app`, `cms-db` and
+  `sekitar-push` no longer exist in `docker-compose.yml`. Only the dump and the
+  `cms_sekitarin_db_data` volume remain for rollback reference.
 
 ## Build and verification
 
@@ -359,14 +363,13 @@ Android screenshots and update the landing content:
   (`sekitar-push-pg`); the old MySQL push worker is stopped while the public
   host uses Postgres. Backups use `docker/pg_backup.sh` (`sekitar-backup-pg`)
   into `database_backup/pg/`.
-- **MySQL is quarantined (2026-12-04)**: the old app container is stopped and
-  the database keeps its volume without traffic. `cms-app`, `cms-db` and
-  `sekitar-push` use the `legacy-mysql` profile, so `docker compose up -d`
-  never starts them. The privacy-purge cron runs on `cms_sekitarin_app_pg`.
-  Final dump: `database_backup/mysql-final-*.sql.gz`; keep it and the `db_data`
-  volume for at least 30 days. Rollback:
-  `docker compose --profile legacy-mysql up -d cms-db cms-app` and point
-  Cloudflare back to 8088.
+- **MySQL was removed (2026-12-05)**: the legacy `cms-app`, `cms-db` and
+  `sekitar-push` services and their containers are gone. The privacy-purge cron
+  runs on `cms_sekitarin_app_pg`. The final dumps live in
+  `database_backup/mysql-final-*.sql.gz` and the `cms_sekitarin_db_data` volume
+  is kept on disk (not managed by Compose) for at least 30 days. A rollback now
+  needs a fresh Compose service definition restored from Git history before
+  that commit.
 
 ## AI identity verification
 

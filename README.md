@@ -19,6 +19,12 @@ CMSNivo adalah aplikasi web berbasis CodeIgniter 3 (CI3), dengan halaman publik 
 
 ## Arsitektur singkat
 
+> **Catatan (2026-12-05):** stack MySQL lama sudah dihapus dari Compose. Produksi
+> memakai PostgreSQL (`cms_sekitarin_pg`, port host `5434`) dengan aplikasi
+> `cms_sekitarin_app_pg` di port host `8089`. Bagian README yang menyebut MySQL,
+> port `8088`, atau volume `db_data` disimpan sebagai arsip; lihat
+> `docs/PROJECT_STATE.md` untuk kondisi terkini.
+
 - **Aplikasi dan web root:** kode CI3 ada di `web/`; Docker memetakan direktori ini ke `/var/www/html`, yaitu document root Apache di dalam container.
 - **Server lokal:** `Dockerfile` memakai image `php:8.2-apache`, memasang ekstensi `mysqli` dan `pdo_mysql`, mengaktifkan Apache `mod_rewrite`, serta mengizinkan aturan `.htaccess` melalui `AllowOverride All`.
 - **Routing:** `web/.htaccess` mengarahkan permintaan yang bukan file/direktori ke `index.php`. Aturan di `web/application/.htaccess` dan `web/system/.htaccess` membatasi akses langsung ke direktori internal; beberapa route `/system/...` diizinkan secara eksplisit oleh aturan yang tersedia.

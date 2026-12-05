@@ -39,13 +39,13 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   melayani `cms_sekitarin_app_pg` (8089) dan WebSocket publik
   `cms_sekitarin_ws` (8090). Push PG: `tools/push_worker_pg.php`; backup PG
   harian: `docker/pg_backup.sh` -> `database_backup/pg/`.
-- MySQL dikarantina: container `cms_sekitarin_app` dihentikan, `cms_sekitarin_db`
-  tetap hidup tanpa trafik. Service `cms-app`, `cms-db`, dan `sekitar-push`
-  diberi profil `legacy-mysql` sehingga tidak ikut `docker compose up`.
-  Dump final: `database_backup/mysql-final-*.sql.gz`. Cron
-  `sek_maintenance purge` sudah diarahkan ke `cms_sekitarin_app_pg`.
-  Rollback: `docker compose --profile legacy-mysql up -d cms-db cms-app` lalu
-  arahkan Cloudflare kembali ke 8088.
+- MySQL lama sudah dihapus (2026-12-05): container `cms_sekitarin_app`,
+  `cms_sekitarin_db`, `cms_sekitarin_push` dan service `cms-app`, `cms-db`,
+  `sekitar-push` di `docker-compose.yml` dihapus. Dump final
+  `database_backup/mysql-final-*.sql.gz` dan volume `cms_sekitarin_db_data`
+  disimpan di disk (tidak dikelola Compose) minimal 30 hari. Cron
+  `sek_maintenance purge` berjalan di `cms_sekitarin_app_pg`.
+  Rollback memerlukan definisi service MySQL dari riwayat Git.
 - Uji cutover (2026-12-04, pada salinan restore `cmsdb_sekitarin_qa`): restore
   `pg_restore` 113 tabel + PostGIS OK; register, upload/hapus media, verifikasi
   identitas (kirim/tarik), panggilan langsung (ringing/heartbeat/answer/end),
