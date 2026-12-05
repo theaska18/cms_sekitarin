@@ -605,7 +605,7 @@ must match the entity that actually operates the service.
   pending → requested → paid. Duitku disbursement is not wired yet; do not
   mark a payout paid before the bank transfer is confirmed.
 - **User locations page** (`/admin/ops/locations`, menu `sek_locations`,
-  `Admin_ops::ops_locations`): lists every account with its last GPS position
+  `Admin_ops::ops_locations`): lists every personal user account with its last GPS position
   (`sek_account_location`), source, mode and update time, plus a Google Maps
   link. Menu rows are seeded in
   `20261205000100_sekitar_locations_menu.sql`.

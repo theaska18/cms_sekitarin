@@ -216,7 +216,8 @@ class Admin_ops extends Admin
                 . 'CASE WHEN l.location IS NULL THEN NULL ELSE ST_X(l.location) END AS lng', FALSE)
             ->from('sek_account a')
             ->join('sek_user u', 'u.user_id = a.user_id', 'left')
-            ->join('sek_account_location l', 'l.account_id = a.account_id', 'left');
+            ->join('sek_account_location l', 'l.account_id = a.account_id', 'left')
+            ->where('a.type_code', 'personal');
         $this->apply_date($filters, 'l.', 'updated_at');
         $located = $this->field($filters, 'located');
         if ($located === '1') {
@@ -248,16 +249,14 @@ class Admin_ops extends Admin
         }
         $this->render_list('admin/ops/locations', 'sek_locations_heading', '/admin/ops/locations',
             $this->locations_config(),
-            array('Akun', 'Pemilik', 'Tipe', 'Koordinat', 'Sumber', 'Terakhir update', ''),
+            array('Pengguna', 'Koordinat', 'Sumber', 'Terakhir update', ''),
             array(
-                array('data' => 'account_html', 'name' => 'a.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
-                array('data' => 'owner_html', 'name' => 'u.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
-                array('data' => 'type_html', 'name' => 'a.type_code', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-xs'),
+                array('data' => 'user_html', 'name' => 'a.display_name', 'type' => 'html', 'className' => 'px-3 py-3 text-xs'),
                 array('data' => 'coords_html', 'name' => 'last_seen', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-xs'),
                 array('data' => 'source', 'name' => 'l.source', 'className' => 'px-3 py-3 text-xs'),
                 array('data' => 'updated_html', 'name' => 'last_seen', 'type' => 'html', 'className' => 'whitespace-nowrap px-3 py-3 text-xs'),
                 array('data' => 'actions_html', 'name' => 'a.account_id', 'type' => 'html', 'orderable' => FALSE, 'className' => 'px-3 py-3 text-right'),
-            ), '/admin/ops/locations/data', array('ops_dt_order' => array(5, 'desc')));
+            ), '/admin/ops/locations/data', array('ops_dt_order' => array(3, 'desc')));
     }
 
     public function ops_locations_data()
@@ -267,7 +266,7 @@ class Admin_ops extends Admin
             return;
         }
         $filters = $this->finance_filter_panel->filters($this->locations_config());
-        $columns = array(0 => 'a.display_name', 1 => 'u.display_name', 4 => 'l.source', 5 => 'last_seen');
+        $columns = array(0 => 'a.display_name', 2 => 'l.source', 3 => 'last_seen');
         $this->datatable_server->respond(
             $columns,
             function () use ($filters) { return $this->locations_query($filters); },
@@ -276,12 +275,9 @@ class Admin_ops extends Admin
                 $rows = $this->locations_query($filters, $search, $length, $start, $order, $direction);
                 $now = time();
                 foreach ($rows as &$row) {
-                    $row['account_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['display_name'] ?? '-')
-                        . '</div><div class="text-slate-400">@' . $this->esc($row['handle'] ?? '') . '</div>';
-                    $row['owner_html'] = '<div>' . $this->esc($row['owner_name'] ?? '-')
-                        . '</div><div class="text-slate-400">' . $this->esc($row['email'] ?? '') . '</div>';
-                    $row['type_html'] = '<span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">'
-                        . $this->esc($row['type_code'] ?? '') . '</span>';
+                    $row['user_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['display_name'] ?? '-')
+                        . '</div><div class="text-slate-400">@' . $this->esc($row['handle'] ?? '') . ' · '
+                        . $this->esc($row['email'] ?? '') . '</div>';
                     if ($row['lat'] === NULL || $row['lng'] === NULL) {
                         $row['coords_html'] = '<span class="text-slate-400">Belum ada lokasi</span>';
                         $row['actions_html'] = '<span class="text-slate-300">—</span>';
