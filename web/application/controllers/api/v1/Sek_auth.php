@@ -184,6 +184,33 @@ class Sek_auth extends Sek_api_base
             $this->api_response->error('rate_limited', 'Terlalu banyak percobaan. Coba lagi nanti.', 429);
             return;
         }
+        $target = $this->api_auth->login_key_user(
+            (string) $body['login_key'],
+            $device_uuid !== '' ? $device_uuid : NULL
+        );
+        if ($target === NULL) {
+            $this->api_response->error(
+                'unauthenticated',
+                'Akun tersimpan tidak dapat dipakai lagi. Masuk dengan password.',
+                401
+            );
+            return;
+        }
+        if ((string) $target['pin_hash'] !== '') {
+            $pin = isset($body['pin']) ? preg_replace('/\D/', '', (string) $body['pin']) : '';
+            if ($pin === '') {
+                $this->api_response->error('pin_required', 'Masukkan PIN 6 digit.', 401);
+                return;
+            }
+            if (!$this->api_auth->rate_limit('pin|' . (int) $target['user_id'], 6, 900, 300)) {
+                $this->api_response->error('rate_limited', 'Terlalu banyak percobaan PIN. Coba lagi nanti.', 429);
+                return;
+            }
+            if (strlen($pin) !== 6 || !password_verify($pin, (string) $target['pin_hash'])) {
+                $this->api_response->error('pin_invalid', 'PIN salah.', 401);
+                return;
+            }
+        }
         $tokens = $this->api_auth->switch_by_login_key(
             (string) $body['login_key'],
             $device_uuid !== '' ? $device_uuid : NULL

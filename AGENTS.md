@@ -609,6 +609,11 @@ must match the entity that actually operates the service.
   and the area `business_count` subqueries (map `nearby`, `find`) only count
   accounts with `is_active = 1` and `active_until` in the future. Keep these in
   sync with `account_is_active()`.
+- **Security PIN:** `sek_user.pin_hash` (bcrypt) protects saved-account
+  sign-in. `POST /api/v1/me/pin` sets it, `GET /me` returns `pin_set`, and
+  `POST /api/v1/auth/switch` requires and verifies the PIN (401
+  `pin_required`/`pin_invalid`, 6 attempts per 15 minutes) when a hash exists.
+  Never return the hash in any payload.
 - **Nearby search** (`GET /api/v1/nearby`): the optional `q` parameter matches
   account name, handle, `bio` (description) and address with a case-insensitive
   `LIKE`, sorts by distance and widens the radius cap to 50 km so a keyword can

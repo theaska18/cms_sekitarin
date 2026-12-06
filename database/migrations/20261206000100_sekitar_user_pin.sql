@@ -1,0 +1,3 @@
+ALTER TABLE `sek_user`
+    ADD COLUMN `pin_hash` VARCHAR(255) DEFAULT NULL,
+    ADD COLUMN `pin_set_at` DATETIME DEFAULT NULL;

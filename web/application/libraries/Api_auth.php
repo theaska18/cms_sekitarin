@@ -249,6 +249,34 @@ class Api_auth
      * survives session revocation, so a device that was kicked by another
      * device can sign back in (and kick the other one).
      */
+    /** Resolve the user behind a saved-account login key (for PIN checks). */
+    public function login_key_user($login_key, $device_uuid = NULL)
+    {
+        $row = $this->CI->db
+            ->select('device_id, user_id, device_uuid')
+            ->from('sek_device')
+            ->where('login_key_hash', $this->hash_token($login_key))
+            ->limit(2)
+            ->get()
+            ->row_array();
+        if (!is_array($row)) {
+            return NULL;
+        }
+        if ($device_uuid !== NULL && $device_uuid !== ''
+            && (string) $row['device_uuid'] !== (string) $device_uuid) {
+            return NULL;
+        }
+        $user = $this->CI->sek_user_model->find((int) $row['user_id']);
+        if (!is_array($user) || (string) $user['status'] !== 'active') {
+            return NULL;
+        }
+        return array(
+            'device_id' => (int) $row['device_id'],
+            'user_id' => (int) $row['user_id'],
+            'pin_hash' => isset($user['pin_hash']) ? (string) $user['pin_hash'] : '',
+        );
+    }
+
     public function switch_by_login_key($login_key, $device_uuid = NULL)
     {
         $row = $this->CI->db
