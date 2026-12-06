@@ -31,33 +31,7 @@ class Sek_me extends Sek_api_base
             'consents' => $this->latest_consents($this->api_auth->user_id()),
             'unread_notifications' => $this->sek_notification_model->unread_count($this->api_auth->user_id(), TRUE),
             'unread_chat_notifications' => $this->sek_notification_model->unread_chat_count($this->api_auth->user_id()),
-            'pin_set' => is_array($user) && !empty($user['pin_hash']),
         ));
-    }
-
-    /** Set or replace the 6-digit app PIN used by saved-account sign-in. */
-    public function pin()
-    {
-        if (!$this->require_method('POST')) {
-            return;
-        }
-        if (!$this->require_auth()) {
-            return;
-        }
-        $body = $this->body();
-        if ($body === NULL) {
-            return;
-        }
-        $pin = isset($body['pin']) ? preg_replace('/\D/', '', (string) $body['pin']) : '';
-        if (strlen($pin) !== 6) {
-            $this->api_response->error('validation_error', 'PIN harus 6 digit.', 422);
-            return;
-        }
-        $this->db->where('user_id', $this->api_auth->user_id())->update('sek_user', array(
-            'pin_hash' => password_hash($pin, PASSWORD_DEFAULT),
-            'pin_set_at' => gmdate('Y-m-d H:i:s'),
-        ));
-        $this->api_response->ok(array('pin_set' => TRUE));
     }
 
     public function call_debug()
