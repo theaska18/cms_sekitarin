@@ -604,6 +604,11 @@ must match the entity that actually operates the service.
   (`payout_clearing → bank`). Orders switch `payout_status`
   pending → requested → paid. Duitku disbursement is not wired yet; do not
   mark a payout paid before the bank transfer is confirmed.
+- **Inactive businesses are hidden from area lists:** `/api/v1/areas/{id}/businesses`
+  passes `available_only = TRUE` to `Sek_area_model::businesses()`/`count_businesses()`,
+  and the area `business_count` subqueries (map `nearby`, `find`) only count
+  accounts with `is_active = 1` and `active_until` in the future. Keep these in
+  sync with `account_is_active()`.
 - **Nearby search** (`GET /api/v1/nearby`): the optional `q` parameter matches
   account name, handle, `bio` (description) and address with a case-insensitive
   `LIKE`, sorts by distance and widens the radius cap to 50 km so a keyword can

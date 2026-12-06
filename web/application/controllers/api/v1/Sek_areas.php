@@ -132,7 +132,7 @@ class Sek_areas extends Sek_api_base
         $limit = (int) $this->input->get('limit', TRUE);
         $limit = $limit > 0 ? min(100, $limit) : 50;
         $offset = max(0, (int) $this->input->get('offset', TRUE));
-        $rows = $this->sek_area_model->businesses((int) $area_id, $search, $limit, $offset);
+        $rows = $this->sek_area_model->businesses((int) $area_id, $search, $limit, $offset, TRUE);
         $viewer_user_id = $this->api_auth->user_id();
         $blocked = $this->sek_account_model->blocked_account_ids($this->viewer_account_id());
         $data = array();
@@ -164,7 +164,7 @@ class Sek_areas extends Sek_api_base
         $this->api_response->ok(array(
             'area' => $this->sek_area_model->nearby_payload($area),
             'data' => $data,
-            'total' => $this->sek_area_model->count_businesses((int) $area_id, $search),
+            'total' => $this->sek_area_model->count_businesses((int) $area_id, $search, TRUE),
             'limit' => $limit,
             'offset' => $offset,
         ));

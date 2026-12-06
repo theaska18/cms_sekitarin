@@ -10,6 +10,15 @@ defined('BASEPATH') OR exit('No direct script access allowed');
  */
 class Sek_area_model extends CI_Model
 {
+
+    /** SQL fragment: the business subscription is active right now. */
+    private function active_business_condition($alias)
+    {
+        $now = $this->db->escape(gmdate('Y-m-d H:i:s'));
+        return $alias . '.is_active = 1 AND (' . $alias . '.active_until IS NULL OR '
+            . $alias . '.active_until > ' . $now . ')';
+    }
+
     const TYPE_BUILDING = 'building';
     const TYPE_AREA = 'area';
 
@@ -147,7 +156,7 @@ class Sek_area_model extends CI_Model
             . 'a.region_name, a.city_name, a.district_name, a.status, a.created_at, a.updated_at, '
             . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\' '
             . 'AND acc.type_code NOT LIKE \'driver_%\' AND acc.type_code <> \'courier\' '
-            . 'AND acc.location_mode = \'fixed\') AS business_count '
+            . 'AND acc.location_mode = \'fixed\' AND ' . $this->active_business_condition('acc') . ') AS business_count '
             . 'FROM sek_area a WHERE a.status = \'active\'';
         $params = array();
         if ($search !== '') {
@@ -193,7 +202,7 @@ class Sek_area_model extends CI_Model
             . geo_lat_expr('a.anchor') . ' AS anchor_lat, ' . geo_lng_expr('a.anchor') . ' AS anchor_lng, '
             . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\' '
             . 'AND acc.type_code NOT LIKE \'driver_%\' AND acc.type_code <> \'courier\' '
-            . 'AND acc.location_mode = \'fixed\') AS business_count '
+            . 'AND acc.location_mode = \'fixed\' AND ' . $this->active_business_condition('acc') . ') AS business_count '
             . 'FROM sek_area a WHERE a.area_id = ? LIMIT 1',
             array((int) $area_id)
         )->row_array();
@@ -479,7 +488,7 @@ class Sek_area_model extends CI_Model
         return TRUE;
     }
 
-    public function businesses($area_id, $search = '', $limit = 50, $offset = 0)
+    public function businesses($area_id, $search = '', $limit = 50, $offset = 0, $available_only = FALSE)
     {
         $sql = 'SELECT a.account_id, a.user_id, a.type_code, a.handle, a.display_name, a.bio, '
             . 'a.avatar_media_id, a.unit_label, a.area_locked, a.area_excluded, a.is_online, a.is_active, a.active_until, '
@@ -492,6 +501,9 @@ class Sek_area_model extends CI_Model
             . 'WHERE a.area_id = ? AND a.status = \'active\' '
             . 'AND a.type_code NOT LIKE \'driver_%\' AND a.type_code <> \'courier\' '
             . 'AND a.location_mode = \'fixed\'';
+        if ($available_only) {
+            $sql .= ' AND ' . $this->active_business_condition('a');
+        }
         $params = array((int) $area_id);
         if ($search !== '') {
             $sql .= ' AND (a.display_name LIKE ? OR a.handle LIKE ? OR a.unit_label LIKE ?)';
@@ -506,11 +518,14 @@ class Sek_area_model extends CI_Model
         return $this->db->query($sql, $params)->result_array();
     }
 
-    public function count_businesses($area_id, $search = '')
+    public function count_businesses($area_id, $search = '', $available_only = FALSE)
     {
         $sql = 'SELECT COUNT(*) AS total FROM sek_account a WHERE a.area_id = ? AND a.status = \'active\' '
             . 'AND a.type_code NOT LIKE \'driver_%\' AND a.type_code <> \'courier\' '
             . 'AND a.location_mode = \'fixed\'';
+        if ($available_only) {
+            $sql .= ' AND ' . $this->active_business_condition('a');
+        }
         $params = array((int) $area_id);
         if ($search !== '') {
             $sql .= ' AND (a.display_name LIKE ? OR a.handle LIKE ? OR a.unit_label LIKE ?)';
@@ -728,7 +743,9 @@ class Sek_area_model extends CI_Model
         return $this->db->query(
             'SELECT a.area_id, a.name, a.type, ST_AsGeoJSON(a.polygon) AS polygon_geojson, '
             . geo_lat_expr('a.anchor') . ' AS anchor_lat, ' . geo_lng_expr('a.anchor') . ' AS anchor_lng, '
-            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\') AS business_count '
+            . '(SELECT COUNT(*) FROM sek_account acc WHERE acc.area_id = a.area_id AND acc.status = \'active\' '
+            . 'AND acc.type_code NOT LIKE \'driver_%\' AND acc.type_code <> \'courier\' '
+            . 'AND acc.location_mode = \'fixed\' AND ' . $this->active_business_condition('acc') . ') AS business_count '
             . 'FROM sek_area a '
             . 'WHERE a.status = \'active\' '
             . 'AND a.max_lat >= ? AND a.min_lat <= ? AND a.max_lng >= ? AND a.min_lng <= ? '
