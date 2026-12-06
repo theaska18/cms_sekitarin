@@ -536,7 +536,7 @@ class Sek_account_model extends CI_Model
      * Nearby business POIs plus live presence, merged and sorted by distance.
      * Coordinates use MySQL's SRID 4326 axis order: POINT(longitude, latitude).
      */
-    public function nearby($lat, $lng, $radius_m, $types, $online_only, $blocked_ids, $limit, $include_realtime = TRUE)
+    public function nearby($lat, $lng, $radius_m, $types, $online_only, $blocked_ids, $limit, $include_realtime = TRUE, $query = '')
     {
         $distance_sql = 'ST_Distance_Sphere(%s.location, ST_SRID(POINT(?, ?), 4326))';
         $base = array((float) $lng, (float) $lat);
@@ -563,6 +563,14 @@ class Sek_account_model extends CI_Model
             $place_sql .= ' AND a.account_id NOT IN (' . implode(',', array_fill(0, count($blocked_ids), '?')) . ')';
             $params = array_merge($params, $blocked_ids);
         }
+        if ($query !== '') {
+            // Match name, handle, description and address so a keyword search
+            // finds businesses that are not already on screen.
+            $like = '%' . mb_strtolower($query) . '%';
+            $place_sql .= ' AND (LOWER(a.display_name) LIKE ? OR LOWER(a.handle) LIKE ?'
+                . ' OR LOWER(COALESCE(a.bio, \'\')) LIKE ? OR LOWER(COALESCE(a.address, \'\')) LIKE ?)';
+            $params = array_merge($params, array($like, $like, $like, $like));
+        }
         $place_sql .= ' ORDER BY distance_m ASC LIMIT ?';
         $params[] = (int) $limit;
 
@@ -585,6 +593,12 @@ class Sek_account_model extends CI_Model
         if ($blocked_ids) {
             $presence_sql .= ' AND a.account_id NOT IN (' . implode(',', array_fill(0, count($blocked_ids), '?')) . ')';
             $presence_params = array_merge($presence_params, $blocked_ids);
+        }
+        if ($query !== '') {
+            $like = '%' . mb_strtolower($query) . '%';
+            $presence_sql .= ' AND (LOWER(a.display_name) LIKE ? OR LOWER(a.handle) LIKE ?'
+                . ' OR LOWER(COALESCE(a.bio, \'\')) LIKE ? OR LOWER(COALESCE(a.address, \'\')) LIKE ?)';
+            $presence_params = array_merge($presence_params, array($like, $like, $like, $like));
         }
         $presence_sql .= ' ORDER BY distance_m ASC LIMIT ?';
         $presence_params[] = (int) $limit;

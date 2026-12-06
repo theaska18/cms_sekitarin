@@ -133,8 +133,11 @@ class Sek_places extends Sek_api_base
             $this->api_response->error('validation_error', 'Query lat/lng wajib dan valid.', 422);
             return;
         }
+        $query = trim((string) $this->input->get('q', TRUE));
         $radius = (int) $this->input->get('radius', TRUE);
-        $radius = $radius > 0 ? max(100, min(5000, $radius)) : 1000;
+        // A keyword search may span far beyond the visible map area.
+        $max_radius = $query !== '' ? 50000 : 5000;
+        $radius = $radius > 0 ? max(100, min($max_radius, $radius)) : 1000;
         $limit = (int) $this->input->get('limit', TRUE);
         $limit = $limit > 0 ? min(100, $limit) : 50;
         $online_only = $this->api_validation->bool_value($this->input->get('online', TRUE));
@@ -168,7 +171,8 @@ class Sek_places extends Sek_api_base
             $online_only,
             $blocked,
             $limit,
-            $live_sharing
+            $live_sharing,
+            $query
         );
 
         $rows = array_values(array_filter($rows, function ($row) {

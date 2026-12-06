@@ -604,6 +604,11 @@ must match the entity that actually operates the service.
   (`payout_clearing → bank`). Orders switch `payout_status`
   pending → requested → paid. Duitku disbursement is not wired yet; do not
   mark a payout paid before the bank transfer is confirmed.
+- **Nearby search** (`GET /api/v1/nearby`): the optional `q` parameter matches
+  account name, handle, `bio` (description) and address with a case-insensitive
+  `LIKE`, sorts by distance and widens the radius cap to 50 km so a keyword can
+  find businesses outside the current map area. Without `q` the radius cap stays
+  5 km.
 - **User locations page** (`/admin/ops/locations`, menu `sek_locations`,
   `Admin_ops::ops_locations`): lists every personal user account with its last GPS position
   (`sek_account_location`), source, mode and update time, plus a Google Maps
