@@ -703,6 +703,7 @@ class Sek_conversations extends Sek_api_base
                 );
             }
         }
+        $live = $this->sek_chat_model->live_location_summary($conversation_id, $user_id);
         $cleared_before = $membership !== NULL && $membership['cleared_before_message_id'] !== NULL
             ? (int) $membership['cleared_before_message_id'] : 0;
         $last = $this->sek_chat_model->last_message($conversation_id, $cleared_before, $user_id);
@@ -734,6 +735,9 @@ class Sek_conversations extends Sek_api_base
             'last_message' => is_array($last) ? $this->message_payload($last, $last_counts, $user_id) : NULL,
             'unread_count' => $unread,
             'active_call' => $active_call,
+            'live_location_count' => (int) $live['total'],
+            'live_location_mine_expires_at' => $live['mine_expires_at'] !== NULL
+                ? $this->utc($live['mine_expires_at']) : NULL,
             'pinned' => $membership !== NULL && $membership['pinned_at'] !== NULL,
             'muted' => $membership !== NULL && $membership['muted_at'] !== NULL,
             'last_message_at' => $this->utc($conversation['last_message_at']),

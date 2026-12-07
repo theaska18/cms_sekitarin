@@ -520,6 +520,22 @@ class Sek_chat_model extends CI_Model
             ->delete('sek_live_location');
     }
 
+    /** Active live-location count and the viewer's own expiry for a chat. */
+    public function live_location_summary($conversation_id, $user_id)
+    {
+        $row = $this->db->query(
+            'SELECT COUNT(*) AS total, '
+            . 'MAX(CASE WHEN user_id = ? THEN expires_at END) AS mine_expires_at '
+            . 'FROM sek_live_location WHERE conversation_id = ? AND expires_at > ?',
+            array((int) $user_id, (int) $conversation_id, gmdate('Y-m-d H:i:s'))
+        )->row_array();
+        return array(
+            'total' => is_array($row) && isset($row['total']) ? (int) $row['total'] : 0,
+            'mine_expires_at' => is_array($row) && !empty($row['mine_expires_at'])
+                ? (string) $row['mine_expires_at'] : NULL,
+        );
+    }
+
     /** Stops every group location share for a user; returns conversation ids. */
     public function delete_all_live_locations($user_id)
     {
