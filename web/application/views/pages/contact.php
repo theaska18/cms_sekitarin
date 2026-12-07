@@ -77,18 +77,26 @@ $turnstile_key = isset($turnstile_site_key) ? (string) $turnstile_site_key : '';
                     <label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
                 </div>
 
-                <?php if ($turnstile_key !== ''): ?>
-                    <div class="cf-turnstile" data-sitekey="<?php echo html_escape($turnstile_key); ?>" data-theme="dark"></div>
-                <?php elseif (!empty($contact_captcha_question)): ?>
-                    <div class="rounded-xl border border-white/15 bg-white/5 p-4">
-                        <label class="block" for="contact-captcha">
+                <?php $captcha = isset($contact_captcha_question) && is_array($contact_captcha_question) ? $contact_captcha_question : NULL; ?>
+                <?php if ($captcha !== NULL): ?>
+                    <?php $cw = max(1, (int) $captcha['width']); $ch = max(1, (int) $captcha['height']); ?>
+                    <div class="rounded-xl border border-white/15 bg-white/5 p-4" id="slide-captcha">
+                        <div class="flex items-center justify-between gap-3">
                             <span class="text-sm font-medium text-slate-200">Verifikasi manusia</span>
-                            <span class="mt-1 block text-xs text-slate-400">Berapa hasil dari <strong class="text-white"><?php echo html_escape($contact_captcha_question); ?></strong>?</span>
-                        </label>
-                        <input id="contact-captcha" type="text" name="captcha" inputmode="numeric" autocomplete="off" required
-                               class="mt-2 w-full rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
-                               placeholder="Jawaban">
+                            <span class="text-[11px] text-slate-400">Geser potongan ke lubang</span>
+                        </div>
+                        <div id="captcha-stage" class="relative mx-auto mt-2 overflow-hidden rounded-lg bg-slate-900 select-none"
+                             style="width:100%;max-width:<?php echo $cw; ?>px;aspect-ratio:<?php echo $cw . '/' . $ch; ?>;">
+                            <img src="<?php echo html_escape($captcha['background']); ?>" alt="" draggable="false" class="pointer-events-none block h-full w-full">
+                            <img id="captcha-piece" src="<?php echo html_escape($captcha['piece']); ?>" alt="Potongan captcha" draggable="false"
+                                 tabindex="0" role="slider" aria-label="Geser potongan captcha"
+                                 style="position:absolute;left:0;top:<?php echo round(($captcha['piece_y'] / $ch) * 100, 4); ?>%;width:<?php echo round(($captcha['piece_width'] / $cw) * 100, 4); ?>%;height:<?php echo round(($captcha['piece_height'] / $ch) * 100, 4); ?>%;touch-action:none;cursor:grab;">
+                        </div>
+                        <input type="hidden" name="captcha_x" id="captcha_x" value="">
+                        <p id="captcha-hint" class="mt-2 text-xs text-slate-400">Tarik potongan ke kanan sampai pas dengan lubang.</p>
                     </div>
+                <?php elseif ($turnstile_key !== ''): ?>
+                    <div class="cf-turnstile" data-sitekey="<?php echo html_escape($turnstile_key); ?>" data-theme="dark"></div>
                 <?php endif; ?>
 
                 <button type="submit"
@@ -102,6 +110,75 @@ $turnstile_key = isset($turnstile_site_key) ? (string) $turnstile_site_key : '';
         </div>
     </section>
 </main>
+<?php if ($captcha !== NULL): ?>
+<script>
+    (function () {
+        var stage = document.getElementById('captcha-stage');
+        var piece = document.getElementById('captcha-piece');
+        var hidden = document.getElementById('captcha_x');
+        var hint = document.getElementById('captcha-hint');
+        var form = piece && piece.closest('form');
+        if (!stage || !piece || !hidden || !form) return;
+        var logicalWidth = <?php echo (int) $cw; ?>;
+        var pieceWidth = <?php echo (int) $captcha['piece_width']; ?>;
+        var maxX = logicalWidth - pieceWidth;
+        var x = 0;
+        var dragging = false;
+        var startPointer = 0;
+        var startX = 0;
+
+        function apply() {
+            x = Math.max(0, Math.min(maxX, x));
+            piece.style.left = (x / logicalWidth * 100) + '%';
+        }
+
+        function start(event) {
+            dragging = true;
+            startPointer = event.clientX;
+            startX = x;
+            piece.style.cursor = 'grabbing';
+            piece.setPointerCapture(event.pointerId);
+            event.preventDefault();
+        }
+
+        function move(event) {
+            if (!dragging) return;
+            var rect = stage.getBoundingClientRect();
+            var scale = rect.width / logicalWidth;
+            x = startX + (event.clientX - startPointer) / Math.max(scale, 0.01);
+            apply();
+        }
+
+        function end() {
+            if (!dragging) return;
+            dragging = false;
+            piece.style.cursor = 'grab';
+            hidden.value = String(Math.round(x));
+            hint.textContent = 'Potongan siap. Tekan Kirim pesan.';
+            hint.className = 'mt-2 text-xs text-emerald-300';
+        }
+
+        piece.addEventListener('pointerdown', start);
+        piece.addEventListener('pointermove', move);
+        piece.addEventListener('pointerup', end);
+        piece.addEventListener('pointercancel', end);
+        piece.addEventListener('keydown', function (event) {
+            var step = event.shiftKey ? 10 : 2;
+            if (event.key === 'ArrowRight') { x += step; apply(); hidden.value = String(Math.round(x)); event.preventDefault(); }
+            if (event.key === 'ArrowLeft') { x -= step; apply(); hidden.value = String(Math.round(x)); event.preventDefault(); }
+        });
+
+        form.addEventListener('submit', function (event) {
+            if (hidden.value === '') {
+                event.preventDefault();
+                hint.textContent = 'Geser potongan ke lubang terlebih dahulu.';
+                hint.className = 'mt-2 text-xs text-rose-300';
+                piece.focus();
+            }
+        });
+    })();
+</script>
+<?php endif; ?>
 <?php if ($turnstile_key !== ''): ?>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <?php endif; ?>

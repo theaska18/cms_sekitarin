@@ -112,34 +112,152 @@ class Pages extends CI_Controller
         ));
     }
 
-    /** Simple arithmetic challenge stored server-side in the session. */
+    /** Builds a slide-puzzle captcha: a random background with a hole and the
+     * matching piece, generated server-side as PNG data URIs (no GD needed). */
     private function issue_contact_captcha()
     {
-        $a = random_int(2, 9);
-        $b = random_int(2, 9);
-        $is_sum = random_int(0, 1) === 1;
-        $answer = $is_sum ? $a + $b : $a * $b;
+        $w = 300;
+        $h = 140;
+        $size = 52;
+        $knob = 9;
+        $seed = random_int(1, 2000000000);
+        $target = random_int(45, $w - $size - $knob - 8);
+        $piece_y = random_int(16, $h - $size - 12);
+
+        mt_srand($seed);
+        $circles = array();
+        for ($i = 0; $i < 7; $i++) {
+            $circles[] = array(
+                mt_rand(0, $w), mt_rand(0, $h), mt_rand(18, 55),
+                mt_rand(-35, 35), mt_rand(-30, 30), mt_rand(-20, 45),
+            );
+        }
+
+        $color = function ($x, $y) use ($w, $h, $circles) {
+            $r = 18 + (int) (26 * (1 - $y / $h));
+            $g = 62 + (int) (46 * ($x / $w));
+            $b = 148 + (int) (70 * (1 - $y / $h));
+            foreach ($circles as $c) {
+                $dx = $x - $c[0];
+                $dy = $y - $c[1];
+                $d = sqrt($dx * $dx + $dy * $dy);
+                if ($d < $c[2]) {
+                    $fade = 1 - ($d / $c[2]);
+                    $r += (int) ($c[3] * $fade);
+                    $g += (int) ($c[4] * $fade);
+                    $b += (int) ($c[5] * $fade);
+                }
+            }
+            if ((($x + $y) % 46) < 2) {
+                $r += 16;
+                $g += 22;
+                $b += 28;
+            }
+            return array(
+                max(0, min(255, $r)),
+                max(0, min(255, $g)),
+                max(0, min(255, $b)),
+            );
+        };
+
+        $inside = function ($x, $y) use ($target, $piece_y, $size, $knob) {
+            if ($x >= $target && $x < $target + $size && $y >= $piece_y && $y < $piece_y + $size) {
+                return TRUE;
+            }
+            $cx = $target + $size;
+            $cy = $piece_y + ($size / 2);
+            $dx = $x - $cx;
+            $dy = $y - $cy;
+            return ($dx * $dx + $dy * $dy) <= ($knob * $knob);
+        };
+
+        // Background: draw the base image and a dark hole where the piece fits.
+        $bg = '';
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
+                [$r, $g, $b] = $color($x, $y);
+                if ($inside($x, $y)) {
+                    $edge = !$inside($x + 2, $y) || !$inside($x - 2, $y)
+                        || !$inside($x, $y + 2) || !$inside($x, $y - 2);
+                    if ($edge) {
+                        $r = 210; $g = 230; $b = 255;
+                    } else {
+                        $r = 7; $g = 14; $b = 36;
+                    }
+                }
+                $bg .= chr($r) . chr($g) . chr($b) . chr(255);
+            }
+        }
+
+        // Piece: crop of the same background, masked to the puzzle shape.
+        $piece_w = $size + $knob + 1;
+        $piece_h = $size;
+        $piece = '';
+        for ($y = 0; $y < $piece_h; $y++) {
+            for ($x = 0; $x < $piece_w; $x++) {
+                $sx = $target + $x;
+                $sy = $piece_y + $y;
+                if (!$inside($sx, $sy)) {
+                    $piece .= chr(0) . chr(0) . chr(0) . chr(0);
+                    continue;
+                }
+                [$r, $g, $b] = $color($sx, $sy);
+                $piece .= chr($r) . chr($g) . chr($b) . chr(255);
+            }
+        }
+
         $this->session->set_userdata('contact_captcha', array(
-            'answer' => (string) $answer,
+            'target' => $target,
             'issued_at' => time(),
         ));
-        return $a . ' ' . ($is_sum ? '+' : '×') . ' ' . $b;
+
+        return array(
+            'background' => 'data:image/png;base64,' . base64_encode($this->captcha_png($w, $h, $bg)),
+            'piece' => 'data:image/png;base64,' . base64_encode($this->captcha_png($piece_w, $piece_h, $piece)),
+            'width' => $w,
+            'height' => $h,
+            'piece_width' => $piece_w,
+            'piece_height' => $piece_h,
+            'piece_y' => $piece_y,
+        );
     }
 
-    /** One-time check: correct answer, not expired, and not submitted instantly. */
+    /** One-time check: the piece must sit within a few pixels of the hole. */
     private function check_contact_captcha()
     {
         $data = $this->session->userdata('contact_captcha');
         $this->session->unset_userdata('contact_captcha');
-        if (!is_array($data) || !isset($data['answer'], $data['issued_at'])) {
+        if (!is_array($data) || !isset($data['target'], $data['issued_at'])) {
             return FALSE;
         }
         $age = time() - (int) $data['issued_at'];
-        if ($age < 2 || $age > 1800) {
+        if ($age < 1 || $age > 1800) {
             return FALSE;
         }
-        $given = trim((string) $this->input->post('captcha'));
-        return $given !== '' && hash_equals((string) $data['answer'], $given);
+        $given = $this->input->post('captcha_x');
+        if (!is_numeric($given)) {
+            return FALSE;
+        }
+        return abs(((int) $given) - (int) $data['target']) <= 7;
+    }
+
+    /** Minimal RGBA PNG encoder (truecolor + alpha, filter 0). */
+    private function captcha_png($width, $height, $pixels)
+    {
+        $raw = '';
+        $stride = $width * 4;
+        for ($y = 0; $y < $height; $y++) {
+            $raw .= "\0" . substr($pixels, $y * $stride, $stride);
+        }
+        return "\x89PNG\r\n\x1a\n"
+            . $this->png_chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 6, 0, 0, 0))
+            . $this->png_chunk('IDAT', gzcompress($raw, 6))
+            . $this->png_chunk('IEND', '');
+    }
+
+    private function png_chunk($type, $data)
+    {
+        return pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
     }
 
     /** Verifies Cloudflare Turnstile when configured; the honeypot and rate
