@@ -8,6 +8,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 ## Status saat ini
 
 - Versi aplikasi terakhir yang dirilis: `1.0.52` (`web/application/config/version.php`).
+- Jenis bisnis (2026-12-07): `terapis` menjadi **Terapis / Pijat**
+  (`self_improvement`) dan tipe baru **Jasa Panggilan** (`jasa_panggilan`,
+  `home_repair_service`) ditambahkan lewat
+  `20261207170000_sekitar_jasa_panggilan.sql`.
 - Katalog barang/jasa (2026-12-07): `sek_service` mendapat `track_stock`,
   `stock_quantity`, `stock_min`, `min_order`, dan `image_media_id`; media purpose
   `service` dapat diunggah dan dibaca pengguna login. Migration
