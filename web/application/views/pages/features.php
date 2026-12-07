@@ -2,11 +2,11 @@
     <section class="page-hero relative overflow-hidden border-b border-white/10">
         <div class="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-emerald-500/20 blur-3xl" aria-hidden="true"></div>
         <div class="relative mx-auto max-w-7xl px-6 py-20 sm:py-28 lg:px-8">
-            <p class="mb-5 text-sm font-semibold uppercase tracking-[.22em] text-emerald-300">Fitur Byderr</p>
+            <p class="mb-5 text-sm font-semibold uppercase tracking-[.22em] text-emerald-300">Fitur ByDerr</p>
             <h1 class="max-w-4xl text-4xl font-semibold tracking-tight sm:text-6xl">Semua yang Anda butuhkan untuk terhubung dengan sekitar.</h1>
-            <p class="mt-6 max-w-2xl text-lg leading-8 text-slate-300">Byderr menyatukan peta bisnis sekitar, chat, panggilan, dan order aman dalam satu aplikasi — dengan verifikasi identitas dan bisnis untuk membangun kepercayaan.</p>
+            <p class="mt-6 max-w-2xl text-lg leading-8 text-slate-300">ByDerr menyatukan peta bisnis sekitar, chat, panggilan, dan order aman dalam satu aplikasi — dengan verifikasi identitas dan bisnis untuk membangun kepercayaan.</p>
             <div class="mt-9 flex flex-wrap gap-4">
-                <a class="rounded-full bg-emerald-500 px-6 py-3 font-semibold text-white transition hover:bg-emerald-400" href="/about">Kenali Byderr</a>
+                <a class="rounded-full bg-emerald-500 px-6 py-3 font-semibold text-white transition hover:bg-emerald-400" href="/about">Kenali ByDerr</a>
                 <a class="rounded-full border border-white/15 px-6 py-3 font-semibold text-white transition hover:bg-white/5" href="/contact">Hubungi kami</a>
             </div>
         </div>
@@ -53,10 +53,10 @@
 
     <section class="mx-auto max-w-7xl px-6 pb-20 lg:px-8">
         <div class="flex flex-col gap-6 rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/15 to-panel p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10">
-            <div><h2 class="text-2xl font-semibold">Siap mencoba Byderr?</h2><p class="mt-2 text-slate-300">Unduh aplikasi Android dan mulai terhubung dengan sekitar Anda.</p></div>
+            <div><h2 class="text-2xl font-semibold">Siap mencoba ByDerr?</h2><p class="mt-2 text-slate-300">Unduh aplikasi Android dan mulai terhubung dengan sekitar Anda.</p></div>
             <div class="flex flex-wrap gap-3">
                 <a class="rounded-full bg-emerald-500 px-6 py-3 font-semibold text-white transition hover:bg-emerald-400" href="/api/v1/app/download">Unduh aplikasi</a>
-                <a class="rounded-full border border-white/20 px-6 py-3 font-semibold transition hover:bg-white/5" href="/about">Tentang Byderr</a>
+                <a class="rounded-full border border-white/20 px-6 py-3 font-semibold transition hover:bg-white/5" href="/about">Tentang ByDerr</a>
             </div>
         </div>
     </section>

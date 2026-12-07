@@ -11,7 +11,7 @@ $turnstile_key = isset($turnstile_site_key) ? (string) $turnstile_site_key : '';
             <p class="mb-4 text-sm font-semibold uppercase tracking-[.22em] text-emerald-300">Kontak</p>
             <h1 class="max-w-3xl text-4xl font-semibold tracking-tight sm:text-5xl">Ada pertanyaan? Hubungi kami.</h1>
             <p class="mt-5 max-w-2xl text-lg leading-8 text-slate-300">
-                Kirim pertanyaan, masukan, atau kendala akun lewat formulir di bawah. Tim Byderr membalas pada hari kerja.
+                Kirim pertanyaan, masukan, atau kendala akun lewat formulir di bawah. Tim ByDerr membalas pada hari kerja.
             </p>
         </div>
     </section>

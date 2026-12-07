@@ -26,7 +26,7 @@ $nav_items = array(
         'name' => $web_name,
         'url' => rtrim((string) config_item('base_url'), '/') . '/',
         'logo' => $seo_image,
-        'description' => 'Byderr menghubungkan warga sekitar lewat chat, panggilan, peta, dan order aman.',
+        'description' => 'ByDerr menghubungkan warga sekitar lewat chat, panggilan, peta, dan order aman.',
     );
     ?>
     <meta name="description" content="<?php echo html_escape($seo_description); ?>">
@@ -62,8 +62,20 @@ $nav_items = array(
     ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?></script>
     <?php endif; ?>
     <?php $tailwind_css_path = FCPATH . 'assets/css/tailwind.css'; $tailwind_css_version = is_file($tailwind_css_path) ? (string) filemtime($tailwind_css_path) : '1'; ?>
+    <link rel="preload" href="/assets/fonts/plus-jakarta-sans.ttf" as="font" type="font/ttf" crossorigin>
     <link rel="stylesheet" href="/assets/css/tailwind.css?v=<?php echo rawurlencode($tailwind_css_version); ?>">
     <style>
+        @font-face {
+            font-family: 'ByDerrBrand';
+            src: url('/assets/fonts/plus-jakarta-sans.ttf') format('truetype');
+            font-weight: 100 900;
+            font-display: swap;
+        }
+        .brand-wordmark {
+            font-family: 'ByDerrBrand', Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font-weight: 800;
+            letter-spacing: -0.035em;
+        }
         html { scroll-behavior: smooth; }
         body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
         ::selection { background: rgba(16, 185, 129, .35); color: #fff; }
@@ -75,7 +87,7 @@ $nav_items = array(
     <div class="mx-auto flex max-w-6xl items-center justify-between px-5 py-3 sm:px-8">
         <a href="/" class="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400" aria-label="<?php echo html_escape($web_name); ?> home">
             <img src="/assets/brand_app_icon.png?v=2" alt="" class="h-10 w-10 rounded-xl object-contain">
-            <span class="text-lg font-bold tracking-tight text-white"><?php echo html_escape($web_name); ?></span>
+            <span class="brand-wordmark text-lg tracking-tight text-white"><?php echo html_escape($web_name); ?></span>
         </a>
         <button id="menu-toggle" type="button" class="inline-flex items-center justify-center rounded-lg border border-white/15 p-2 text-slate-200 hover:bg-white/10 md:hidden" aria-label="Buka navigasi" aria-controls="primary-navigation" aria-expanded="false">
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16" /></svg>

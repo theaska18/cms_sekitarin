@@ -419,14 +419,14 @@ class Pages extends CI_Controller
             'product_policy' => '/product-policy',
         );
         $descriptions = array(
-            'home' => 'Byderr menghubungkan warga sekitar lewat chat, panggilan, peta, dan order aman. Temukan bisnis terdekat, berbagi lokasi, dan bertransaksi dengan verifikasi identitas.',
-            'features' => 'Fitur Byderr: chat realtime, panggilan suara dan video, peta bisnis sekitar, order dengan jarak dihitung server, verifikasi identitas, dan pengingat lokasi.',
-            'about' => 'Kenali Byderr: aplikasi sekitar yang membantu warga menemukan bisnis lokal, bertukar pesan, dan bertransaksi dengan aman.',
-            'contact' => 'Hubungi tim Byderr untuk pertanyaan, masukan, atau bantuan. Kirim pesan lewat formulir kontak resmi.',
-            'privacy' => 'Kebijakan privasi Byderr: data yang dikumpulkan, tujuan pemrosesan, masa simpan, dan hak pengguna.',
-            'terms' => 'Syarat dan ketentuan penggunaan aplikasi Byderr.',
-            'refund' => 'Kebijakan pengembalian dana Byderr untuk layanan dan order.',
-            'product_policy' => 'Kebijakan produk dan layanan Byderr.',
+            'home' => 'ByDerr menghubungkan warga sekitar lewat chat, panggilan, peta, dan order aman. Temukan bisnis terdekat, berbagi lokasi, dan bertransaksi dengan verifikasi identitas.',
+            'features' => 'Fitur ByDerr: chat realtime, panggilan suara dan video, peta bisnis sekitar, order dengan jarak dihitung server, verifikasi identitas, dan pengingat lokasi.',
+            'about' => 'Kenali ByDerr: aplikasi sekitar yang membantu warga menemukan bisnis lokal, bertukar pesan, dan bertransaksi dengan aman.',
+            'contact' => 'Hubungi tim ByDerr untuk pertanyaan, masukan, atau bantuan. Kirim pesan lewat formulir kontak resmi.',
+            'privacy' => 'Kebijakan privasi ByDerr: data yang dikumpulkan, tujuan pemrosesan, masa simpan, dan hak pengguna.',
+            'terms' => 'Syarat dan ketentuan penggunaan aplikasi ByDerr.',
+            'refund' => 'Kebijakan pengembalian dana ByDerr untuk layanan dan order.',
+            'product_policy' => 'Kebijakan produk dan layanan ByDerr.',
         );
         $data = array(
             'web_name' => $this->web_name,

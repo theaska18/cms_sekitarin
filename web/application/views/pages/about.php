@@ -2,9 +2,9 @@
     <section class="page-hero relative overflow-hidden border-b border-white/10">
         <div class="absolute -left-28 top-12 h-80 w-80 rounded-full bg-emerald-500/10 blur-3xl" aria-hidden="true"></div>
         <div class="relative mx-auto max-w-7xl px-6 py-20 sm:py-28 lg:px-8">
-            <p class="mb-5 text-sm font-semibold uppercase tracking-[.22em] text-emerald-300">Tentang Byderr</p>
+            <p class="mb-5 text-sm font-semibold uppercase tracking-[.22em] text-emerald-300">Tentang ByDerr</p>
             <h1 class="max-w-4xl text-4xl font-semibold tracking-tight sm:text-6xl">Aplikasi yang membuat sekitar Anda terasa lebih dekat.</h1>
-            <p class="mt-6 max-w-2xl text-lg leading-8 text-slate-300">Byderr menghubungkan warga, bisnis, dan driver di lingkungan yang sama — dengan peta, chat, order, dan verifikasi yang membuat setiap interaksi lebih aman.</p>
+            <p class="mt-6 max-w-2xl text-lg leading-8 text-slate-300">ByDerr menghubungkan warga, bisnis, dan driver di lingkungan yang sama — dengan peta, chat, order, dan verifikasi yang membuat setiap interaksi lebih aman.</p>
         </div>
     </section>
 
@@ -15,7 +15,7 @@
         </div>
         <div class="space-y-5 text-base leading-8 text-slate-300">
             <p>Banyak kebutuhan sehari-hari sebenarnya ada di sekitar kita: warung, jasa, driver, dan orang-orang yang bisa membantu. Yang kurang adalah cara aman untuk menemukan dan menghubungi mereka.</p>
-            <p>Byderr menyatukannya dalam satu aplikasi. Jarak dihitung server, identitas dan bisnis diverifikasi, lokasi hanya dibagikan dengan izin, dan setiap order punya rekam jejak yang jelas. Tujuannya sederhana: membuat sekitar Anda lebih mudah dipercaya.</p>
+            <p>ByDerr menyatukannya dalam satu aplikasi. Jarak dihitung server, identitas dan bisnis diverifikasi, lokasi hanya dibagikan dengan izin, dan setiap order punya rekam jejak yang jelas. Tujuannya sederhana: membuat sekitar Anda lebih mudah dipercaya.</p>
         </div>
     </section>
 
@@ -32,7 +32,7 @@
 
     <section class="mx-auto max-w-7xl px-6 pb-20 lg:px-8">
         <div class="flex flex-col gap-6 rounded-3xl border border-white/10 bg-white/5 p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10">
-            <div><h2 class="text-2xl font-semibold">Ingin tahu lebih jauh?</h2><p class="mt-2 text-slate-300">Lihat fitur lengkap atau kirim pertanyaan langsung ke tim Byderr.</p></div>
+            <div><h2 class="text-2xl font-semibold">Ingin tahu lebih jauh?</h2><p class="mt-2 text-slate-300">Lihat fitur lengkap atau kirim pertanyaan langsung ke tim ByDerr.</p></div>
             <div class="flex flex-wrap gap-3">
                 <a class="rounded-full bg-emerald-500 px-6 py-3 font-semibold text-white transition hover:bg-emerald-400" href="/features">Lihat fitur</a>
                 <a class="rounded-full border border-white/20 px-6 py-3 font-semibold transition hover:bg-white/5" href="/contact">Hubungi kami</a>

@@ -2,19 +2,19 @@
 $lang = isset($lang) && $lang === 'id' ? 'id' : 'en';
 $t = $lang === 'id' ? array(
     'ok_title' => 'Email terverifikasi',
-    'ok_body' => 'Email Anda sudah terverifikasi. Buka kembali aplikasi <strong class="text-white">Byderr</strong> — akun akan aktif otomatis.',
+    'ok_body' => 'Email Anda sudah terverifikasi. Buka kembali aplikasi <strong class="text-white">ByDerr</strong> — akun akan aktif otomatis.',
     'once' => 'Tautan ini hanya bisa dipakai sekali.',
     'bad_title' => 'Tautan tidak valid',
     'bad_body' => 'Tautan verifikasi sudah kedaluwarsa atau sudah pernah dipakai.',
-    'bad_hint' => 'Buka aplikasi <strong class="text-white">Byderr</strong>, lalu tekan <strong class="text-white">Kirim ulang email</strong> untuk mendapatkan tautan baru.',
+    'bad_hint' => 'Buka aplikasi <strong class="text-white">ByDerr</strong>, lalu tekan <strong class="text-white">Kirim ulang email</strong> untuk mendapatkan tautan baru.',
     'back' => 'Kembali ke byderr.com',
 ) : array(
     'ok_title' => 'Email verified',
-    'ok_body' => 'Your email is verified. Open the <strong class="text-white">Byderr</strong> app again — your account will be active automatically.',
+    'ok_body' => 'Your email is verified. Open the <strong class="text-white">ByDerr</strong> app again — your account will be active automatically.',
     'once' => 'This link can only be used once.',
     'bad_title' => 'Invalid link',
     'bad_body' => 'This verification link has expired or was already used.',
-    'bad_hint' => 'Open the <strong class="text-white">Byderr</strong> app, then tap <strong class="text-white">Resend email</strong> to get a new link.',
+    'bad_hint' => 'Open the <strong class="text-white">ByDerr</strong> app, then tap <strong class="text-white">Resend email</strong> to get a new link.',
     'back' => 'Back to byderr.com',
 );
 ?>

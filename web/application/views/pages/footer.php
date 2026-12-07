@@ -1,6 +1,6 @@
 <footer class="border-t border-white/10">
     <div class="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-7 text-sm text-slate-400 sm:px-8 md:flex-row md:items-center md:justify-between">
-        <div class="flex items-center gap-2"><img src="/assets/brand_app_icon.png?v=2" alt="" class="h-7 w-7 rounded-lg"><span class="font-semibold text-white"><?php echo html_escape($web_name); ?></span></div>
+        <div class="flex items-center gap-2"><img src="/assets/brand_app_icon.png?v=2" alt="" class="h-7 w-7 rounded-lg"><span class="brand-wordmark font-semibold text-white"><?php echo html_escape($web_name); ?></span></div>
         <nav aria-label="Footer"><ul class="flex flex-wrap gap-x-6 gap-y-2">
             <li><a class="transition hover:text-white" href="/">Beranda</a></li>
             <li><a class="transition hover:text-white" href="/features">Fitur</a></li>

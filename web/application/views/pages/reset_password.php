@@ -2,11 +2,11 @@
 $lang = isset($lang) && $lang === 'id' ? 'id' : 'en';
 $t = $lang === 'id' ? array(
     'title' => 'Atur ulang password',
-    'subtitle' => 'Masukkan password baru untuk akun Byderr Anda.',
+    'subtitle' => 'Masukkan password baru untuk akun ByDerr Anda.',
     'label_new' => 'Password baru',
     'label_confirm' => 'Ulangi password baru',
     'submit' => 'Simpan password baru',
-    'after' => 'Setelah berhasil, kembali ke aplikasi <strong class="text-slate-300">Byderr</strong> dan masuk dengan password baru.',
+    'after' => 'Setelah berhasil, kembali ke aplikasi <strong class="text-slate-300">ByDerr</strong> dan masuk dengan password baru.',
     'e_invalid' => 'Tautan tidak valid. Minta tautan baru dari aplikasi.',
     'e_short' => 'Password minimal 8 karakter.',
     'e_match' => 'Konfirmasi password tidak sama.',
@@ -15,11 +15,11 @@ $t = $lang === 'id' ? array(
     'ok' => 'Password berhasil diubah. Silakan masuk kembali di aplikasi.',
 ) : array(
     'title' => 'Reset password',
-    'subtitle' => 'Enter a new password for your Byderr account.',
+    'subtitle' => 'Enter a new password for your ByDerr account.',
     'label_new' => 'New password',
     'label_confirm' => 'Repeat new password',
     'submit' => 'Save new password',
-    'after' => 'When it succeeds, return to the <strong class="text-slate-300">Byderr</strong> app and sign in with your new password.',
+    'after' => 'When it succeeds, return to the <strong class="text-slate-300">ByDerr</strong> app and sign in with your new password.',
     'e_invalid' => 'Invalid link. Request a new link from the app.',
     'e_short' => 'Password must be at least 8 characters.',
     'e_match' => 'Passwords do not match.',

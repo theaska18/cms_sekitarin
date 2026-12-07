@@ -65,29 +65,29 @@ class Sek_mailer
         $verify = $purpose === 'verify_email';
         if ($lang === 'id') {
             return array(
-                'subject' => $verify ? 'Verifikasi email Byderr' : 'Atur ulang password Byderr',
+                'subject' => $verify ? 'Verifikasi email ByDerr' : 'Atur ulang password ByDerr',
                 'intro' => $verify
-                    ? 'Terima kasih sudah mendaftar di Byderr. Tekan tombol di bawah untuk memverifikasi email Anda.'
-                    : 'Kami menerima permintaan untuk mengatur ulang password Byderr Anda. Tekan tombol di bawah untuk membuat password baru.',
+                    ? 'Terima kasih sudah mendaftar di ByDerr. Tekan tombol di bawah untuk memverifikasi email Anda.'
+                    : 'Kami menerima permintaan untuk mengatur ulang password ByDerr Anda. Tekan tombol di bawah untuk membuat password baru.',
                 'action' => $verify ? 'Verifikasi email' : 'Atur ulang password',
                 'outro' => $verify
                     ? 'Tautan berlaku {minutes} menit. Jika Anda tidak mendaftar, abaikan email ini.'
                     : 'Tautan berlaku {minutes} menit. Jika Anda tidak meminta ini, abaikan email ini.',
                 'fallback' => 'Jika tombol tidak berfungsi, buka tautan ini:',
-                'automatic' => 'Email otomatis dari Byderr. Jangan balas email ini.',
+                'automatic' => 'Email otomatis dari ByDerr. Jangan balas email ini.',
             );
         }
         return array(
-            'subject' => $verify ? 'Verify your Byderr email' : 'Reset your Byderr password',
+            'subject' => $verify ? 'Verify your ByDerr email' : 'Reset your ByDerr password',
             'intro' => $verify
-                ? 'Thanks for signing up to Byderr. Tap the button below to verify your email.'
-                : 'We received a request to reset your Byderr password. Tap the button below to choose a new password.',
+                ? 'Thanks for signing up to ByDerr. Tap the button below to verify your email.'
+                : 'We received a request to reset your ByDerr password. Tap the button below to choose a new password.',
             'action' => $verify ? 'Verify email' : 'Reset password',
             'outro' => $verify
                 ? 'This link is valid for {minutes} minutes. If you did not sign up, ignore this email.'
                 : 'This link is valid for {minutes} minutes. If you did not request this, ignore this email.',
             'fallback' => 'If the button does not work, open this link:',
-            'automatic' => 'Automatic email from Byderr. Please do not reply.',
+            'automatic' => 'Automatic email from ByDerr. Please do not reply.',
         );
     }
 
@@ -112,7 +112,7 @@ class Sek_mailer
         $port = (int) (getenv('SMTP_PORT') ?: 587);
         $crypto = strtolower(trim((string) (getenv('SMTP_CRYPTO') ?: ($port === 465 ? 'ssl' : 'tls'))));
         $from = trim((string) (getenv('MAIL_FROM') ?: getenv('SMTP_USER')));
-        $from_name = trim((string) (getenv('MAIL_FROM_NAME') ?: 'Byderr'));
+        $from_name = trim((string) (getenv('MAIL_FROM_NAME') ?: 'ByDerr'));
 
         $this->CI->load->library('email');
         $this->CI->email->clear(TRUE);
@@ -156,7 +156,7 @@ class Sek_mailer
             log_message('error', 'Sekitar mail: BREVO_API_KEY is set but MAIL_FROM is empty.');
             return FALSE;
         }
-        $from_name = trim((string) (getenv('MAIL_FROM_NAME') ?: 'Byderr'));
+        $from_name = trim((string) (getenv('MAIL_FROM_NAME') ?: 'ByDerr'));
 
         $payload = json_encode(array(
             'sender' => array('email' => $from, 'name' => $from_name),
@@ -214,7 +214,7 @@ class Sek_mailer
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 10px 30px rgba(15,23,42,0.08);">'
             . '<tr><td style="background:#1d4ed8;padding:22px 28px;">'
             . '<span style="display:inline-block;width:34px;height:34px;border-radius:11px;background:#ffffff;color:#1d4ed8;font-weight:800;font-size:20px;line-height:34px;text-align:center;vertical-align:middle;margin-right:10px;">B</span>'
-            . '<span style="color:#ffffff;font-size:20px;font-weight:800;letter-spacing:-0.02em;vertical-align:middle;">Byderr</span>'
+            . '<span style="color:#ffffff;font-size:20px;font-weight:800;letter-spacing:-0.02em;vertical-align:middle;">ByDerr</span>'
             . '</td></tr>'
             . '<tr><td style="padding:30px 28px 8px;">'
             . '<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#0f172a;">' . $safe_title . '</h1>'

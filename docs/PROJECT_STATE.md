@@ -15,7 +15,7 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   membalas lewat menu **Application → Contact messages**
   (`/admin/ops/contact-messages`, kode `sek_contact_messages`); migration
   `20261207090000_sekitar_contact_messages.sql`. Nama web di `sys_property`
-  (`web_name`) diubah menjadi **Byderr**.
+  (`web_name`) diubah menjadi **ByDerr**.
 - SEO landing (2026-12-07): `/sitemap.xml`, `robots.txt`, canonical, meta
   description unik per halaman, Open Graph/Twitter Card, JSON-LD
   Organization/MobileApplication, dan halaman fitur/tentang ditulis ulang dalam
