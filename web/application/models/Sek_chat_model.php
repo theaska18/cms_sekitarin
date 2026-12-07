@@ -519,4 +519,19 @@ class Sek_chat_model extends CI_Model
             ->where('user_id', (int) $user_id)
             ->delete('sek_live_location');
     }
+
+    /** Stops every group location share for a user; returns conversation ids. */
+    public function delete_all_live_locations($user_id)
+    {
+        $user_id = (int) $user_id;
+        $rows = $this->db->select('conversation_id')
+            ->where('user_id', $user_id)
+            ->get('sek_live_location')->result_array();
+        $ids = array();
+        foreach ($rows as $row) {
+            $ids[] = (int) $row['conversation_id'];
+        }
+        $this->db->where('user_id', $user_id)->delete('sek_live_location');
+        return array_values(array_unique($ids));
+    }
 }

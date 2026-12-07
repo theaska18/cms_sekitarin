@@ -34,6 +34,28 @@ class Sek_me extends Sek_api_base
         ));
     }
 
+    /** Stops every group live-location share for the signed-in user. */
+    public function live_locations()
+    {
+        if (!$this->require_method('DELETE')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $user_id = $this->api_auth->user_id();
+        $conversations = $this->sek_chat_model->delete_all_live_locations($user_id);
+        foreach ($conversations as $conversation_id) {
+            $this->sek_realtime->publish($conversation_id, 'live_location.stopped', array(
+                'user_id' => (int) $user_id,
+            ));
+        }
+        $this->api_response->ok(array(
+            'status' => 'stopped',
+            'conversations' => count($conversations),
+        ));
+    }
+
     public function call_debug()
     {
         if (!$this->require_method('POST')) {
