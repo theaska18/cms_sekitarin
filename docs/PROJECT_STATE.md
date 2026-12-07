@@ -8,6 +8,10 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 ## Status saat ini
 
 - Versi aplikasi terakhir yang dirilis: `1.0.52` (`web/application/config/version.php`).
+- Katalog barang/jasa (2026-12-07): `sek_service` mendapat `track_stock`,
+  `stock_quantity`, dan `image_media_id`; media purpose `service` dapat diunggah
+  dan dibaca pengguna login. Migration
+  `20261207150000_sekitar_service_stock_image.sql`.
 - Halaman publik **Kontak** (2026-12-07): formulir `/contact` menyimpan pesan ke
   `sek_contact_message` dengan honeypot, rate limit 3 pesan/10 menit per IP,
   captcha slide-puzzle bawaan (PNG dibuat di server, posisi target di sesi, sekali pakai, toleransi 7 px), dan

@@ -131,6 +131,29 @@ class Sek_services extends Sek_api_base
             }
             $fields['duration_minutes'] = $duration > 0 ? $duration : NULL;
         }
+        if (array_key_exists('track_stock', $body)) {
+            $track = $this->api_validation->bool_value($body['track_stock']);
+            $fields['track_stock'] = $track ? 1 : 0;
+            if (!$track) {
+                $fields['stock_quantity'] = NULL;
+            }
+        }
+        if (array_key_exists('stock_quantity', $body) && !empty($fields['track_stock'])) {
+            if (!is_numeric($body['stock_quantity']) || (int) $body['stock_quantity'] < 0) {
+                return 'Stok tidak valid.';
+            }
+            $fields['stock_quantity'] = (int) $body['stock_quantity'];
+        }
+        if (array_key_exists('image_media_id', $body)) {
+            $image_id = (int) $body['image_media_id'];
+            if ($image_id > 0 && !$this->sek_account_model->media_belongs_to(
+                $image_id,
+                $this->api_auth->user_id()
+            )) {
+                return 'Gambar tidak valid.';
+            }
+            $fields['image_media_id'] = $image_id > 0 ? $image_id : NULL;
+        }
         if (!$partial && !isset($fields['kind'])) {
             $fields['kind'] = 'service';
         }
@@ -155,6 +178,9 @@ class Sek_services extends Sek_api_base
             'unit' => (string) $service['unit'],
             'kind' => (string) $service['kind'],
             'duration_minutes' => $service['duration_minutes'] !== NULL ? (int) $service['duration_minutes'] : NULL,
+            'track_stock' => (int) ($service['track_stock'] ?? 0) === 1,
+            'stock_quantity' => $service['stock_quantity'] !== NULL ? (int) $service['stock_quantity'] : NULL,
+            'image_media_id' => $service['image_media_id'] !== NULL ? (int) $service['image_media_id'] : NULL,
             'is_active' => (int) $service['is_active'] === 1,
             'created_at' => $this->utc($service['created_at']),
             'updated_at' => $this->utc($service['updated_at']),

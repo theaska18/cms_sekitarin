@@ -20,7 +20,7 @@ class Sek_media extends Sek_api_base
         }
 
         $purpose = strtolower(trim((string) $this->input->post('purpose')));
-        if (!in_array($purpose, array('avatar', 'cover', 'post', 'chat', 'document'), TRUE)) {
+        if (!in_array($purpose, array('avatar', 'cover', 'post', 'chat', 'document', 'service'), TRUE)) {
             $this->api_response->error('validation_error', 'Purpose media tidak valid.', 422, array('purpose' => 'Tidak valid.'));
             return;
         }
@@ -147,8 +147,10 @@ class Sek_media extends Sek_api_base
         // Profile and group avatars are public to signed-in users; this avoids
         // the default placeholder when another member uploaded the group photo.
         $avatarVisible = (string) $media['purpose'] === 'avatar';
+        // Catalog images are shown on public business profiles to signed-in users.
+        $serviceVisible = (string) $media['purpose'] === 'service';
         if (!$owner && !$public && !$postVisible && !$chatVisible
-            && !$groupAvatarVisible && !$avatarVisible) {
+            && !$groupAvatarVisible && !$avatarVisible && !$serviceVisible) {
             $this->api_response->error('forbidden', 'Media tidak dapat diakses.', 403);
             return;
         }

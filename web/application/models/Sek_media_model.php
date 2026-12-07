@@ -74,7 +74,9 @@ class Sek_media_model extends CI_Model
             ->count_all_results('sek_post_media');
         $messages = $this->db->where('media_id', (int) $media_id)
             ->count_all_results('sek_message');
-        return $accounts + $posts + $messages;
+        $services = $this->db->where('image_media_id', (int) $media_id)
+            ->count_all_results('sek_service');
+        return $accounts + $posts + $messages + $services;
     }
 
     public function is_conversation_avatar_visible($media_id, $user_id)
