@@ -79,6 +79,16 @@ $turnstile_key = isset($turnstile_site_key) ? (string) $turnstile_site_key : '';
 
                 <?php if ($turnstile_key !== ''): ?>
                     <div class="cf-turnstile" data-sitekey="<?php echo html_escape($turnstile_key); ?>" data-theme="dark"></div>
+                <?php elseif (!empty($contact_captcha_question)): ?>
+                    <div class="rounded-xl border border-white/15 bg-white/5 p-4">
+                        <label class="block" for="contact-captcha">
+                            <span class="text-sm font-medium text-slate-200">Verifikasi manusia</span>
+                            <span class="mt-1 block text-xs text-slate-400">Berapa hasil dari <strong class="text-white"><?php echo html_escape($contact_captcha_question); ?></strong>?</span>
+                        </label>
+                        <input id="contact-captcha" type="text" name="captcha" inputmode="numeric" autocomplete="off" required
+                               class="mt-2 w-full rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+                               placeholder="Jawaban">
+                    </div>
                 <?php endif; ?>
 
                 <button type="submit"
@@ -86,7 +96,7 @@ $turnstile_key = isset($turnstile_site_key) ? (string) $turnstile_site_key : '';
                     Kirim pesan
                 </button>
                 <p class="text-xs leading-5 text-slate-500">
-                    Formulir dilindungi dari pengiriman otomatis. Kirim satu pesan saja; duplikat akan diabaikan.
+                    Formulir dilindungi captcha dan pengiriman otomatis. Kirim satu pesan saja; duplikat akan diabaikan.
                 </p>
             <?php echo form_close(); ?>
         </div>

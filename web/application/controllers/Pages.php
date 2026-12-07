@@ -41,6 +41,8 @@ class Pages extends CI_Controller
         $sent = (string) $this->session->flashdata('contact_sent') === '1';
         $error = NULL;
         $old = array('name' => '', 'email' => '', 'subject' => '', 'message' => '');
+        $turnstile_secret = trim((string) getenv('TURNSTILE_SECRET'));
+        $captcha_question = NULL;
 
         if (strtoupper((string) $this->input->method(TRUE)) === 'POST') {
             $old['name'] = trim((string) $this->input->post('name', TRUE));
@@ -74,8 +76,12 @@ class Pages extends CI_Controller
             if ($error === NULL && $this->sek_contact_model->recent_count_by_ip($ip, 10) >= 3) {
                 $error = 'Terlalu banyak pesan dari jaringan ini. Coba lagi beberapa menit lagi.';
             }
-            if ($error === NULL && !$this->verify_turnstile($ip)) {
-                $error = 'Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.';
+            if ($error === NULL && $turnstile_secret !== '') {
+                if (!$this->verify_turnstile($ip)) {
+                    $error = 'Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.';
+                }
+            } elseif ($error === NULL && !$this->check_contact_captcha()) {
+                $error = 'Jawaban verifikasi salah atau sudah kedaluwarsa. Coba lagi.';
             }
 
             if ($error === NULL) {
@@ -93,12 +99,47 @@ class Pages extends CI_Controller
             }
         }
 
+        if ($turnstile_secret === '' && !$sent) {
+            $captcha_question = $this->issue_contact_captcha();
+        }
+
         $this->render_page('contact', 'Contact', array(
             'contact_sent' => $sent,
             'contact_error' => $error,
             'contact_old' => $old,
+            'contact_captcha_question' => $captcha_question,
             'turnstile_site_key' => trim((string) getenv('TURNSTILE_SITE_KEY')),
         ));
+    }
+
+    /** Simple arithmetic challenge stored server-side in the session. */
+    private function issue_contact_captcha()
+    {
+        $a = random_int(2, 9);
+        $b = random_int(2, 9);
+        $is_sum = random_int(0, 1) === 1;
+        $answer = $is_sum ? $a + $b : $a * $b;
+        $this->session->set_userdata('contact_captcha', array(
+            'answer' => (string) $answer,
+            'issued_at' => time(),
+        ));
+        return $a . ' ' . ($is_sum ? '+' : '×') . ' ' . $b;
+    }
+
+    /** One-time check: correct answer, not expired, and not submitted instantly. */
+    private function check_contact_captcha()
+    {
+        $data = $this->session->userdata('contact_captcha');
+        $this->session->unset_userdata('contact_captcha');
+        if (!is_array($data) || !isset($data['answer'], $data['issued_at'])) {
+            return FALSE;
+        }
+        $age = time() - (int) $data['issued_at'];
+        if ($age < 2 || $age > 1800) {
+            return FALSE;
+        }
+        $given = trim((string) $this->input->post('captcha'));
+        return $given !== '' && hash_equals((string) $data['answer'], $given);
     }
 
     /** Verifies Cloudflare Turnstile when configured; the honeypot and rate

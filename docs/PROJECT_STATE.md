@@ -9,7 +9,8 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 
 - Versi aplikasi terakhir yang dirilis: `1.0.52` (`web/application/config/version.php`).
 - Halaman publik **Kontak** (2026-12-07): formulir `/contact` menyimpan pesan ke
-  `sek_contact_message` dengan honeypot, rate limit 3 pesan/10 menit per IP, dan
+  `sek_contact_message` dengan honeypot, rate limit 3 pesan/10 menit per IP,
+  captcha matematika bawaan (sesi, sekali pakai, minimal 2 detik), dan
   Cloudflare Turnstile bila `TURNSTILE_SITE_KEY`/`TURNSTILE_SECRET` diisi. Admin
   membalas lewat menu **Application → Contact messages**
   (`/admin/ops/contact-messages`, kode `sek_contact_messages`); migration
