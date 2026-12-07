@@ -37,8 +37,11 @@ class Sek_order_model extends CI_Model
             'duration_minutes' => isset($data['duration_minutes']) ? (int) $data['duration_minutes'] : NULL,
             'track_stock' => !empty($data['track_stock']) ? 1 : 0,
             'stock_quantity' => isset($data['stock_quantity']) ? (int) $data['stock_quantity'] : NULL,
+            'stock_min' => isset($data['stock_min']) ? (int) $data['stock_min'] : NULL,
+            'min_order' => isset($data['min_order']) ? max(1, (int) $data['min_order']) : 1,
             'image_media_id' => isset($data['image_media_id']) ? (int) $data['image_media_id'] : NULL,
-            'is_active' => 1,
+            'is_active' => array_key_exists('is_active', $data)
+                ? (!empty($data['is_active']) ? 1 : 0) : 1,
             'created_at' => $now,
             'updated_at' => $now,
         ));

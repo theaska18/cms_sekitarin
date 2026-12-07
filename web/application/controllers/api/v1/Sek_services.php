@@ -136,6 +136,7 @@ class Sek_services extends Sek_api_base
             $fields['track_stock'] = $track ? 1 : 0;
             if (!$track) {
                 $fields['stock_quantity'] = NULL;
+                $fields['stock_min'] = NULL;
             }
         }
         if (array_key_exists('stock_quantity', $body) && !empty($fields['track_stock'])) {
@@ -143,6 +144,21 @@ class Sek_services extends Sek_api_base
                 return 'Stok tidak valid.';
             }
             $fields['stock_quantity'] = (int) $body['stock_quantity'];
+        }
+        if (array_key_exists('stock_min', $body) && !empty($fields['track_stock'])) {
+            if (!is_numeric($body['stock_min']) || (int) $body['stock_min'] < 0) {
+                return 'Stok minimum tidak valid.';
+            }
+            $fields['stock_min'] = (int) $body['stock_min'];
+        }
+        if (array_key_exists('min_order', $body)) {
+            if (!is_numeric($body['min_order']) || (int) $body['min_order'] < 1) {
+                return 'Minimal order minimal 1.';
+            }
+            $fields['min_order'] = (int) $body['min_order'];
+        }
+        if (array_key_exists('is_active', $body)) {
+            $fields['is_active'] = $this->api_validation->bool_value($body['is_active']) ? 1 : 0;
         }
         if (array_key_exists('image_media_id', $body)) {
             $image_id = (int) $body['image_media_id'];
@@ -180,6 +196,8 @@ class Sek_services extends Sek_api_base
             'duration_minutes' => $service['duration_minutes'] !== NULL ? (int) $service['duration_minutes'] : NULL,
             'track_stock' => (int) ($service['track_stock'] ?? 0) === 1,
             'stock_quantity' => $service['stock_quantity'] !== NULL ? (int) $service['stock_quantity'] : NULL,
+            'stock_min' => $service['stock_min'] !== NULL ? (int) $service['stock_min'] : NULL,
+            'min_order' => (int) ($service['min_order'] ?? 1),
             'image_media_id' => $service['image_media_id'] !== NULL ? (int) $service['image_media_id'] : NULL,
             'is_active' => (int) $service['is_active'] === 1,
             'created_at' => $this->utc($service['created_at']),
