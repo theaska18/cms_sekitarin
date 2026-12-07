@@ -80,7 +80,10 @@ class Sek_services extends Sek_api_base
             $this->api_response->error('validation_error', $clean, 422);
             return;
         }
-        $this->sek_order_model->update_service((int) $service_id, $clean);
+        if ($this->sek_order_model->update_service((int) $service_id, $clean) === FALSE) {
+            $this->api_response->error('server_error', 'Layanan gagal disimpan.', 500);
+            return;
+        }
         $fresh = $this->sek_order_model->find_service((int) $service_id);
         $this->api_response->ok(array('service' => $this->service_payload($fresh)));
     }
@@ -128,7 +131,13 @@ class Sek_services extends Sek_api_base
                 if (mb_strlen($value) > $max) {
                     return $key . ' terlalu panjang.';
                 }
-                $fields[$key] = $value !== '' ? $value : NULL;
+                if ($key === 'unit') {
+                    // `unit` is NOT NULL in the schema; an empty value would
+                    // silently reject the whole update, so fall back to item.
+                    $fields['unit'] = $value !== '' ? $value : 'item';
+                } else {
+                    $fields[$key] = $value !== '' ? $value : NULL;
+                }
             }
         }
         if (array_key_exists('currency', $body)) {

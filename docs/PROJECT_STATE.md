@@ -943,3 +943,7 @@ kembalikan permission cache/log ke `www-data`.
 - Rapikan kegagalan kontrak lama pada suite penuh.
 - Publikasikan rilis update pertama setelah perubahan stabil.
 - Buat rilis berikutnya dari tag baseline menggunakan generator.
+
+- Katalog: update layanan gagal diam-diam bila payload mengirim `unit` kosong
+  (kolom `unit` NOT NULL). Validasi kini menyimpan `item` untuk unit kosong dan
+  controller mengembalikan 500 bila update gagal.
