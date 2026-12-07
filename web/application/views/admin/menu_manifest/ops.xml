@@ -237,4 +237,16 @@
           module_focus_key="sek_locations_focus"
           sort_order="18"
           status="active" />
+    <menu code="sek_contact_messages"
+          name="Contact messages"
+          label_key="admin_sek_contact_messages"
+          icon="mail"
+          route="/admin/ops/contact-messages"
+          module_key="sek_contact_messages"
+          module_description_key="sek_contact_messages_description"
+          module_focus_key="sek_contact_messages_focus"
+          sort_order="19"
+          status="active">
+        <access code="sek_contact_messages_update" name="Update contact message" />
+    </menu>
 </menu-group>

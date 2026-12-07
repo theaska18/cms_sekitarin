@@ -22,7 +22,32 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
     <meta property="og:title" content="Byderr — Aplikasi sekitar Anda">
     <meta property="og:description" content="Chat, panggilan, peta, order aman, dan verifikasi identitas serta bisnis.">
     <meta property="og:type" content="website">
-    <meta property="og:image" content="/assets/brand_app_icon.png?v=2">
+    <link rel="canonical" href="<?php echo html_escape(rtrim((string) config_item('base_url'), '/')); ?>/">
+    <meta name="robots" content="index,follow">
+    <?php $google_verification = trim((string) getenv('GOOGLE_SITE_VERIFICATION')); if ($google_verification !== ''): ?>
+    <meta name="google-site-verification" content="<?php echo html_escape($google_verification); ?>">
+    <?php endif; ?>
+    <link rel="icon" type="image/png" href="/assets/brand_app_icon.png?v=2">
+    <meta property="og:locale" content="id_ID">
+    <meta property="og:site_name" content="Byderr">
+    <meta property="og:url" content="<?php echo html_escape(rtrim((string) config_item('base_url'), '/')); ?>/">
+    <meta property="og:image" content="<?php echo html_escape(rtrim((string) config_item('base_url'), '/')); ?>/assets/brand_app_icon.png?v=2">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Byderr — Aplikasi sekitar Anda">
+    <meta name="twitter:description" content="Chat, panggilan, peta, order aman, dan verifikasi identitas serta bisnis.">
+    <meta name="twitter:image" content="<?php echo html_escape(rtrim((string) config_item('base_url'), '/')); ?>/assets/brand_app_icon.png?v=2">
+    <script type="application/ld+json"><?php echo json_encode(array(
+        '@context' => 'https://schema.org',
+        '@type' => 'MobileApplication',
+        'name' => 'Byderr',
+        'operatingSystem' => 'Android, iOS',
+        'applicationCategory' => 'SocialNetworkingApplication',
+        'description' => 'Byderr menghubungkan warga sekitar lewat chat, panggilan, peta, dan order aman dengan jarak yang dihitung server.',
+        'url' => rtrim((string) config_item('base_url'), '/') . '/',
+        'image' => rtrim((string) config_item('base_url'), '/') . '/assets/brand_app_icon.png?v=2',
+        'offers' => array('@type' => 'Offer', 'price' => '0', 'priceCurrency' => 'IDR'),
+        'downloadUrl' => rtrim((string) config_item('base_url'), '/') . '/api/v1/app/download',
+    ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?></script>
     <?php $tailwind_css_path = FCPATH . 'assets/css/tailwind.css'; $tailwind_css_version = is_file($tailwind_css_path) ? (string) filemtime($tailwind_css_path) : '1'; ?>
     <link rel="stylesheet" href="/assets/css/tailwind.css?v=<?php echo rawurlencode($tailwind_css_version); ?>">
     <style>

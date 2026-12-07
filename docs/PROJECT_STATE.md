@@ -8,6 +8,18 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
 ## Status saat ini
 
 - Versi aplikasi terakhir yang dirilis: `1.0.52` (`web/application/config/version.php`).
+- Halaman publik **Kontak** (2026-12-07): formulir `/contact` menyimpan pesan ke
+  `sek_contact_message` dengan honeypot, rate limit 3 pesan/10 menit per IP, dan
+  Cloudflare Turnstile bila `TURNSTILE_SITE_KEY`/`TURNSTILE_SECRET` diisi. Admin
+  membalas lewat menu **Application → Contact messages**
+  (`/admin/ops/contact-messages`, kode `sek_contact_messages`); migration
+  `20261207090000_sekitar_contact_messages.sql`. Nama web di `sys_property`
+  (`web_name`) diubah menjadi **Byderr**.
+- SEO landing (2026-12-07): `/sitemap.xml`, `robots.txt`, canonical, meta
+  description unik per halaman, Open Graph/Twitter Card, JSON-LD
+  Organization/MobileApplication, dan halaman fitur/tentang ditulis ulang dalam
+  Bahasa Indonesia. Verifikasi Search Console bisa lewat
+  `GOOGLE_SITE_VERIFICATION` (meta tag di `<head>`).
 - Sistem update satu klik sudah tersedia di **System → Update**.
 - Migration CI3 lama di `web/application/migrations/` sudah dihapus.
 - Baseline schema ada di [`database/schema.sql`](../database/schema.sql).
