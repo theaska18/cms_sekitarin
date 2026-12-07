@@ -17,12 +17,12 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#04110e">
-    <title>Sekitarin — Kenali sekitar Anda, percaya orang di sekitar Anda</title>
-    <meta name="description" content="Sekitarin menghubungkan warga sekitar: chat, panggilan, peta, order aman dengan jarak dihitung server, serta verifikasi identitas dan bisnis untuk kepercayaan.">
-    <meta property="og:title" content="Sekitarin — Aplikasi sekitar Anda">
+    <title>Byderr — Kenali sekitar Anda, percaya orang di sekitar Anda</title>
+    <meta name="description" content="Byderr menghubungkan warga sekitar: chat, panggilan, peta, order aman dengan jarak dihitung server, serta verifikasi identitas dan bisnis untuk kepercayaan.">
+    <meta property="og:title" content="Byderr — Aplikasi sekitar Anda">
     <meta property="og:description" content="Chat, panggilan, peta, order aman, dan verifikasi identitas serta bisnis.">
     <meta property="og:type" content="website">
-    <meta property="og:image" content="/assets/brand_app_icon.png">
+    <meta property="og:image" content="/assets/brand_app_icon.png?v=2">
     <?php $tailwind_css_path = FCPATH . 'assets/css/tailwind.css'; $tailwind_css_version = is_file($tailwind_css_path) ? (string) filemtime($tailwind_css_path) : '1'; ?>
     <link rel="stylesheet" href="/assets/css/tailwind.css?v=<?php echo rawurlencode($tailwind_css_version); ?>">
     <style>
@@ -45,9 +45,9 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
 <body class="min-h-screen text-slate-100 antialiased">
 <header class="sticky top-0 z-50 border-b border-white/10 bg-[#04110e]/85 backdrop-blur-xl">
     <div class="mx-auto flex max-w-6xl items-center justify-between px-5 py-3 sm:px-8">
-        <a href="/" class="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400" aria-label="Sekitarin home">
-            <img src="/assets/brand_app_icon.png" alt="" class="h-10 w-10 rounded-xl object-contain">
-            <span class="text-lg font-bold tracking-tight text-white">Sekitarin</span>
+        <a href="/" class="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400" aria-label="Byderr home">
+            <img src="/assets/brand_app_icon.png?v=2" alt="" class="h-10 w-10 rounded-xl object-contain">
+            <span class="text-lg font-bold tracking-tight text-white">Byderr</span>
         </a>
         <button id="menu-toggle" type="button" class="inline-flex items-center justify-center rounded-lg border border-white/15 p-2 text-slate-200 hover:bg-white/10 md:hidden" aria-label="Buka navigasi" aria-controls="primary-navigation" aria-expanded="false">
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16" /></svg>
@@ -96,7 +96,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <div class="relative mx-auto w-full max-w-[340px]">
                 <div class="absolute inset-6 -z-10 rounded-[3rem] bg-emerald-400/25 blur-3xl" aria-hidden="true"></div>
                 <div class="relative mx-auto w-[286px] overflow-hidden rounded-[2.5rem] border-[9px] border-slate-800 bg-slate-950 phone-shell">
-                    <img src="/assets/app/map.png?v=6" alt="Tampilan peta Sekitarin" class="w-full object-cover object-top" style="height:600px">
+                    <img src="/assets/app/map.png?v=6" alt="Tampilan peta Byderr" class="w-full object-cover object-top" style="height:600px">
                 </div>
                 <div class="absolute -left-4 top-16 hidden rounded-2xl border border-emerald-400/25 bg-[#071a16]/95 px-3 py-2 text-xs shadow-xl backdrop-blur sm:block">
                     <p class="font-semibold text-white">Badge hijau</p>
@@ -129,13 +129,13 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
     <section id="aplikasi" class="mx-auto max-w-6xl scroll-mt-24 px-5 py-16 sm:px-8 sm:py-20">
         <div class="max-w-2xl">
             <p class="text-xs font-bold uppercase tracking-[.2em] text-emerald-300">Tampilan aplikasi</p>
-            <h2 class="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Sekilas di dalam Sekitarin.</h2>
+            <h2 class="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Sekilas di dalam Byderr.</h2>
             <p class="mt-3 text-sm leading-6 text-slate-400 sm:text-base">Peta dengan pencarian usaha &amp; alamat, pilih titik tujuan presisi, simpan favorit, posting jualan radius 2 km, promo, rating, order chat dengan negosiasi harga, serta verifikasi identitas dan verifikasi bisnis untuk driver/kurir.</p>
         </div>
         <div class="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             <article class="soft-card rounded-3xl border border-white/10 p-4 transition hover:border-emerald-400/25">
                 <div class="overflow-hidden rounded-[1.6rem] border-4 border-slate-800 bg-slate-950">
-                    <img src="/assets/app/map.png?v=6" alt="Peta UMKM di Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
+                    <img src="/assets/app/map.png?v=6" alt="Peta UMKM di Byderr" class="w-full object-cover object-top" style="aspect-ratio:9/18">
                 </div>
                 <div class="mt-4 flex items-center justify-between gap-2">
                     <h3 class="text-sm font-bold text-white">Temukan usaha di peta</h3>
@@ -145,7 +145,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             </article>
             <article class="soft-card rounded-3xl border border-white/10 p-4 transition hover:border-emerald-400/25">
                 <div class="overflow-hidden rounded-[1.6rem] border-4 border-slate-800 bg-slate-950">
-                    <img src="/assets/app/business.png?v=2" alt="Daftar order bisnis di Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
+                    <img src="/assets/app/business.png?v=2" alt="Daftar order bisnis di Byderr" class="w-full object-cover object-top" style="aspect-ratio:9/18">
                 </div>
                 <div class="mt-4 flex items-center justify-between gap-2">
                     <h3 class="text-sm font-bold text-white">Kelola order bisnis</h3>
@@ -155,7 +155,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             </article>
             <article class="soft-card rounded-3xl border border-white/10 p-4 transition hover:border-emerald-400/25">
                 <div class="overflow-hidden rounded-[1.6rem] border-4 border-slate-800 bg-slate-950">
-                    <img src="/assets/app/business_verification.png?v=1" alt="Verifikasi bisnis driver di Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
+                    <img src="/assets/app/business_verification.png?v=1" alt="Verifikasi bisnis driver di Byderr" class="w-full object-cover object-top" style="aspect-ratio:9/18">
                 </div>
                 <div class="mt-4 flex items-center justify-between gap-2">
                     <h3 class="text-sm font-bold text-white">Verifikasi bisnis driver</h3>
@@ -165,7 +165,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             </article>
             <article class="soft-card rounded-3xl border border-white/10 p-4 transition hover:border-emerald-400/25">
                 <div class="overflow-hidden rounded-[1.6rem] border-4 border-slate-800 bg-slate-950">
-                    <img src="/assets/app/verification.png?v=3" alt="Layar verifikasi identitas Sekitarin" class="w-full object-cover object-top" style="aspect-ratio:9/18">
+                    <img src="/assets/app/verification.png?v=3" alt="Layar verifikasi identitas Byderr" class="w-full object-cover object-top" style="aspect-ratio:9/18">
                 </div>
                 <div class="mt-4 flex items-center justify-between gap-2">
                     <h3 class="text-sm font-bold text-white">Identitas terverifikasi</h3>
@@ -259,7 +259,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <div class="relative">
                 <div class="absolute -inset-4 -z-10 rounded-[2rem] bg-emerald-400/10 blur-2xl" aria-hidden="true"></div>
                 <div class="overflow-hidden rounded-3xl border border-white/10 bg-[#071a16] p-3">
-                    <img src="/assets/app/report.png?v=1" alt="Laporan bisnis Sekitarin" class="w-full rounded-2xl object-cover object-top" style="aspect-ratio:9/12">
+                    <img src="/assets/app/report.png?v=1" alt="Laporan bisnis Byderr" class="w-full rounded-2xl object-cover object-top" style="aspect-ratio:9/12">
                     <div class="mt-3 flex items-center justify-between rounded-xl bg-white/[.04] px-4 py-3">
                         <div><p class="text-sm font-bold text-white">Laporan order bisnis</p><p class="text-xs text-slate-400">Pendapatan harian, rating &amp; 7 hari terakhir</p></div>
                         <span class="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-bold text-emerald-300">PDF</span>
@@ -288,10 +288,10 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
     <section id="unduh" class="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-20">
         <div class="mx-auto flex max-w-6xl flex-col items-start gap-6 rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-emerald-500/15 via-[#071a16] to-[#04110e] p-7 sm:flex-row sm:items-center sm:justify-between sm:p-10">
             <div class="flex items-center gap-4">
-                <img src="/assets/brand_app_icon.png" alt="" class="h-14 w-14 rounded-2xl">
+                <img src="/assets/brand_app_icon.png?v=2" alt="" class="h-14 w-14 rounded-2xl">
                 <div>
                     <h2 class="text-xl font-bold text-white sm:text-2xl">Siap mengenal sekitar Anda?</h2>
-                    <p class="mt-1 text-sm text-slate-300">Unduh Sekitarin untuk Android<?php if ($app_version !== ''): ?> · v<?php echo html_escape($app_version); ?><?php endif; ?><?php if ($app_size_label !== ''): ?> · <?php echo html_escape($app_size_label); ?><?php endif; ?>.</p>
+                    <p class="mt-1 text-sm text-slate-300">Unduh Byderr untuk Android<?php if ($app_version !== ''): ?> · v<?php echo html_escape($app_version); ?><?php endif; ?><?php if ($app_size_label !== ''): ?> · <?php echo html_escape($app_size_label); ?><?php endif; ?>.</p>
                 </div>
             </div>
             <a href="/api/v1/app/download" class="shrink-0 rounded-full bg-emerald-500 px-6 py-3 text-sm font-bold text-emerald-950 transition hover:bg-emerald-400">Unduh APK</a>
@@ -301,7 +301,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
 
 <footer class="border-t border-white/10">
     <div class="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-7 text-sm text-slate-400 sm:px-8 md:flex-row md:items-center md:justify-between">
-        <div class="flex items-center gap-2"><img src="/assets/brand_app_icon.png" alt="" class="h-7 w-7 rounded-lg"><span class="font-semibold text-white">Sekitarin</span></div>
+        <div class="flex items-center gap-2"><img src="/assets/brand_app_icon.png?v=2" alt="" class="h-7 w-7 rounded-lg"><span class="font-semibold text-white">Byderr</span></div>
         <nav aria-label="Footer"><ul class="flex flex-wrap gap-x-6 gap-y-2">
             <li><a class="transition hover:text-white" href="/">Beranda</a></li>
             <li><a class="transition hover:text-white" href="#aplikasi">Aplikasi</a></li>
@@ -312,7 +312,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <li><a class="transition hover:text-white" href="/refund">Pengembalian dana</a></li>
             <li><a class="transition hover:text-white" href="/product-policy">Kebijakan produk</a></li>
         </ul></nav>
-        <div class="md:text-right"><p>© <?php echo date('Y'); ?> <strong class="font-semibold text-white">PT Sekitarin Digital</strong>. Seluruh hak cipta dilindungi.</p><p class="mt-1 text-xs text-slate-500">Sekitarin adalah produk PT Sekitarin Digital.</p></div>
+        <div class="md:text-right"><p>© <?php echo date('Y'); ?> <strong class="font-semibold text-white">PT Sekitarin Digital</strong>. Seluruh hak cipta dilindungi.</p><p class="mt-1 text-xs text-slate-500">Byderr adalah produk PT Sekitarin Digital.</p></div>
     </div>
 </footer>
 <script>
