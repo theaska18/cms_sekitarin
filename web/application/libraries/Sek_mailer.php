@@ -4,9 +4,12 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 /**
  * Transactional email sender.
  *
- * Uses Brevo (or any SMTP relay) when SMTP_HOST is configured. Without SMTP
- * configuration the token is written to application/logs/sekitar-mail.log so
- * local development keeps working.
+ * Uses the Brevo transactional API when BREVO_API_KEY is set, then plain SMTP
+ * when SMTP_HOST is configured. Without either the token is written to
+ * application/logs/sekitar-mail.log so local development keeps working.
+ *
+ * Language: the app sends Accept-Language; Indonesian and English are shipped,
+ * every other language falls back to English.
  */
 class Sek_mailer
 {
@@ -21,24 +24,19 @@ class Sek_mailer
     {
         $purpose = (string) $purpose;
         $token = (string) $token;
-        $link = $this->action_link($purpose, $token);
-        $subject = $purpose === 'verify_email'
-            ? 'Verifikasi email Byderr'
-            : 'Atur ulang password Byderr';
+        $lang = $this->request_language();
+        $copy = $this->copy($lang, $purpose);
         $minutes = max(1, (int) round(((int) $ttl_seconds) / 60));
+        $link = $this->action_link($purpose, $token, $lang);
 
-        $intro = $purpose === 'verify_email'
-            ? 'Terima kasih sudah mendaftar di Byderr. Tekan tombol di bawah untuk memverifikasi email Anda.'
-            : 'Kami menerima permintaan untuk mengatur ulang password Byderr Anda. Tekan tombol di bawah untuk membuat password baru.';
-        $action = $purpose === 'verify_email' ? 'Verifikasi email' : 'Atur ulang password';
-        $outro = $purpose === 'verify_email'
-            ? 'Tautan berlaku ' . $minutes . ' menit. Jika Anda tidak mendaftar, abaikan email ini.'
-            : 'Tautan berlaku ' . $minutes . ' menit. Jika Anda tidak meminta ini, abaikan email ini.';
+        $intro = $copy['intro'];
+        $action = $copy['action'];
+        $outro = str_replace('{minutes}', (string) $minutes, $copy['outro']);
 
         $sent = $this->send_html(
             $email,
-            $subject,
-            $this->template($subject, $intro, $action, $link, $outro),
+            $copy['subject'],
+            $this->template($lang, $copy['subject'], $intro, $action, $link, $outro),
             $intro . "\n\n" . $link . "\n\n" . $outro
         );
 
@@ -48,11 +46,56 @@ class Sek_mailer
         return $sent;
     }
 
-    private function action_link($purpose, $token)
+    /** Returns 'id' or 'en' from the request's Accept-Language header. */
+    private function request_language()
+    {
+        $header = '';
+        if (isset($this->CI->input)) {
+            $header = (string) $this->CI->input->get_request_header('Accept-Language', TRUE);
+        }
+        if ($header === '' && isset($_SERVER['HTTP_ACCEPT_LANGUAGE'])) {
+            $header = (string) $_SERVER['HTTP_ACCEPT_LANGUAGE'];
+        }
+        $header = strtolower(trim($header));
+        return strpos($header, 'id') === 0 ? 'id' : 'en';
+    }
+
+    private function copy($lang, $purpose)
+    {
+        $verify = $purpose === 'verify_email';
+        if ($lang === 'id') {
+            return array(
+                'subject' => $verify ? 'Verifikasi email Byderr' : 'Atur ulang password Byderr',
+                'intro' => $verify
+                    ? 'Terima kasih sudah mendaftar di Byderr. Tekan tombol di bawah untuk memverifikasi email Anda.'
+                    : 'Kami menerima permintaan untuk mengatur ulang password Byderr Anda. Tekan tombol di bawah untuk membuat password baru.',
+                'action' => $verify ? 'Verifikasi email' : 'Atur ulang password',
+                'outro' => $verify
+                    ? 'Tautan berlaku {minutes} menit. Jika Anda tidak mendaftar, abaikan email ini.'
+                    : 'Tautan berlaku {minutes} menit. Jika Anda tidak meminta ini, abaikan email ini.',
+                'fallback' => 'Jika tombol tidak berfungsi, buka tautan ini:',
+                'automatic' => 'Email otomatis dari Byderr. Jangan balas email ini.',
+            );
+        }
+        return array(
+            'subject' => $verify ? 'Verify your Byderr email' : 'Reset your Byderr password',
+            'intro' => $verify
+                ? 'Thanks for signing up to Byderr. Tap the button below to verify your email.'
+                : 'We received a request to reset your Byderr password. Tap the button below to choose a new password.',
+            'action' => $verify ? 'Verify email' : 'Reset password',
+            'outro' => $verify
+                ? 'This link is valid for {minutes} minutes. If you did not sign up, ignore this email.'
+                : 'This link is valid for {minutes} minutes. If you did not request this, ignore this email.',
+            'fallback' => 'If the button does not work, open this link:',
+            'automatic' => 'Automatic email from Byderr. Please do not reply.',
+        );
+    }
+
+    private function action_link($purpose, $token, $lang)
     {
         $base = rtrim((string) (getenv('APP_PUBLIC_URL') ?: $this->CI->config->base_url()), '/');
         $path = $purpose === 'verify_email' ? 'verify-email' : 'reset-password';
-        return $base . '/' . $path . '?token=' . rawurlencode($token);
+        return $base . '/' . $path . '?token=' . rawurlencode($token) . '&lang=' . rawurlencode($lang);
     }
 
     private function send_html($to, $subject, $html, $text)
@@ -129,8 +172,7 @@ class Sek_mailer
             CURLOPT_POSTFIELDS => $payload,
             CURLOPT_RETURNTRANSFER => TRUE,
             CURLOPT_TIMEOUT => 20,
-            // The authorized Brevo IP is the IPv4 address; prefer it over the
-            // (different) IPv6 egress address.
+            // Only the IPv4 egress address is allowlisted in Brevo.
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
             CURLOPT_HTTPHEADER => array(
                 'accept: application/json',
@@ -151,15 +193,19 @@ class Sek_mailer
         return FALSE;
     }
 
-    private function template($title, $intro, $action, $link, $outro)
+    private function template($lang, $title, $intro, $action, $link, $outro)
     {
+        $lang = $lang === 'id' ? 'id' : 'en';
+        $copy = $this->copy($lang, 'verify_email');
+        $fallback = $copy['fallback'];
+        $automatic = $copy['automatic'];
         $safe_title = html_escape($title);
         $safe_intro = html_escape($intro);
         $safe_action = html_escape($action);
         $safe_link = html_escape($link);
         $safe_outro = html_escape($outro);
 
-        return '<!doctype html><html lang="id"><head><meta charset="utf-8">'
+        return '<!doctype html><html lang="' . $lang . '"><head><meta charset="utf-8">'
             . '<meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<title>' . $safe_title . '</title></head>'
             . '<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">'
@@ -180,10 +226,10 @@ class Sek_mailer
             . '<tr><td style="padding:8px 28px 30px;">'
             . '<p style="margin:0;font-size:13px;line-height:1.6;color:#64748b;">' . $safe_outro . '</p>'
             . '<p style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#94a3b8;word-break:break-all;">'
-            . 'Jika tombol tidak berfungsi, buka tautan ini:<br><a href="' . $safe_link . '" style="color:#1d4ed8;">' . $safe_link . '</a></p>'
+            . html_escape($fallback) . '<br><a href="' . $safe_link . '" style="color:#1d4ed8;">' . $safe_link . '</a></p>'
             . '</td></tr>'
             . '</table>'
-            . '<p style="max-width:520px;margin:16px auto 0;font-size:11px;color:#94a3b8;text-align:center;">Email otomatis dari Byderr. Jangan balas email ini.</p>'
+            . '<p style="max-width:520px;margin:16px auto 0;font-size:11px;color:#94a3b8;text-align:center;">' . html_escape($automatic) . '</p>'
             . '</td></tr></table></body></html>';
     }
 

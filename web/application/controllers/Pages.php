@@ -66,14 +66,22 @@ class Pages extends CI_Controller
                 $state = 'verified';
             }
         }
-        $this->render_page('verify_email', 'Verifikasi email', array('verify_state' => $state));
+        $lang = $this->page_language();
+        $this->render_page('verify_email', $lang === 'id' ? 'Verifikasi email' : 'Verify email', array(
+            'verify_state' => $state,
+            'lang' => $lang,
+        ));
     }
 
     /** Target of the password reset email link. */
     public function reset_password()
     {
         $token = trim((string) $this->input->get('token'));
-        $this->render_page('reset_password', 'Atur ulang password', array('reset_token' => $token));
+        $lang = $this->page_language();
+        $this->render_page('reset_password', $lang === 'id' ? 'Atur ulang password' : 'Reset password', array(
+            'reset_token' => $token,
+            'lang' => $lang,
+        ));
     }
 
     public function privacy()
@@ -106,6 +114,13 @@ class Pages extends CI_Controller
     {
         $this->output->set_status_header(200);
         $this->output->set_output('');
+    }
+
+    /** Public verification/reset pages use the ?lang= sent in the email link. */
+    private function page_language()
+    {
+        $lang = strtolower(trim((string) $this->input->get('lang')));
+        return $lang === 'id' ? 'id' : 'en';
     }
 
     private function render_page($page, $page_title, $extra = array())
