@@ -2,11 +2,11 @@
 defined('BASEPATH') OR exit('No direct script access allowed');
 
 /**
- * Transactional email placeholder.
+ * Transactional email sender.
  *
- * No SMTP provider is configured yet, so messages are written to
- * application/logs/sekitar-mail.log. Replace send() with the chosen provider
- * before email verification is required in production.
+ * Uses Brevo (or any SMTP relay) when SMTP_HOST is configured. Without SMTP
+ * configuration the token is written to application/logs/sekitar-mail.log so
+ * local development keeps working.
  */
 class Sek_mailer
 {
@@ -19,7 +19,176 @@ class Sek_mailer
 
     public function send_token($email, $purpose, $token, $ttl_seconds)
     {
-        $label = $purpose === 'verify_email' ? 'Verifikasi email' : 'Reset password';
+        $purpose = (string) $purpose;
+        $token = (string) $token;
+        $link = $this->action_link($purpose, $token);
+        $subject = $purpose === 'verify_email'
+            ? 'Verifikasi email Byderr'
+            : 'Atur ulang password Byderr';
+        $minutes = max(1, (int) round(((int) $ttl_seconds) / 60));
+
+        $intro = $purpose === 'verify_email'
+            ? 'Terima kasih sudah mendaftar di Byderr. Tekan tombol di bawah untuk memverifikasi email Anda.'
+            : 'Kami menerima permintaan untuk mengatur ulang password Byderr Anda. Tekan tombol di bawah untuk membuat password baru.';
+        $action = $purpose === 'verify_email' ? 'Verifikasi email' : 'Atur ulang password';
+        $outro = $purpose === 'verify_email'
+            ? 'Tautan berlaku ' . $minutes . ' menit. Jika Anda tidak mendaftar, abaikan email ini.'
+            : 'Tautan berlaku ' . $minutes . ' menit. Jika Anda tidak meminta ini, abaikan email ini.';
+
+        $sent = $this->send_html(
+            $email,
+            $subject,
+            $this->template($subject, $intro, $action, $link, $outro),
+            $intro . "\n\n" . $link . "\n\n" . $outro
+        );
+
+        if (!$sent) {
+            $this->log_token($email, $purpose, $token, $ttl_seconds);
+        }
+        return $sent;
+    }
+
+    private function action_link($purpose, $token)
+    {
+        $base = rtrim((string) (getenv('APP_PUBLIC_URL') ?: $this->CI->config->base_url()), '/');
+        $path = $purpose === 'verify_email' ? 'verify-email' : 'reset-password';
+        return $base . '/' . $path . '?token=' . rawurlencode($token);
+    }
+
+    private function send_html($to, $subject, $html, $text)
+    {
+        if ($this->send_brevo_api($to, $subject, $html, $text)) {
+            return TRUE;
+        }
+
+        $host = trim((string) getenv('SMTP_HOST'));
+        if ($host === '') {
+            return FALSE;
+        }
+
+        $port = (int) (getenv('SMTP_PORT') ?: 587);
+        $crypto = strtolower(trim((string) (getenv('SMTP_CRYPTO') ?: ($port === 465 ? 'ssl' : 'tls'))));
+        $from = trim((string) (getenv('MAIL_FROM') ?: getenv('SMTP_USER')));
+        $from_name = trim((string) (getenv('MAIL_FROM_NAME') ?: 'Byderr'));
+
+        $this->CI->load->library('email');
+        $this->CI->email->clear(TRUE);
+        $this->CI->email->initialize(array(
+            'protocol' => 'smtp',
+            'smtp_host' => $host,
+            'smtp_port' => $port,
+            'smtp_user' => (string) getenv('SMTP_USER'),
+            'smtp_pass' => (string) getenv('SMTP_PASS'),
+            'smtp_crypto' => $crypto,
+            'smtp_timeout' => 15,
+            'mailtype' => 'html',
+            'charset' => 'utf-8',
+            'newline' => "\r\n",
+            'crlf' => "\r\n",
+            'wordwrap' => TRUE,
+        ));
+        $this->CI->email->from($from, $from_name);
+        $this->CI->email->to($to);
+        $this->CI->email->subject($subject);
+        $this->CI->email->message($html);
+        $this->CI->email->set_alt_message($text);
+
+        $ok = $this->CI->email->send(FALSE);
+        if (!$ok) {
+            log_message('error', 'Sekitar mail send failed for ' . $to . ': ' . strip_tags($this->CI->email->print_debugger(array('headers'))));
+        }
+        $this->CI->email->clear(TRUE);
+        return (bool) $ok;
+    }
+
+    /** Sends through the Brevo transactional email API when a key is set. */
+    private function send_brevo_api($to, $subject, $html, $text)
+    {
+        $key = trim((string) getenv('BREVO_API_KEY'));
+        if ($key === '') {
+            return FALSE;
+        }
+        $from = trim((string) (getenv('MAIL_FROM') ?: getenv('SMTP_USER')));
+        if ($from === '') {
+            log_message('error', 'Sekitar mail: BREVO_API_KEY is set but MAIL_FROM is empty.');
+            return FALSE;
+        }
+        $from_name = trim((string) (getenv('MAIL_FROM_NAME') ?: 'Byderr'));
+
+        $payload = json_encode(array(
+            'sender' => array('email' => $from, 'name' => $from_name),
+            'to' => array(array('email' => $to)),
+            'subject' => $subject,
+            'htmlContent' => $html,
+            'textContent' => $text,
+        ));
+
+        $ch = curl_init('https://api.brevo.com/v3/smtp/email');
+        curl_setopt_array($ch, array(
+            CURLOPT_POST => TRUE,
+            CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_RETURNTRANSFER => TRUE,
+            CURLOPT_TIMEOUT => 20,
+            // The authorized Brevo IP is the IPv4 address; prefer it over the
+            // (different) IPv6 egress address.
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_HTTPHEADER => array(
+                'accept: application/json',
+                'content-type: application/json',
+                'api-key: ' . $key,
+            ),
+        ));
+        $response = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+
+        if ($status >= 200 && $status < 300) {
+            return TRUE;
+        }
+        log_message('error', 'Sekitar mail Brevo API failed for ' . $to . ': HTTP ' . $status
+            . ' ' . ($error !== '' ? $error : substr((string) $response, 0, 500)));
+        return FALSE;
+    }
+
+    private function template($title, $intro, $action, $link, $outro)
+    {
+        $safe_title = html_escape($title);
+        $safe_intro = html_escape($intro);
+        $safe_action = html_escape($action);
+        $safe_link = html_escape($link);
+        $safe_outro = html_escape($outro);
+
+        return '<!doctype html><html lang="id"><head><meta charset="utf-8">'
+            . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<title>' . $safe_title . '</title></head>'
+            . '<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">'
+            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:28px 12px;">'
+            . '<tr><td align="center">'
+            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 10px 30px rgba(15,23,42,0.08);">'
+            . '<tr><td style="background:#1d4ed8;padding:22px 28px;">'
+            . '<span style="display:inline-block;width:34px;height:34px;border-radius:11px;background:#ffffff;color:#1d4ed8;font-weight:800;font-size:20px;line-height:34px;text-align:center;vertical-align:middle;margin-right:10px;">B</span>'
+            . '<span style="color:#ffffff;font-size:20px;font-weight:800;letter-spacing:-0.02em;vertical-align:middle;">Byderr</span>'
+            . '</td></tr>'
+            . '<tr><td style="padding:30px 28px 8px;">'
+            . '<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#0f172a;">' . $safe_title . '</h1>'
+            . '<p style="margin:0;font-size:15px;line-height:1.65;color:#334155;">' . $safe_intro . '</p>'
+            . '</td></tr>'
+            . '<tr><td style="padding:22px 28px 10px;">'
+            . '<a href="' . $safe_link . '" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:13px 24px;border-radius:12px;">' . $safe_action . '</a>'
+            . '</td></tr>'
+            . '<tr><td style="padding:8px 28px 30px;">'
+            . '<p style="margin:0;font-size:13px;line-height:1.6;color:#64748b;">' . $safe_outro . '</p>'
+            . '<p style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#94a3b8;word-break:break-all;">'
+            . 'Jika tombol tidak berfungsi, buka tautan ini:<br><a href="' . $safe_link . '" style="color:#1d4ed8;">' . $safe_link . '</a></p>'
+            . '</td></tr>'
+            . '</table>'
+            . '<p style="max-width:520px;margin:16px auto 0;font-size:11px;color:#94a3b8;text-align:center;">Email otomatis dari Byderr. Jangan balas email ini.</p>'
+            . '</td></tr></table></body></html>';
+    }
+
+    private function log_token($email, $purpose, $token, $ttl_seconds)
+    {
         $line = sprintf(
             "[%s] to=%s purpose=%s expires_in=%ss token=%s\n",
             gmdate('c'),
@@ -33,8 +202,7 @@ class Sek_mailer
         @chmod($path, 0600);
 
         if (ENVIRONMENT !== 'production') {
-            log_message('info', 'Sekitar mail queued for ' . $email . ' (' . $label . ').');
+            log_message('info', 'Sekitar mail logged for ' . $email . ' (' . $purpose . ').');
         }
-        return TRUE;
     }
 }

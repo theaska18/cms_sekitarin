@@ -49,6 +49,33 @@ class Pages extends CI_Controller
         return FALSE;
     }
 
+    /**
+     * Target of the verification email link. Consumes the single-use token and
+     * shows a small confirmation page; the app unlocks once /me reports
+     * email_verified (it refreshes when the app returns to the foreground).
+     */
+    public function verify_email()
+    {
+        $this->load->model('sek_user_model');
+        $token = trim((string) $this->input->get('token'));
+        $state = 'invalid';
+        if ($token !== '') {
+            $user_id = $this->sek_user_model->consume_token('verify_email', $token);
+            if ($user_id !== NULL) {
+                $this->sek_user_model->mark_email_verified($user_id);
+                $state = 'verified';
+            }
+        }
+        $this->render_page('verify_email', 'Verifikasi email', array('verify_state' => $state));
+    }
+
+    /** Target of the password reset email link. */
+    public function reset_password()
+    {
+        $token = trim((string) $this->input->get('token'));
+        $this->render_page('reset_password', 'Atur ulang password', array('reset_token' => $token));
+    }
+
     public function privacy()
     {
         $this->render_page('privacy', 'Privacy Policy');
@@ -81,7 +108,7 @@ class Pages extends CI_Controller
         $this->output->set_output('');
     }
 
-    private function render_page($page, $page_title)
+    private function render_page($page, $page_title, $extra = array())
     {
         $data = array(
             'web_name' => $this->web_name,
@@ -89,6 +116,9 @@ class Pages extends CI_Controller
             'current_page' => $page,
             'admin_user' => $this->admin_user,
         );
+        if (is_array($extra)) {
+            $data = array_merge($data, $extra);
+        }
 
         $this->load->view('pages/header', $data);
         $this->load->view('pages/' . $page, $data);

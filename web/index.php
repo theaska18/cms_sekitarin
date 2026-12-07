@@ -78,7 +78,9 @@
 		}
 	}
 	cms_load_env_file(__DIR__ . '/.env');
-	define('ENVIRONMENT', isset($_SERVER['CI_ENV']) ? $_SERVER['CI_ENV'] : 'development');
+	define('ENVIRONMENT', isset($_SERVER['CI_ENV'])
+		? $_SERVER['CI_ENV']
+		: (getenv('CI_ENV') ?: 'development'));
 
 /*
  *---------------------------------------------------------------
