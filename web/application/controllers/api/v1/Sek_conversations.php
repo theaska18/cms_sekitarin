@@ -401,7 +401,7 @@ class Sek_conversations extends Sek_api_base
             return;
         }
         $expires_in = isset($body['expires_in']) ? (int) $body['expires_in'] : 300;
-        $expires_in = max(60, min(3600, $expires_in));
+        $expires_in = max(60, min(28800, $expires_in));
         $expires_at = gmdate('Y-m-d H:i:s', time() + $expires_in);
         $accuracy = isset($body['accuracy_m']) ? (int) $body['accuracy_m'] : NULL;
         $this->sek_chat_model->live_location_upsert(
