@@ -84,7 +84,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#fitur">Fitur</a></li>
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#umkm">Untuk UMKM</a></li>
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#keamanan">Keamanan</a></li>
-                
+                <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="/contact">Kontak</a></li>
             </ul>
         </nav>
     </div>
@@ -336,6 +336,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <li><a class="transition hover:text-white" href="/terms">Syarat &amp; Ketentuan</a></li>
             <li><a class="transition hover:text-white" href="/refund">Pengembalian dana</a></li>
             <li><a class="transition hover:text-white" href="/product-policy">Kebijakan produk</a></li>
+            <li><a class="transition hover:text-white" href="/contact">Kontak</a></li>
         </ul></nav>
         <div class="md:text-right"><p>© <?php echo date('Y'); ?> <strong class="font-semibold text-white">PT Sekitarin Digital</strong>. Seluruh hak cipta dilindungi.</p><p class="mt-1 text-xs text-slate-500">Byderr adalah produk PT Sekitarin Digital.</p></div>
     </div>
