@@ -1,19 +1,17 @@
-<footer class="site-footer border-t border-white/10">
-    <div class="site-footer__inner mx-auto flex max-w-7xl flex-col gap-6 px-6 py-8 text-sm text-slate-400 md:flex-row md:items-center md:justify-between lg:px-8">
-        <a class="footer-link font-semibold tracking-wide text-white" href="/"><?php echo html_escape($web_name); ?></a>
-        <nav aria-label="Footer navigation">
-            <ul class="flex flex-wrap gap-x-6 gap-y-3">
-                <li><a class="footer-link" href="/">Beranda</a></li>
-                <li><a class="footer-link" href="/#fitur">Fitur</a></li>
-                <li><a class="footer-link" href="/#kelebihan">Kelebihan</a></li>
-                <li><a class="footer-link" href="/privacy">Kebijakan privasi</a></li>
-                <li><a class="footer-link" href="/terms">Syarat &amp; Ketentuan</a></li>
-                <li><a class="footer-link" href="/refund">Pengembalian dana</a></li>
-                <li><a class="footer-link" href="/product-policy">Kebijakan produk</a></li>
-                <li><a class="footer-link" href="/contact">Kontak</a></li>
-            </ul>
-        </nav>
-        <p>© <?php echo date('Y'); ?> <?php echo html_escape($web_name); ?></p>
+<footer class="border-t border-white/10">
+    <div class="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-7 text-sm text-slate-400 sm:px-8 md:flex-row md:items-center md:justify-between">
+        <div class="flex items-center gap-2"><img src="/assets/brand_app_icon.png?v=2" alt="" class="h-7 w-7 rounded-lg"><span class="font-semibold text-white"><?php echo html_escape($web_name); ?></span></div>
+        <nav aria-label="Footer"><ul class="flex flex-wrap gap-x-6 gap-y-2">
+            <li><a class="transition hover:text-white" href="/">Beranda</a></li>
+            <li><a class="transition hover:text-white" href="/features">Fitur</a></li>
+            <li><a class="transition hover:text-white" href="/about">Tentang</a></li>
+            <li><a class="transition hover:text-white" href="/contact">Kontak</a></li>
+            <li><a class="transition hover:text-white" href="/privacy">Kebijakan privasi</a></li>
+            <li><a class="transition hover:text-white" href="/terms">Syarat &amp; Ketentuan</a></li>
+            <li><a class="transition hover:text-white" href="/refund">Pengembalian dana</a></li>
+            <li><a class="transition hover:text-white" href="/product-policy">Kebijakan produk</a></li>
+        </ul></nav>
+        <div class="md:text-right"><p>© <?php echo date('Y'); ?> <strong class="font-semibold text-white">PT Sekitarin Digital</strong>.</p><p class="mt-1 text-xs text-slate-500"><?php echo html_escape($web_name); ?> adalah produk PT Sekitarin Digital.</p></div>
     </div>
 </footer>
 <script>

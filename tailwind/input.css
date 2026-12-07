@@ -97,8 +97,8 @@
     }
 
     .page-hero {
-        background-color: #0b1123;
-        background-image: radial-gradient(ellipse at 15% 5%, rgba(34, 211, 238, 0.12), transparent 48%), linear-gradient(135deg, #0b1123 0%, #10152a 55%, #141027 100%);
+        background-color: #04110e;
+        background-image: radial-gradient(ellipse at 15% 5%, rgba(16, 185, 129, 0.12), transparent 48%), linear-gradient(135deg, #04110e 0%, #061a14 55%, #04110e 100%);
     }
 
     .feature-card,

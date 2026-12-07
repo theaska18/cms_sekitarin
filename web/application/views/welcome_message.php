@@ -81,7 +81,7 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
             <ul class="flex flex-col gap-1 text-sm md:flex-row md:items-center md:gap-1">
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-emerald-300" href="/">Beranda</a></li>
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#aplikasi">Aplikasi</a></li>
-                <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#fitur">Fitur</a></li>
+                <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="/features">Fitur</a></li>
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#umkm">Untuk UMKM</a></li>
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="#keamanan">Keamanan</a></li>
                 <li><a class="block rounded-lg px-3 py-2 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white" href="/contact">Kontak</a></li>
@@ -330,7 +330,8 @@ $app_size_label = $app_size > 0 ? number_format($app_size / 1048576, 1, ',', '.'
         <nav aria-label="Footer"><ul class="flex flex-wrap gap-x-6 gap-y-2">
             <li><a class="transition hover:text-white" href="/">Beranda</a></li>
             <li><a class="transition hover:text-white" href="#aplikasi">Aplikasi</a></li>
-            <li><a class="transition hover:text-white" href="#fitur">Fitur</a></li>
+            <li><a class="transition hover:text-white" href="/features">Fitur</a></li>
+            <li><a class="transition hover:text-white" href="/about">Tentang</a></li>
             <li><a class="transition hover:text-white" href="#umkm">UMKM</a></li>
             <li><a class="transition hover:text-white" href="/privacy">Kebijakan privasi</a></li>
             <li><a class="transition hover:text-white" href="/terms">Syarat &amp; Ketentuan</a></li>
