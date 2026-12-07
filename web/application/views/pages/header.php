@@ -5,7 +5,6 @@ $nav_items = array(
     array('label' => 'Kelebihan', 'url' => '/#kelebihan', 'page' => 'about'),
     array('label' => 'Privasi', 'url' => '/privacy', 'page' => 'privacy'),
     array('label' => 'Kontak', 'url' => '/contact', 'page' => 'contact'),
-    array('label' => $admin_user !== NULL ? $admin_user['display_name'] : 'Login', 'url' => $admin_user !== NULL ? '/admin' : '/login', 'page' => $admin_user !== NULL ? 'admin' : 'login'),
 );
 ?>
 <!doctype html>

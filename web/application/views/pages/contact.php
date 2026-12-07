@@ -18,14 +18,7 @@ $turnstile_key = isset($turnstile_site_key) ? (string) $turnstile_site_key : '';
 
     <section class="mx-auto grid max-w-7xl gap-10 px-6 py-14 sm:py-16 lg:grid-cols-[.9fr_1.1fr] lg:gap-16 lg:px-8">
         <div>
-            <h2 class="text-2xl font-semibold tracking-tight">Sebelum mengirim</h2>
-            <ul class="mt-5 space-y-4 text-sm leading-6 text-slate-300">
-                <li><strong class="text-white">Akun &amp; verifikasi:</strong> sertakan email akun yang dipakai agar kami bisa memeriksa.</li>
-                <li><strong class="text-white">Order &amp; pembayaran:</strong> sebutkan ID order atau waktu transaksi bila ada.</li>
-                <li><strong class="text-white">Privasi:</strong> jangan kirim password, PIN, atau dokumen identitas lewat formulir ini.</li>
-            </ul>
-
-            <div class="mt-8 rounded-2xl border border-white/10 bg-white/5 p-5">
+            <div class="rounded-2xl border border-white/10 bg-white/5 p-5">
                 <p class="text-xs font-semibold uppercase tracking-[.18em] text-slate-400">Email</p>
                 <a href="mailto:aska.development@gmail.com" class="mt-2 inline-block text-lg font-semibold text-sky-300 hover:text-white">aska.development@gmail.com</a>
                 <p class="mt-3 text-xs leading-5 text-slate-400">Balasan biasanya dalam 1–2 hari kerja. Untuk masalah keamanan akun, tulis “Keamanan” pada subjek.</p>

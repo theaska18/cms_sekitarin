@@ -11,7 +11,6 @@
                 <li><a class="footer-link" href="/refund">Pengembalian dana</a></li>
                 <li><a class="footer-link" href="/product-policy">Kebijakan produk</a></li>
                 <li><a class="footer-link" href="/contact">Kontak</a></li>
-                <li><a class="footer-link" href="<?php echo $admin_user !== NULL ? '/admin' : '/login'; ?>"><?php echo $admin_user !== NULL ? html_escape($admin_user['display_name']) : 'Login'; ?></a></li>
             </ul>
         </nav>
         <p>© <?php echo date('Y'); ?> <?php echo html_escape($web_name); ?></p>
