@@ -13,10 +13,11 @@ penting. Aturan kerja utama tetap ada di [`AGENTS.md`](../AGENTS.md).
   `home_repair_service`) ditambahkan lewat
   `20261207170000_sekitar_jasa_panggilan.sql`.
 - Katalog barang/jasa (2026-12-07): `sek_service` mendapat `track_stock`,
-  `stock_quantity`, `stock_min`, `min_order`, dan `image_media_id`; media purpose
+  `stock_quantity`, `stock_min`, `min_order`, `discount_price`, dan `image_media_id`; media purpose
   `service` dapat diunggah dan dibaca pengguna login. Migration
   `20261207150000_sekitar_service_stock_image.sql` dan
-  `20261207160000_sekitar_service_min_stock.sql`.
+  `20261207160000_sekitar_service_min_stock.sql` dan
+  `20261207180000_sekitar_service_discount.sql`.
 - Halaman publik **Kontak** (2026-12-07): formulir `/contact` menyimpan pesan ke
   `sek_contact_message` dengan honeypot, rate limit 3 pesan/10 menit per IP,
   captcha slide-puzzle bawaan (PNG dibuat di server, posisi target di sesi, sekali pakai, toleransi 7 px), dan

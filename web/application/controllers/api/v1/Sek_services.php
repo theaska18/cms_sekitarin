@@ -108,6 +108,20 @@ class Sek_services extends Sek_api_base
             }
             $fields['kind'] = $kind;
         }
+        if (array_key_exists('discount_price', $body)) {
+            $raw = $body['discount_price'];
+            if ($raw === NULL || $raw === '' || (is_numeric($raw) && (float) $raw <= 0)) {
+                $fields['discount_price'] = NULL;
+            } elseif (!is_numeric($raw)) {
+                return 'Harga diskon tidak valid.';
+            } else {
+                $discount = round((float) $raw, 2);
+                if (isset($fields['price']) && $discount >= (float) $fields['price']) {
+                    return 'Harga diskon harus lebih kecil dari harga asli.';
+                }
+                $fields['discount_price'] = $discount;
+            }
+        }
         foreach (array('description' => 500, 'unit' => 20) as $key => $max) {
             if (array_key_exists($key, $body)) {
                 $value = trim((string) $body[$key]);
@@ -190,6 +204,8 @@ class Sek_services extends Sek_api_base
             'name' => (string) $service['name'],
             'description' => $service['description'],
             'price' => (float) $service['price'],
+            'discount_price' => $service['discount_price'] !== NULL
+                ? (float) $service['discount_price'] : NULL,
             'currency' => (string) $service['currency'],
             'unit' => (string) $service['unit'],
             'kind' => (string) $service['kind'],

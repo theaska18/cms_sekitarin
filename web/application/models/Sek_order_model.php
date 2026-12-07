@@ -31,6 +31,8 @@ class Sek_order_model extends CI_Model
             'name' => (string) $data['name'],
             'description' => isset($data['description']) ? $data['description'] : NULL,
             'price' => round((float) $data['price'], 2),
+            'discount_price' => isset($data['discount_price'])
+                ? round((float) $data['discount_price'], 2) : NULL,
             'currency' => isset($data['currency']) ? strtoupper((string) $data['currency']) : 'IDR',
             'unit' => isset($data['unit']) ? (string) $data['unit'] : 'item',
             'kind' => (string) $data['kind'],
