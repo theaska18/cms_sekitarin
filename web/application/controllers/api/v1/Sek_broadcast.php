@@ -276,6 +276,43 @@ class Sek_broadcast extends Sek_api_base
         $this->api_response->json(array('job' => $this->payload($job)), 201);
     }
 
+    /** POST /broadcast/{id}/rate — requester rates a completed job. */
+    public function rate($job_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $job = $this->job($job_id);
+        if ($job === NULL) {
+            return;
+        }
+        if ((int) $job['requester_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat menilai.', 403);
+            return;
+        }
+        if ((string) $job['status'] !== 'selesai') {
+            $this->api_response->error('unprocessable', 'Order belum selesai.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $rating = (int) ($body['rating'] ?? 0);
+        if ($rating < 1 || $rating > 5) {
+            $this->api_response->error('validation_error', 'Rating 1–5.', 422);
+            return;
+        }
+        $note = isset($body['body']) ? trim((string) $body['body']) : '';
+        $this->db->where('job_id', (int) $job_id)->update('sek_broadcast_job', array(
+            'rating' => $rating,
+            'rating_body' => $note !== '' ? mb_substr($note, 0, 500) : NULL,
+            'rated_at' => gmdate('Y-m-d H:i:s'),
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        $this->api_response->ok(array('job' => $this->payload($this->job($job_id))));
+    }
+
     /** POST /broadcast/{id}/cancel — the requester stops the search. */
     public function cancel($job_id = 0)
     {
@@ -756,6 +793,8 @@ class Sek_broadcast extends Sek_api_base
             'driver_account_id' => $job['driver_account_id'] !== NULL ? (int) $job['driver_account_id'] : NULL,
             'picked_at' => $job['picked_at'] !== NULL ? $this->utc($job['picked_at']) : NULL,
             'completed_at' => $job['completed_at'] !== NULL ? $this->utc($job['completed_at']) : NULL,
+            'rating' => isset($job['rating']) && $job['rating'] !== NULL ? (int) $job['rating'] : NULL,
+            'rating_body' => isset($job['rating_body']) ? $job['rating_body'] : NULL,
             'created_at' => $this->utc($job['created_at']),
         );
     }
