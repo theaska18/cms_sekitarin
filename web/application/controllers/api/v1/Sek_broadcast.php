@@ -506,6 +506,14 @@ class Sek_broadcast extends Sek_api_base
         }
         $user_id = (int) $this->api_auth->user_id();
         $now = gmdate('Y-m-d H:i:s');
+        $current = $this->job($job_id);
+        if (is_array($current)
+            && in_array((string) $current['status'], $this->active_statuses, TRUE)
+            && (int) $current['driver_user_id'] === $user_id) {
+            // Idempotent: repeated taps after a successful accept.
+            $this->api_response->ok(array('job' => $this->payload($current)));
+            return;
+        }
         $busy = $this->db->where('driver_account_id', (int) $account['account_id'])
             ->where_in('status', $this->active_statuses)
             ->count_all_results('sek_broadcast_job');
