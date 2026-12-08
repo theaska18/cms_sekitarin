@@ -124,7 +124,7 @@ class Sek_broadcast extends Sek_api_base
             'price' => $price,
             'currency_code' => 'IDR',
             'status' => 'mencari',
-            'expires_at' => gmdate('Y-m-d H:i:s', time() + 180),
+            'expires_at' => gmdate('Y-m-d H:i:s', time() + 600),
             'created_at' => $now,
             'updated_at' => $now,
         ));
@@ -207,7 +207,7 @@ class Sek_broadcast extends Sek_api_base
             'price' => (float) ($order['delivery_fee'] ?? 0),
             'currency_code' => (string) ($order['currency'] ?? 'IDR'),
             'status' => 'mencari',
-            'expires_at' => gmdate('Y-m-d H:i:s', time() + 180),
+            'expires_at' => gmdate('Y-m-d H:i:s', time() + 600),
             'created_at' => $now,
             'updated_at' => $now,
         ));
@@ -274,7 +274,7 @@ class Sek_broadcast extends Sek_api_base
              SET status = ?, held_by_user_id = NULL, held_by_account_id = NULL,
                  hold_expires_at = NULL, expires_at = ?, updated_at = ?
              WHERE job_id = ? AND status = ? AND held_by_user_id = ?',
-            array('mencari', gmdate('Y-m-d H:i:s', time() + 180), $now,
+            array('mencari', gmdate('Y-m-d H:i:s', time() + 600), $now,
                 (int) $job_id, 'ditahan', $user_id)
         );
         if ($this->db->affected_rows() < 1) {
