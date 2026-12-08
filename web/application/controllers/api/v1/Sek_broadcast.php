@@ -38,6 +38,12 @@ class Sek_broadcast extends Sek_api_base
         $jobs = $this->db->get('sek_broadcast_job')->result_array();
         $driver = $this->driver_account();
         if ($driver !== NULL) {
+            $account_type = (string) $driver['type_code'];
+            $jobs = array_values(array_filter($jobs, function ($job) use ($account_type) {
+                return in_array($account_type, $this->types_for_job($job), TRUE);
+            }));
+        }
+        if ($driver !== NULL) {
             $point = $this->seek_location((int) $driver['account_id']);
             if (is_array($point)) {
                 $jobs = array_values(array_filter($jobs, function ($job) use ($point) {
@@ -434,6 +440,14 @@ class Sek_broadcast extends Sek_api_base
         }
         $user_id = (int) $this->api_auth->user_id();
         $now = gmdate('Y-m-d H:i:s');
+        $holdJob = $this->job($job_id);
+        if (!is_array($holdJob)) {
+            return;
+        }
+        if (!in_array((string) $account['type_code'], $this->types_for_job($holdJob), TRUE)) {
+            $this->api_response->error('vehicle_mismatch', 'Tawaran ini untuk jenis kendaraan lain.', 409);
+            return;
+        }
         $existing = $this->db->where('status', 'ditahan')
             ->where('held_by_user_id', $user_id)
             ->where('hold_expires_at >', $now)
@@ -513,6 +527,14 @@ class Sek_broadcast extends Sek_api_base
             && (int) $current['driver_user_id'] === $user_id) {
             // Idempotent: repeated taps after a successful accept.
             $this->api_response->ok(array('job' => $this->payload($current)));
+            return;
+        }
+        if (!is_array($current)) {
+            $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
+            return;
+        }
+        if (!in_array((string) $account['type_code'], $this->types_for_job($current), TRUE)) {
+            $this->api_response->error('vehicle_mismatch', 'Tawaran ini untuk jenis kendaraan lain.', 409);
             return;
         }
         $busy = $this->db->where('driver_account_id', (int) $account['account_id'])
@@ -606,29 +628,32 @@ class Sek_broadcast extends Sek_api_base
     /** Candidate drivers get a WS event and a push for a new broadcast. */
     private function fan_out($job)
     {
+        $fan_types = $this->types_for_job($job);
+        $type_ph = implode(',', array_fill(0, count($fan_types), '?'));
+        $fan_params = array_merge(
+            array((float) $job['pickup_lng'], (float) $job['pickup_lat']),
+            $fan_types,
+            array('active', (int) $job['requester_user_id'],
+                (float) $job['pickup_lng'], (float) $job['pickup_lat'])
+        );
         $rows = $this->db->query(
             'SELECT DISTINCT a.user_id,
                     ST_Distance_Sphere(l.location, ST_SRID(POINT(?, ?), 4326)) AS distance_m
              FROM sek_account a
              INNER JOIN sek_account_location l ON l.account_id = a.account_id
-             WHERE a.type_code IN (?, ?, ?)
+             WHERE a.type_code IN (' . $type_ph . ')
                AND a.status = ?
                AND a.is_active = 1
                AND a.user_id <> ?
                AND ST_Distance_Sphere(l.location, ST_SRID(POINT(?, ?), 4326)) <= 15000
              ORDER BY distance_m ASC
              LIMIT 80',
-            array(
-                (float) $job['pickup_lng'], (float) $job['pickup_lat'],
-                'driver_mobil', 'driver_motor', 'kurir_makanan',
-                'active', (int) $job['requester_user_id'],
-                (float) $job['pickup_lng'], (float) $job['pickup_lat'],
-            )
+            $fan_params
         )->result_array();
         if (!$rows) {
             $rows = $this->db->select('DISTINCT a.user_id', FALSE)
                 ->from('sek_account a')
-                ->where_in('a.type_code', $this->driver_types)
+                ->where_in('a.type_code', $fan_types)
                 ->where('a.status', 'active')
                 ->where('a.is_active', 1)
                 ->where('a.user_id !=', (int) $job['requester_user_id'])
@@ -806,6 +831,23 @@ class Sek_broadcast extends Sek_api_base
             return array('lat' => (float) $row['lat'], 'lng' => (float) $row['lng']);
         }
         return NULL;
+    }
+
+    /** Account types allowed to take a job (vehicle must match). */
+    private function types_for_job($job)
+    {
+        $kind = (string) ($job['kind'] ?? 'ride');
+        $vehicle = strtolower((string) ($job['vehicle'] ?? 'motor'));
+        if ($kind === 'delivery') {
+            return array('kurir_makanan', 'driver_motor');
+        }
+        if ($vehicle === 'mobil') {
+            return array('driver_mobil');
+        }
+        if ($vehicle === 'kurir') {
+            return array('kurir_makanan');
+        }
+        return array('driver_motor');
     }
 
     private function haversine_m($lat1, $lng1, $lat2, $lng2)
