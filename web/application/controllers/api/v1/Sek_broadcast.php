@@ -427,6 +427,7 @@ class Sek_broadcast extends Sek_api_base
             return;
         }
         $job = $this->job($job_id);
+        $this->ensure_conversation($job);
         $this->notify_requester($job, 'broadcast_accepted');
         $this->api_response->ok(array('job' => $this->payload($job)));
     }
@@ -533,6 +534,56 @@ class Sek_broadcast extends Sek_api_base
         }
     }
 
+    /**
+     * Creates the direct chat (requester personal account <-> driver account)
+     * and posts the order summary, so an accepted job behaves like a chat order.
+     */
+    private function ensure_conversation($job)
+    {
+        if (!is_array($job) || empty($job['requester_account_id']) || empty($job['driver_account_id'])) {
+            return NULL;
+        }
+        $this->load->model('sek_chat_model');
+        $model = $this->sek_chat_model;
+        $conversation = $model->find_direct_accounts(
+            (int) $job['requester_account_id'],
+            (int) $job['driver_account_id']
+        );
+        if (!is_array($conversation)) {
+            $conversation_id = $model->create_conversation(
+                'direct',
+                (int) $job['requester_user_id'],
+                NULL,
+                array((int) $job['driver_user_id']),
+                (int) $job['requester_account_id'],
+                (int) $job['driver_account_id']
+            );
+            if (!$conversation_id) {
+                return NULL;
+            }
+            $conversation = $model->find_direct_accounts(
+                (int) $job['requester_account_id'],
+                (int) $job['driver_account_id']
+            );
+            if (!is_array($conversation)) {
+                return NULL;
+            }
+            $price = $job['price'] !== NULL
+                ? ' · Rp' . number_format((float) $job['price'], 0, ',', '.')
+                : '';
+            $summary = 'Order driver otomatis: '
+                . trim((string) $job['pickup_label']) . ' → '
+                . trim((string) $job['drop_label']) . $price;
+            $model->create_message(
+                (int) $conversation['conversation_id'],
+                (int) $job['driver_user_id'],
+                (int) $job['driver_account_id'],
+                array('type' => 'text', 'body' => $summary)
+            );
+        }
+        return (int) $conversation['conversation_id'];
+    }
+
     private function notify_requester($job, $event)
     {
         if (!is_array($job)) {
@@ -554,8 +605,8 @@ class Sek_broadcast extends Sek_api_base
             'broadcast_cancel' => 'Order dibatalkan.',
         );
         if (isset($notify[$event])) {
-            $this->CI->load->library('sek_notifier');
-            $this->CI->sek_notifier->notify_user(
+            $this->load->library('sek_notifier');
+            $this->sek_notifier->notify_user(
                 (int) $job['requester_user_id'],
                 'order_status',
                 'Order driver otomatis',
