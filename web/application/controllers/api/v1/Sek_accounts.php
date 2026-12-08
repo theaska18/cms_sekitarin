@@ -324,6 +324,20 @@ class Sek_accounts extends Sek_api_base
         } elseif ((string) $type['type_code'] === 'personal') {
             $errors['type_code'] = 'Akun personal dibuat otomatis saat registrasi.';
         }
+        if (!isset($errors['type_code']) && is_array($type)) {
+            $type_code = (string) $type['type_code'];
+            $is_driver_type = strpos($type_code, 'driver_') === 0
+                || in_array($type_code, array('kurir_makanan', 'kurir', 'courier'), TRUE);
+            if ($is_driver_type) {
+                $owned = $this->db->where('user_id', (int) $this->api_auth->user_id())
+                    ->where('type_code', $type_code)
+                    ->where('status', 'active')
+                    ->count_all_results('sek_account');
+                if ($owned > 0) {
+                    $errors['type_code'] = 'Anda sudah memiliki bisnis dengan tipe ini.';
+                }
+            }
+        }
 
         $handle = isset($body['handle']) ? strtolower(trim((string) $body['handle'])) : '';
         if ($handle !== '' && !preg_match('/^[a-z0-9._]{3,40}$/', $handle)) {
