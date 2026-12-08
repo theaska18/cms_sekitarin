@@ -629,7 +629,7 @@ class Sek_broadcast extends Sek_api_base
             (int) $job['driver_account_id']
         );
         if (!is_array($conversation)) {
-            $conversation_id = $model->create_conversation(
+            $model->create_conversation(
                 'direct',
                 (int) $job['requester_user_id'],
                 NULL,
@@ -637,38 +637,31 @@ class Sek_broadcast extends Sek_api_base
                 (int) $job['requester_account_id'],
                 (int) $job['driver_account_id']
             );
-            if (!$conversation_id) {
-                return NULL;
-            }
             $conversation = $model->find_direct_accounts(
                 (int) $job['requester_account_id'],
                 (int) $job['driver_account_id']
             );
-            if (!is_array($conversation)) {
-                return NULL;
-            }
-            $price = $job['price'] !== NULL
-                ? ' · Rp' . number_format((float) $job['price'], 0, ',', '.')
-                : '';
-            $summary = 'Order driver otomatis: '
-                . trim((string) $job['pickup_label']) . ' → '
-                . trim((string) $job['drop_label']) . $price;
-            $model->create_message(
-                (int) $conversation['conversation_id'],
-                (int) $job['driver_user_id'],
-                (int) $job['driver_account_id'],
-                array(
-                    'type' => 'broadcast_order',
-                    'body' => json_encode(array(
-                        'job_id' => (int) $job['job_id'],
-                        'pickup' => (string) $job['pickup_label'],
-                        'drop' => (string) $job['drop_label'],
-                        'price' => $job['price'] !== NULL ? (float) $job['price'] : 0,
-                        'status' => (string) $job['status'],
-                    ), JSON_UNESCAPED_UNICODE),
-                )
-            );
         }
+        if (!is_array($conversation)) {
+            return NULL;
+        }
+        // Always post the order card, including when the chat already existed
+        // (e.g. the driver chatted before accepting).
+        $model->create_message(
+            (int) $conversation['conversation_id'],
+            (int) $job['driver_user_id'],
+            (int) $job['driver_account_id'],
+            array(
+                'type' => 'broadcast_order',
+                'body' => json_encode(array(
+                    'job_id' => (int) $job['job_id'],
+                    'pickup' => (string) $job['pickup_label'],
+                    'drop' => (string) $job['drop_label'],
+                    'price' => $job['price'] !== NULL ? (float) $job['price'] : 0,
+                    'status' => (string) $job['status'],
+                ), JSON_UNESCAPED_UNICODE),
+            )
+        );
         return (int) $conversation['conversation_id'];
     }
 
