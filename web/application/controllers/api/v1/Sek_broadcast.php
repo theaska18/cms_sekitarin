@@ -711,6 +711,13 @@ class Sek_broadcast extends Sek_api_base
             'broadcast.updated',
             $payload
         );
+        if (!empty($job['driver_user_id'])) {
+            $this->sek_realtime->publish_user(
+                (int) $job['driver_user_id'],
+                'broadcast.updated',
+                $payload
+            );
+        }
         $notify = array(
             'broadcast_accepted' => 'Driver menerima order Anda.',
             'broadcast_to_pickup' => 'Driver menuju titik jemput.',
