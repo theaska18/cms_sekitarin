@@ -914,6 +914,19 @@ class Sek_broadcast extends Sek_api_base
                 $driver_lng = (float) $point['lng'];
             }
         }
+        $driver = NULL;
+        if (!empty($job['driver_account_id'])) {
+            $dacc = $this->sek_account_model->find((int) $job['driver_account_id']);
+            if (is_array($dacc)) {
+                $driver = array(
+                    'account_id' => (int) $dacc['account_id'],
+                    'display_name' => (string) $dacc['display_name'],
+                    'handle' => (string) $dacc['handle'],
+                    'avatar_media_id' => $dacc['avatar_media_id'] !== NULL ? (int) $dacc['avatar_media_id'] : NULL,
+                    'type_code' => (string) $dacc['type_code'],
+                );
+            }
+        }
         $driver_name = NULL;
         if (!empty($job['driver_user_id'])) {
             $driver = $this->sek_user_model->find((int) $job['driver_user_id']);
@@ -948,6 +961,7 @@ class Sek_broadcast extends Sek_api_base
             'expires_at' => $this->utc($job['expires_at']),
             'is_mine' => (int) $job['driver_user_id'] === (int) $this->api_auth->user_id(),
             'driver_name' => $driver_name,
+            'driver' => $driver,
             'driver_lat' => $driver_lat,
             'driver_lng' => $driver_lng,
             'driver_account_id' => $job['driver_account_id'] !== NULL ? (int) $job['driver_account_id'] : NULL,
