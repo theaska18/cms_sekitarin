@@ -978,3 +978,8 @@ kembalikan permission cache/log ke `www-data`.
   lewat `POST /orders/{id}/courier` yang membuat `sek_broadcast_job` (kind
   `delivery`, `order_id`, harga = ongkir) lalu fan-out WS/push ke driver.
   Payload order menyertakan `courier` (status, driver, harga).
+
+- Provider dapat menolak order `pending` lewat `POST /orders/{id}/reject`
+  dengan `reason_code` (`out_of_stock`, `closed`, `busy`, `too_far`, `other`):
+  status `cancelled`, `cancel_code` disimpan, stok dikembalikan, dan pemesan
+  menerima notifikasi `order_cancelled` yang diterjemahkan dari kode.

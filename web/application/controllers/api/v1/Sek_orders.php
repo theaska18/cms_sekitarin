@@ -126,6 +126,69 @@ class Sek_orders extends Sek_api_base
         $this->transition($order, 'completed', array('accepted', 'in_progress', 'delivering'), 'Order selesai.');
     }
 
+    /** Provider rejects a pending order with a localisable reason code. */
+    public function reject($order_id = 0)
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $order = $this->provider_action_order((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if ((string) $order['status'] !== 'pending') {
+            $this->api_response->error('unprocessable', 'Order ini sudah diproses.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $code = isset($body['reason_code']) ? strtolower(trim((string) $body['reason_code'])) : 'other';
+        $allowed = array('out_of_stock', 'closed', 'busy', 'too_far', 'other');
+        if (!in_array($code, $allowed, TRUE)) {
+            $code = 'other';
+        }
+        $note = isset($body['reason']) ? trim((string) $body['reason']) : '';
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('order_id', (int) $order_id)
+            ->where('status', 'pending')
+            ->update('sek_order', array(
+                'status' => 'cancelled',
+                'cancel_code' => $code,
+                'updated_at' => $now,
+            ));
+        if ($this->db->affected_rows() < 1) {
+            $this->api_response->error('unprocessable', 'Order sudah diproses.', 422);
+            return;
+        }
+        $this->db->insert('sek_order_event', array(
+            'order_id' => (int) $order_id,
+            'status' => 'cancelled',
+            'actor_user_id' => (int) $this->api_auth->user_id(),
+            'note' => $note !== '' ? mb_substr($note, 0, 255) : 'Ditolak oleh penyedia.',
+            'created_at' => $now,
+        ));
+        $this->restock_order((int) $order_id);
+        $this->load->library('sek_notifier');
+        $this->sek_notifier->notify_user(
+            (int) $order['customer_user_id'],
+            'order_cancelled',
+            'Order ditolak',
+            'Order ' . (string) $order['code'] . ' ditolak oleh penyedia.',
+            array(
+                'order_id' => (int) $order_id,
+                'status' => 'cancelled',
+                'reject_code' => $code,
+            )
+        );
+        $fresh = $this->sek_order_model->find_order((int) $order_id);
+        $this->api_response->ok(array('order' => $this->order_payload($fresh)));
+    }
+
     public function cancel($order_id = 0)
     {
         if (!$this->require_method('POST')) {
@@ -152,6 +215,11 @@ class Sek_orders extends Sek_api_base
             return;
         }
         $this->transition($order, 'cancelled', array('pending', 'accepted'), $reason !== '' ? $reason : 'Dibatalkan.');
+        $this->restock_order((int) $order_id);
+    }
+
+    private function restock_order($order_id)
+    {
         $grouped = $this->sek_order_model->items_for(array((int) $order_id));
         foreach (isset($grouped[(int) $order_id]) ? $grouped[(int) $order_id] : array() as $item) {
             if (empty($item['service_id'])) {
@@ -584,6 +652,7 @@ class Sek_orders extends Sek_api_base
             'total' => (float) $order['total'],
             'currency' => (string) $order['currency'],
             'notes' => $order['notes'],
+            'cancel_code' => isset($order['cancel_code']) ? $order['cancel_code'] : NULL,
             'items' => $items,
             'provider' => array(
                 'account_id' => (int) $order['provider_account_id'],

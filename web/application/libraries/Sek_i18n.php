@@ -34,6 +34,7 @@ class Sek_i18n
         'Data verifikasi dihapus' => 'Verification data deleted',
         'Verifikasi bisnis disetujui' => 'Business verification approved',
         'Verifikasi bisnis ditolak' => 'Business verification rejected',
+        'Order ditolak' => 'Order rejected',
     );
 
     private $bodies = array(
@@ -87,6 +88,15 @@ class Sek_i18n
         'plate_unreadable' => 'The vehicle plate is not readable in the photo.',
         'selfie_mismatch' => 'The selfie does not match the identity photo.',
         'other' => 'Your verification was rejected. Please review your data.',
+    );
+
+    private $order_reasons = array(
+        'out_of_stock' => 'The shop is out of stock for this order.',
+        'closed' => 'The shop is closed right now.',
+        'busy' => 'The shop is too busy to accept the order.',
+        'too_far' => 'The delivery address is too far.',
+        'timeout' => 'The order was not confirmed within 3 minutes.',
+        'other' => 'The shop rejected the order.',
     );
 
     public function reason($lang, $code)
@@ -171,9 +181,16 @@ class Sek_i18n
         $title = trim((string) $title);
         $body = trim((string) $body);
         if (is_array($data) && isset($data['reject_code'])) {
-            $reason = $this->reason($lang, $data['reject_code']);
-            if ($reason !== NULL) {
-                $body = $reason;
+            $code = (string) $data['reject_code'];
+            if ($type === 'order_cancelled' && isset($this->order_reasons[$code])) {
+                if ($this->target($lang) !== 'id') {
+                    $body = $this->order_reasons[$code];
+                }
+            } else {
+                $reason = $this->reason($lang, $code);
+                if ($reason !== NULL) {
+                    $body = $reason;
+                }
             }
         }
         if (isset($this->titles[$title])) {
