@@ -774,6 +774,9 @@ class Sek_orders extends Sek_api_base
                 'order_id' => (int) $order['order_id'],
                 'code' => (string) $order['code'],
                 'status' => (string) $order['status'],
+                'kind' => $type === 'order_new' ? 'marketplace_order' : 'marketplace_order_update',
+                'provider_account_id' => (int) $order['provider_account_id'],
+                'order_label' => (string) $order['customer_name'],
             ));
         }
     }

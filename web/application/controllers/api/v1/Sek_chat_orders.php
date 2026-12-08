@@ -23,9 +23,12 @@ class Sek_chat_orders extends Sek_api_base
             return;
         }
         $driver_id = (int) ($body['driver_account_id'] ?? 0);
-        $driver = $this->sek_account_model->find($driver_id);
-        if (!is_array($driver) || (string) $driver['status'] !== 'active'
-            || !$this->is_driver_type((string) $driver['type_code'])) {
+        // Broadcast orders have no target driver; the estimate still works
+        // using a generic vehicle and the requester's currency.
+        $driver = $driver_id > 0 ? $this->sek_account_model->find($driver_id) : NULL;
+        if ($driver_id > 0 && (!is_array($driver)
+            || (string) $driver['status'] !== 'active'
+            || !$this->is_driver_type((string) $driver['type_code']))) {
             $this->api_response->error('validation_error', 'Akun driver tidak valid.', 422);
             return;
         }
@@ -52,10 +55,14 @@ class Sek_chat_orders extends Sek_api_base
             'end_lng' => $end_lng,
             'distance_m' => $distance_m,
             'duration_s' => $duration_s,
-            'vehicle' => strpos((string) $driver['type_code'], 'mobil') !== FALSE
-                ? 'mobil'
-                : ((string) $driver['type_code'] === 'courier' ? 'kurir' : 'motor'),
-            'currency' => (string) ($driver['currency_code'] ?? 'IDR'),
+            'vehicle' => is_array($driver)
+                ? (strpos((string) $driver['type_code'], 'mobil') !== FALSE
+                    ? 'mobil'
+                    : ((string) $driver['type_code'] === 'courier' ? 'kurir' : 'motor'))
+                : 'motor',
+            'currency' => is_array($driver)
+                ? (string) ($driver['currency_code'] ?? 'IDR')
+                : 'IDR',
         ));
         $this->api_response->ok(array('estimate' => $estimate));
     }
