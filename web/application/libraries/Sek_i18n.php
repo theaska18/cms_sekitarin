@@ -74,6 +74,30 @@ class Sek_i18n
         'comment_reply' => array('id' => 'mengomentari komentar anda', 'en' => 'commented on your comment'),
     );
 
+    /** Verification rejection codes => English explanation. */
+    private $reasons = array(
+        'blurry' => 'The photo is unclear. Upload a brighter document photo and selfie.',
+        'mismatch' => 'The identity number and name do not match the document.',
+        'not_owner' => 'The selfie does not show the owner of the identity document.',
+        'duplicate' => 'This identity number is already registered to another account.',
+        'ai_rejected' => 'The documents could not be verified automatically. Review your data and photos, then submit again.',
+        'consent_withdrawn' => 'You withdrew consent and your verification data has been deleted.',
+        'revoked' => 'Your identity verification was revoked.',
+        'vehicle_missing' => 'The vehicle registration and vehicle photo are required.',
+        'plate_unreadable' => 'The vehicle plate is not readable in the photo.',
+        'selfie_mismatch' => 'The selfie does not match the identity photo.',
+        'other' => 'Your verification was rejected. Please review your data.',
+    );
+
+    public function reason($lang, $code)
+    {
+        $code = trim((string) $code);
+        if ($code === '' || !isset($this->reasons[$code])) {
+            return NULL;
+        }
+        return $this->target($lang) === 'id' ? NULL : $this->reasons[$code];
+    }
+
     public function __construct()
     {
         $this->CI =& get_instance();
@@ -139,13 +163,19 @@ class Sek_i18n
         return $lang === 'id' ? 'id' : 'en';
     }
 
-    public function localize($lang, $type, $title, $body)
+    public function localize($lang, $type, $title, $body, $data = array())
     {
         if ($this->target($lang) === 'id') {
             return array($title, $body);
         }
         $title = trim((string) $title);
         $body = trim((string) $body);
+        if (is_array($data) && isset($data['reject_code'])) {
+            $reason = $this->reason($lang, $data['reject_code']);
+            if ($reason !== NULL) {
+                $body = $reason;
+            }
+        }
         if (isset($this->titles[$title])) {
             $title = $this->titles[$title];
         }

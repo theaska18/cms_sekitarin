@@ -397,7 +397,7 @@ class Admin_verification extends Admin
                 (int) $verification['user_id'],
                 'Verifikasi identitas dicabut',
                 $reason !== '' ? $reason : 'Verifikasi identitas Anda dicabut. Hubungi dukungan bila perlu.',
-                array('status' => 'revoked')
+                array('status' => 'revoked', 'reject_code' => 'revoked')
             );
             $this->set_status('revoked');
         } else {
@@ -424,7 +424,11 @@ class Admin_verification extends Admin
                         (int) $verification['user_id'],
                         'Verifikasi identitas ditolak',
                         $reason !== '' ? $reason : 'Pengajuan verifikasi ditolak. Periksa kembali data Anda.',
-                        array('status' => 'rejected', 'reason' => $reason)
+                        array(
+                            'status' => 'rejected',
+                            'reason' => $reason,
+                            'reject_code' => (string) ($verification['reject_code'] ?? 'other'),
+                        )
                     );
                 }
             }

@@ -109,7 +109,10 @@ class Sek_ai_worker extends CI_Controller
             $this->sek_notifier->notify_user((int) $verification['user_id'], 'identity_verification',
                 'Pengajuan verifikasi ditolak',
                 (string) ($fresh['reject_reason'] ?? 'Periksa kembali data dan foto Anda.'),
-                array('status' => 'rejected'));
+                array(
+                    'status' => 'rejected',
+                    'reject_code' => (string) ($fresh['reject_code'] ?? 'ai_rejected'),
+                ));
         }
         $this->sek_job_model->complete((int) $job['job_id'], 'done');
     }

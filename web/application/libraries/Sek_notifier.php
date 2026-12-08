@@ -21,7 +21,7 @@ class Sek_notifier
         }
         $now = gmdate('Y-m-d H:i:s');
         $lang = $this->CI->sek_i18n->user_locale($user_id);
-        list($title, $body) = $this->CI->sek_i18n->localize($lang, $type, $title, $body);
+        list($title, $body) = $this->CI->sek_i18n->localize($lang, $type, $title, $body, $data);
         $json = $data ? json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : NULL;
         $this->CI->db->insert('sek_notification', array(
             'user_id' => $user_id,
@@ -113,7 +113,7 @@ class Sek_notifier
             150
         );
         list($title, $localized_body) =
-            $this->CI->sek_i18n->localize($lang, $type, $title, $body);
+            $this->CI->sek_i18n->localize($lang, $type, $title, $body, $payload);
         $body = $localized_body;
         $payload = array_merge((array) $data, array(
             'actors' => $actors,

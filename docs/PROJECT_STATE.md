@@ -952,3 +952,8 @@ kembalikan permission cache/log ke `www-data`.
   `Accept-Language` saat register/login dan setiap `/me`; `Sek_i18n` menerjemahkan
   judul/body notifikasi (id/en, bahasa lain jatuh ke Inggris) dan agregasi sosial
   (“dan N lainnya” / “and N others”). Push queue memakai teks yang sama.
+
+- Notifikasi penolakan verifikasi memakai `reject_code` (blurry/mismatch/not_owner/
+  duplicate/ai_rejected/consent_withdrawn/revoked/vehicle_missing/plate_unreadable/
+  selfie_mismatch/other): `Sek_i18n::reason()` menerjemahkannya (id/en) untuk
+  notifikasi dan payload `status_payload` verifikasi.

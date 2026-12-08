@@ -171,6 +171,9 @@ class Sek_verification extends Sek_api_base
             'last_submission' => NULL,
         );
         if (is_array($last)) {
+            $this->load->library('sek_i18n');
+            $locale = $this->sek_i18n->user_locale($this->api_auth->user_id());
+            $localized_reason = $this->sek_i18n->reason($locale, $last['reject_code']);
             $payload['last_submission'] = array(
                 'verification_id' => (int) $last['verification_id'],
                 'status' => (string) $last['status'],
@@ -180,7 +183,8 @@ class Sek_verification extends Sek_api_base
                 'submitted_at' => $this->utc($last['submitted_at']),
                 'reviewed_at' => $this->utc($last['reviewed_at']),
                 'reject_code' => $last['reject_code'],
-                'reject_reason' => $last['reject_reason'],
+                'reject_reason' => $localized_reason !== NULL
+                    ? $localized_reason : $last['reject_reason'],
             );
         }
         return $payload;
