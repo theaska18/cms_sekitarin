@@ -685,44 +685,28 @@ class Sek_broadcast extends Sek_api_base
         if (!is_array($conversation)) {
             return NULL;
         }
-        // Always post the order card, including when the chat already existed
-        // (e.g. the driver chatted before accepting).
-        $message_id = $model->create_message(
-            (int) $conversation['conversation_id'],
+        // The order card is rendered from GET /conversations/{id}/broadcasts
+        // (like chat orders), never stored as a chat message. Tell both sides
+        // so their chat list picks the conversation up.
+        $this->load->library('sek_realtime');
+        $this->sek_realtime->publish_user(
+            (int) $job['requester_user_id'],
+            'conversation.revived',
+            array('conversation_id' => (int) $conversation['conversation_id'])
+        );
+        $this->sek_realtime->publish_user(
             (int) $job['driver_user_id'],
-            (int) $job['driver_account_id'],
+            'conversation.revived',
+            array('conversation_id' => (int) $conversation['conversation_id'])
+        );
+        $this->sek_realtime->publish(
+            (int) $conversation['conversation_id'],
+            'broadcast.card',
             array(
-                'type' => 'broadcast_order',
-                'body' => json_encode(array(
-                    'job_id' => (int) $job['job_id'],
-                    'pickup' => (string) $job['pickup_label'],
-                    'drop' => (string) $job['drop_label'],
-                    'price' => $job['price'] !== NULL ? (float) $job['price'] : 0,
-                    'status' => (string) $job['status'],
-                ), JSON_UNESCAPED_UNICODE),
+                'conversation_id' => (int) $conversation['conversation_id'],
+                'job_id' => (int) $job['job_id'],
             )
         );
-        if ($message_id) {
-            $this->load->library('sek_realtime');
-            $this->sek_realtime->publish_user(
-                (int) $job['requester_user_id'],
-                'conversation.revived',
-                array('conversation_id' => (int) $conversation['conversation_id'])
-            );
-            $this->sek_realtime->publish_user(
-                (int) $job['driver_user_id'],
-                'conversation.revived',
-                array('conversation_id' => (int) $conversation['conversation_id'])
-            );
-            $this->sek_realtime->publish(
-                (int) $conversation['conversation_id'],
-                'broadcast.card',
-                array(
-                    'conversation_id' => (int) $conversation['conversation_id'],
-                    'job_id' => (int) $job['job_id'],
-                )
-            );
-        }
         return (int) $conversation['conversation_id'];
     }
 
@@ -835,6 +819,40 @@ class Sek_broadcast extends Sek_api_base
             return NULL;
         }
         return $job;
+    }
+
+    /** Broadcast jobs between the two accounts of a direct conversation. */
+    public function conversation($conversation_id = 0)
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $conversation_id = (int) $conversation_id;
+        $this->load->model('sek_chat_model');
+        if (!$this->sek_chat_model->membership($conversation_id, $this->api_auth->user_id())) {
+            $this->api_response->error('not_found', 'Percakapan tidak ditemukan.', 404);
+            return;
+        }
+        $conv = $this->db->where('conversation_id', $conversation_id)
+            ->get('sek_conversation')->row_array();
+        if (!is_array($conv) || (string) $conv['type'] !== 'direct') {
+            $this->api_response->ok(array('data' => array()));
+            return;
+        }
+        $a = (int) $conv['direct_account_a_id'];
+        $b = (int) $conv['direct_account_b_id'];
+        $rows = $this->db->where(
+                "(requester_account_id = $a AND driver_account_id = $b) OR (requester_account_id = $b AND driver_account_id = $a)",
+                NULL,
+                FALSE
+            )
+            ->order_by('job_id', 'DESC')->limit(20)
+            ->get('sek_broadcast_job')->result_array();
+        $out = array();
+        foreach ($rows as $row) {
+            $out[] = $this->payload($row);
+        }
+        $this->api_response->ok(array('data' => $out));
     }
 
     private function payload($job)

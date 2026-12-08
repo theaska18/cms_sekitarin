@@ -109,6 +109,7 @@ $route['api/v1/comments/(:num)/like'] = 'api/v1/sek_posts/like_comment/$1';
 $route['api/v1/chat-orders/estimate'] = 'api/v1/sek_chat_orders/estimate';
 $route['api/v1/me/chat-orders'] = 'api/v1/sek_chat_orders/mine';
 $route['api/v1/conversations/(:num)/chat-orders'] = 'api/v1/sek_chat_orders/index/$1';
+$route['api/v1/conversations/(:num)/broadcasts'] = 'api/v1/sek_broadcast/conversation/$1';
 $route['api/v1/chat-orders/(:num)/offer'] = 'api/v1/sek_chat_orders/offer/$1';
 $route['api/v1/chat-orders/(:num)/counter'] = 'api/v1/sek_chat_orders/counter/$1';
 $route['api/v1/chat-orders/(:num)/accept'] = 'api/v1/sek_chat_orders/accept/$1';
