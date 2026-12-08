@@ -123,6 +123,7 @@ $route['api/v1/chat-orders/(:num)/rate'] = 'api/v1/sek_chat_orders/rate/$1';
 $route['api/v1/chat-orders/(:num)'] = 'api/v1/sek_chat_orders/show/$1';
 $route['api/v1/broadcast/nearby'] = 'api/v1/sek_broadcast/nearby';
 $route['api/v1/broadcast/mine'] = 'api/v1/sek_broadcast/mine';
+$route['api/v1/broadcast/requester'] = 'api/v1/sek_broadcast/requester';
 $route['api/v1/broadcast/(:num)/hold'] = 'api/v1/sek_broadcast/hold/$1';
 $route['api/v1/broadcast/(:num)/release'] = 'api/v1/sek_broadcast/release/$1';
 $route['api/v1/broadcast/(:num)/accept'] = 'api/v1/sek_broadcast/accept/$1';

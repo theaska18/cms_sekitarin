@@ -34,6 +34,25 @@ class Sek_broadcast extends Sek_api_base
             ->order_by('created_at', 'DESC')
             ->limit(50);
         $jobs = $this->db->get('sek_broadcast_job')->result_array();
+        $driver = $this->driver_account();
+        if ($driver !== NULL) {
+            $point = $this->seek_location((int) $driver['account_id']);
+            if (is_array($point)) {
+                $jobs = array_values(array_filter($jobs, function ($job) use ($point) {
+                    return $this->haversine_m(
+                        $point['lat'], $point['lng'],
+                        (float) $job['pickup_lat'], (float) $job['pickup_lng']
+                    ) <= 25000;
+                }));
+                usort($jobs, function ($a, $b) use ($point) {
+                    $da = $this->haversine_m($point['lat'], $point['lng'],
+                        (float) $a['pickup_lat'], (float) $a['pickup_lng']);
+                    $db = $this->haversine_m($point['lat'], $point['lng'],
+                        (float) $b['pickup_lat'], (float) $b['pickup_lng']);
+                    return $da <=> $db;
+                });
+            }
+        }
         $held = $this->db->where('status', 'ditahan')
             ->where('held_by_user_id', $user_id)
             ->where('hold_expires_at >', $now)
@@ -56,6 +75,20 @@ class Sek_broadcast extends Sek_api_base
         $rows = $this->db->where('driver_user_id', (int) $this->api_auth->user_id())
             ->order_by('updated_at', 'DESC')
             ->limit(30)
+            ->get('sek_broadcast_job')
+            ->result_array();
+        $this->api_response->ok(array('data' => $this->payloads($rows)));
+    }
+
+    /** GET /broadcast/requester — jobs this user asked for. */
+    public function requester()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $rows = $this->db->where('requester_user_id', (int) $this->api_auth->user_id())
+            ->order_by('created_at', 'DESC')
+            ->limit(20)
             ->get('sek_broadcast_job')
             ->result_array();
         $this->api_response->ok(array('data' => $this->payloads($rows)));
@@ -139,6 +172,12 @@ class Sek_broadcast extends Sek_api_base
             return;
         }
         $this->fan_out($job);
+        $this->load->library('sek_realtime');
+        $this->sek_realtime->publish_user(
+            (int) $job['requester_user_id'],
+            'broadcast.updated',
+            $this->payload($job)
+        );
         $this->api_response->json(array('job' => $this->payload($job)), 201);
     }
 
@@ -243,6 +282,13 @@ class Sek_broadcast extends Sek_api_base
             ->count_all_results('sek_broadcast_job');
         if ($existing > 0) {
             $this->api_response->error('hold_exists', 'Anda masih menahan tawaran lain.', 409);
+            return;
+        }
+        $activeJob = $this->db->where('driver_user_id', $user_id)
+            ->where_in('status', $this->active_statuses)
+            ->count_all_results('sek_broadcast_job');
+        if ($activeJob > 0) {
+            $this->api_response->error('driver_busy', 'Selesaikan pengantaran aktif terlebih dahulu.', 409);
             return;
         }
         $this->release_expired_holds($now);
@@ -386,15 +432,36 @@ class Sek_broadcast extends Sek_api_base
     /** Candidate drivers get a WS event and a push for a new broadcast. */
     private function fan_out($job)
     {
-        $rows = $this->db->select('DISTINCT a.user_id', FALSE)
-            ->from('sek_account a')
-            ->where_in('a.type_code', $this->driver_types)
-            ->where('a.status', 'active')
-            ->where('a.is_active', 1)
-            ->where('a.user_id !=', (int) $job['requester_user_id'])
-            ->limit(250)
-            ->get()
-            ->result_array();
+        $rows = $this->db->query(
+            'SELECT DISTINCT a.user_id,
+                    ST_Distance_Sphere(l.location, ST_SRID(POINT(?, ?), 4326)) AS distance_m
+             FROM sek_account a
+             INNER JOIN sek_account_location l ON l.account_id = a.account_id
+             WHERE a.type_code IN (?, ?, ?)
+               AND a.status = ?
+               AND a.is_active = 1
+               AND a.user_id <> ?
+               AND ST_Distance_Sphere(l.location, ST_SRID(POINT(?, ?), 4326)) <= 15000
+             ORDER BY distance_m ASC
+             LIMIT 80',
+            array(
+                (float) $job['pickup_lng'], (float) $job['pickup_lat'],
+                'driver_mobil', 'driver_motor', 'kurir_makanan',
+                'active', (int) $job['requester_user_id'],
+                (float) $job['pickup_lng'], (float) $job['pickup_lat'],
+            )
+        )->result_array();
+        if (!$rows) {
+            $rows = $this->db->select('DISTINCT a.user_id', FALSE)
+                ->from('sek_account a')
+                ->where_in('a.type_code', $this->driver_types)
+                ->where('a.status', 'active')
+                ->where('a.is_active', 1)
+                ->where('a.user_id !=', (int) $job['requester_user_id'])
+                ->limit(80)
+                ->get()
+                ->result_array();
+        }
         $payload = $this->payload($job);
         $this->load->library('sek_realtime');
         foreach ($rows as $row) {
@@ -435,6 +502,25 @@ class Sek_broadcast extends Sek_api_base
         );
     }
 
+    private function seek_location($account_id)
+    {
+        $row = $this->sek_account_model->location((int) $account_id);
+        if (is_array($row) && $row['lat'] !== NULL && $row['lng'] !== NULL) {
+            return array('lat' => (float) $row['lat'], 'lng' => (float) $row['lng']);
+        }
+        return NULL;
+    }
+
+    private function haversine_m($lat1, $lng1, $lat2, $lng2)
+    {
+        $r = 6371000.0;
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLng = deg2rad($lng2 - $lng1);
+        $a = sin($dLat / 2) ** 2
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLng / 2) ** 2;
+        return 2 * $r * asin(min(1, sqrt($a)));
+    }
+
     private function driver_account()
     {
         $account_id = $this->viewer_account_id();
@@ -473,6 +559,13 @@ class Sek_broadcast extends Sek_api_base
 
     private function payload($job)
     {
+        $driver_name = NULL;
+        if (!empty($job['driver_user_id'])) {
+            $driver = $this->sek_user_model->find((int) $job['driver_user_id']);
+            if (is_array($driver)) {
+                $driver_name = (string) $driver['display_name'];
+            }
+        }
         return array(
             'job_id' => (int) $job['job_id'],
             'kind' => (string) $job['kind'],
@@ -494,6 +587,7 @@ class Sek_broadcast extends Sek_api_base
             'hold_expires_at' => $job['hold_expires_at'] !== NULL ? $this->utc($job['hold_expires_at']) : NULL,
             'expires_at' => $this->utc($job['expires_at']),
             'is_mine' => (int) $job['driver_user_id'] === (int) $this->api_auth->user_id(),
+            'driver_name' => $driver_name,
             'picked_at' => $job['picked_at'] !== NULL ? $this->utc($job['picked_at']) : NULL,
             'completed_at' => $job['completed_at'] !== NULL ? $this->utc($job['completed_at']) : NULL,
             'created_at' => $this->utc($job['created_at']),

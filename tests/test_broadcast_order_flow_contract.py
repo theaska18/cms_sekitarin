@@ -33,6 +33,16 @@ class BroadcastContractTests(unittest.TestCase):
         self.assertIn("'hold_exists'", BROADCAST)
         self.assertIn("'driver_busy'", BROADCAST)
 
+    def test_single_holder_and_single_active_driver(self):
+        self.assertIn("WHERE job_id = ? AND status = ? AND expires_at > ?", BROADCAST)
+        self.assertIn("WHERE job_id = ? AND status = ? AND held_by_user_id = ?", BROADCAST)
+        migration = (
+            ROOT
+            / "database/postgres/migrations/20261208210000_sekitar_broadcast_single_driver.sql"
+        ).read_text()
+        self.assertIn('"sek_broadcast_job_one_holder"', migration)
+        self.assertIn('"sek_broadcast_job_one_active_driver"', migration)
+
     def test_warung_can_request_courier_for_delivery_order(self):
         self.assertIn("function order_courier", BROADCAST)
         self.assertIn("'kind' => 'delivery'", BROADCAST)
