@@ -10,6 +10,7 @@ class Sek_orders extends Sek_api_base
 
     public function index()
     {
+        $this->expire_pending_orders();
         if (!$this->require_method(array('GET', 'POST'))) {
             return;
         }
@@ -68,6 +69,7 @@ class Sek_orders extends Sek_api_base
 
     public function show($order_id = 0)
     {
+        $this->expire_pending_orders();
         if (!$this->require_method('GET')) {
             return;
         }
@@ -192,6 +194,64 @@ class Sek_orders extends Sek_api_base
         $fresh = $this->sek_order_model->find_order((int) $order_id);
         $this->notify_order($fresh, 'Pembayaran order', 'Status pembayaran ' . $order['code'] . ' menjadi ' . $status . '.', 'order_payment');
         $this->api_response->ok(array('order' => $this->order_payload($fresh)));
+    }
+
+    /**
+     * Pending marketplace orders expire after 3 minutes so a warung cannot be
+     * left waiting forever; stock is returned and the requester is notified.
+     */
+    private function expire_pending_orders()
+    {
+        $cutoff = gmdate('Y-m-d H:i:s', time() - 180);
+        $rows = $this->db->where('status', 'pending')
+            ->where('created_at <', $cutoff)
+            ->order_by('order_id', 'ASC')
+            ->limit(50)
+            ->get('sek_order')
+            ->result_array();
+        if (!$rows) {
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->load->library('sek_notifier');
+        foreach ($rows as $order) {
+            $order_id = (int) $order['order_id'];
+            $this->db->where('order_id', $order_id)
+                ->where('status', 'pending')
+                ->update('sek_order', array('status' => 'cancelled', 'updated_at' => $now));
+            if ($this->db->affected_rows() < 1) {
+                continue;
+            }
+            $this->db->insert('sek_order_event', array(
+                'order_id' => $order_id,
+                'status' => 'cancelled',
+                'actor_user_id' => NULL,
+                'note' => 'Tidak dikonfirmasi dalam 3 menit.',
+                'created_at' => $now,
+            ));
+            $grouped = $this->sek_order_model->items_for(array($order_id));
+            foreach (isset($grouped[$order_id]) ? $grouped[$order_id] : array() as $item) {
+                if (empty($item['service_id'])) {
+                    continue;
+                }
+                $this->db->query(
+                    'UPDATE sek_service SET stock_quantity = stock_quantity + ?, updated_at = ? '
+                    . 'WHERE service_id = ? AND track_stock = 1 AND stock_quantity IS NOT NULL',
+                    array((int) $item['quantity'], $now, (int) $item['service_id'])
+                );
+            }
+            $this->sek_notifier->notify_user(
+                (int) $order['customer_user_id'],
+                'order_cancelled',
+                'Order kedaluwarsa',
+                'Pesanan ' . (string) $order['code'] . ' tidak dikonfirmasi dalam 3 menit.',
+                array(
+                    'order_id' => $order_id,
+                    'status' => 'cancelled',
+                    'reject_code' => 'timeout',
+                )
+            );
+        }
     }
 
     private function create_order()

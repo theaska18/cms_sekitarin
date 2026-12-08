@@ -968,3 +968,7 @@ kembalikan permission cache/log ke `www-data`.
 - Order katalog: item memakai `discount_price` bila valid, stok dicek dan
   dikurangi saat order dibuat, serta dikembalikan saat order dibatalkan
   (`Sek_orders`).
+
+- Order marketplace `pending` kedaluwarsa otomatis setelah **3 menit**
+  (`Sek_orders::expire_pending_orders`): status `cancelled`, event “Tidak
+  dikonfirmasi dalam 3 menit.”, stok dikembalikan, dan notifikasi ke pemesan.
