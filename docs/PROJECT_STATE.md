@@ -992,3 +992,6 @@ kembalikan permission cache/log ke `www-data`.
   lewat `POST /orders/{id}/items` (tambah/kurangi/hapus): stok direkonsiliasi
   berdasarkan selisih, harga diskon dipakai, subtotal & total dihitung ulang,
   event dicatat, dan `order.updated` dipancarkan.
+
+- Broadcast ride menyimpan `vehicle` (`motor`/`mobil`/`kurir`); estimasi AI
+  menerima `vehicle` saat tanpa driver sehingga harga awal mengikuti kendaraan.

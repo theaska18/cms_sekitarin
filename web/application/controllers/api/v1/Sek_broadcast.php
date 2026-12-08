@@ -100,6 +100,10 @@ class Sek_broadcast extends Sek_api_base
             $this->api_response->error('validation_error', 'Harga tidak valid.', 422);
             return;
         }
+        $vehicle = isset($body['vehicle']) ? strtolower(trim((string) $body['vehicle'])) : 'motor';
+        if (!in_array($vehicle, array('motor', 'mobil', 'kurir'), TRUE)) {
+            $vehicle = 'motor';
+        }
         $this->load->model('sek_route_model');
         $route = $this->sek_route_model->estimate(
             (float) $pickup_lat,
@@ -110,6 +114,7 @@ class Sek_broadcast extends Sek_api_base
         $now = gmdate('Y-m-d H:i:s');
         $this->db->insert('sek_broadcast_job', array(
             'kind' => $kind,
+            'vehicle' => $vehicle,
             'order_id' => isset($body['order_id']) ? (int) $body['order_id'] : NULL,
             'requester_user_id' => (int) $this->api_auth->user_id(),
             'requester_account_id' => $this->personal_account_id(),
@@ -471,6 +476,7 @@ class Sek_broadcast extends Sek_api_base
         return array(
             'job_id' => (int) $job['job_id'],
             'kind' => (string) $job['kind'],
+            'vehicle' => (string) ($job['vehicle'] ?? 'motor'),
             'order_id' => $job['order_id'] !== NULL ? (int) $job['order_id'] : NULL,
             'status' => (string) $job['status'],
             'requester_user_id' => (int) $job['requester_user_id'],

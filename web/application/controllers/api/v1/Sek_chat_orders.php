@@ -59,7 +59,9 @@ class Sek_chat_orders extends Sek_api_base
                 ? (strpos((string) $driver['type_code'], 'mobil') !== FALSE
                     ? 'mobil'
                     : ((string) $driver['type_code'] === 'courier' ? 'kurir' : 'motor'))
-                : 'motor',
+                : (in_array(strtolower((string) ($body['vehicle'] ?? 'motor')), array('motor', 'mobil', 'kurir'), TRUE)
+                    ? strtolower((string) $body['vehicle'])
+                    : 'motor'),
             'currency' => is_array($driver)
                 ? (string) ($driver['currency_code'] ?? 'IDR')
                 : 'IDR',
