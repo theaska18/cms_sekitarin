@@ -884,6 +884,10 @@ class Sek_broadcast extends Sek_api_base
                 $driver_name = (string) $driver['display_name'];
             }
         }
+        $payment_row = $this->db->select('channel, status')
+            ->where('job_id', (int) $job['job_id'])
+            ->order_by('payment_id', 'DESC')->limit(1)
+            ->get('sek_payment')->row_array();
         return array(
             'job_id' => (int) $job['job_id'],
             'kind' => (string) $job['kind'],
@@ -914,6 +918,10 @@ class Sek_broadcast extends Sek_api_base
             'completed_at' => $job['completed_at'] !== NULL ? $this->utc($job['completed_at']) : NULL,
             'payment_method' => (string) ($job['payment_method'] ?? 'cash'),
             'payment_status' => (string) ($job['payment_status'] ?? 'unpaid'),
+            'payment_channel' => is_array($payment_row) && !empty($payment_row['channel'])
+                ? (string) $payment_row['channel'] : NULL,
+            'payment_record_status' => is_array($payment_row) && !empty($payment_row['status'])
+                ? (string) $payment_row['status'] : NULL,
             'rating' => isset($job['rating']) && $job['rating'] !== NULL ? (int) $job['rating'] : NULL,
             'rating_body' => isset($job['rating_body']) ? $job['rating_body'] : NULL,
             'created_at' => $this->utc($job['created_at']),
