@@ -120,6 +120,7 @@ $route['api/v1/chat-orders/(:num)/approve-cancel'] = 'api/v1/sek_chat_orders/app
 $route['api/v1/chat-orders/(:num)/reject-cancel'] = 'api/v1/sek_chat_orders/reject_cancel/$1';
 $route['api/v1/chat-orders/(:num)/cancel'] = 'api/v1/sek_chat_orders/cancel/$1';
 $route['api/v1/chat-orders/(:num)/finish'] = 'api/v1/sek_chat_orders/finish/$1';
+$route['api/v1/chat-orders/(:num)/payment'] = 'api/v1/sek_chat_orders/payment/$1';
 $route['api/v1/chat-orders/(:num)/rate'] = 'api/v1/sek_chat_orders/rate/$1';
 $route['api/v1/chat-orders/(:num)'] = 'api/v1/sek_chat_orders/show/$1';
 $route['api/v1/broadcast/nearby'] = 'api/v1/sek_broadcast/nearby';

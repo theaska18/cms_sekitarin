@@ -621,6 +621,63 @@ class Sek_chat_orders extends Sek_api_base
         ));
     }
 
+    /** Driver marks a chat order paid in cash (COD) or back to unpaid. */
+    public function payment($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->find_visible((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (!$this->is_driver($order)) {
+            $this->api_response->error('forbidden', 'Hanya driver order ini yang dapat menandai pembayaran.', 403);
+            return;
+        }
+        $body = $this->body();
+        $status = is_array($body) && isset($body['status'])
+            ? strtolower(trim((string) $body['status'])) : 'paid';
+        if (!in_array($status, array('paid', 'unpaid'), TRUE)) {
+            $this->api_response->error('validation_error', 'status harus paid atau unpaid.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('order_id', (int) $order['order_id'])->update('sek_chat_order', array(
+            'payment_status' => $status,
+            'paid_at' => $status === 'paid' ? $now : NULL,
+            'updated_at' => $now,
+        ));
+        $fresh = $this->find((int) $order['order_id']);
+        if ($status === 'paid' && (int) ($fresh['platform_fee'] ?? 0) > 0) {
+            $fee = (int) $fresh['platform_fee'];
+            $this->load->model('sek_ledger_model');
+            $this->sek_ledger_model->post('order_commission', (int) $fresh['order_id'], array(
+                array('account' => 'seller_payable', 'debit' => $fee, 'credit' => 0),
+                array('account' => 'platform_revenue', 'debit' => 0, 'credit' => $fee),
+            ), 'Komisi order #' . (int) $fresh['order_id']);
+        }
+        $this->load->library('sek_realtime');
+        $payload = array(
+            'order_id' => (int) $fresh['order_id'],
+            'conversation_id' => (int) $fresh['conversation_id'],
+            'requester_user_id' => (int) $fresh['requester_user_id'],
+            'driver_account_id' => (int) $fresh['driver_account_id'],
+            'status' => (string) $fresh['status'],
+            'payment_status' => $status,
+            'payment_channel' => 'cash',
+            'paid_at' => $status === 'paid' ? gmdate('Y-m-d\TH:i:s\Z') : NULL,
+        );
+        $this->sek_realtime->publish((int) $fresh['conversation_id'], 'chat_order.updated', $payload);
+        $this->sek_realtime->publish_user((int) $fresh['requester_user_id'], 'chat_order.updated', $payload);
+        $driver = $this->db->where('account_id', (int) $fresh['driver_account_id'])->limit(1)
+            ->get('sek_account')->row_array();
+        if (is_array($driver) && !empty($driver['user_id'])) {
+            $this->sek_realtime->publish_user((int) $driver['user_id'], 'chat_order.updated', $payload);
+        }
+        $this->api_response->ok(array('order' => $this->payload($fresh)));
+    }
+
     /** Requester rates the driver after completion; also updates the review. */
     public function rate($order_id = 0)
     {
