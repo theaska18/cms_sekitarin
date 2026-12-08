@@ -624,6 +624,18 @@ class Sek_broadcast extends Sek_api_base
 
     private function payload($job)
     {
+        $requester = NULL;
+        if (!empty($job['requester_account_id'])) {
+            $account = $this->sek_account_model->find((int) $job['requester_account_id']);
+            if (is_array($account)) {
+                $requester = array(
+                    'account_id' => (int) $account['account_id'],
+                    'display_name' => (string) $account['display_name'],
+                    'handle' => (string) $account['handle'],
+                    'avatar_media_id' => $account['avatar_media_id'] !== NULL ? (int) $account['avatar_media_id'] : NULL,
+                );
+            }
+        }
         $driver_name = NULL;
         if (!empty($job['driver_user_id'])) {
             $driver = $this->sek_user_model->find((int) $job['driver_user_id']);
@@ -638,6 +650,7 @@ class Sek_broadcast extends Sek_api_base
             'order_id' => $job['order_id'] !== NULL ? (int) $job['order_id'] : NULL,
             'status' => (string) $job['status'],
             'requester_user_id' => (int) $job['requester_user_id'],
+            'requester' => $requester,
             'pickup_label' => $job['pickup_label'],
             'pickup_lat' => (float) $job['pickup_lat'],
             'pickup_lng' => (float) $job['pickup_lng'],
