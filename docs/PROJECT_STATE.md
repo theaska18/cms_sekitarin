@@ -957,3 +957,10 @@ kembalikan permission cache/log ke `www-data`.
   duplicate/ai_rejected/consent_withdrawn/revoked/vehicle_missing/plate_unreadable/
   selfie_mismatch/other): `Sek_i18n::reason()` menerjemahkannya (id/en) untuk
   notifikasi dan payload `status_payload` verifikasi.
+
+- Broadcast job (`sek_broadcast_job`): pemesan menyebarkan order ride/delivery
+  dengan harga tetap; driver menahan tawaran 60 detik (swipe kanan) lalu
+  `Lanjut ambil` atau `Lepas`. Status `mencari → ditahan → ditugaskan →
+  menuju_pickup → diambil → mengantar → selesai`. Endpoint di
+  `Sek_broadcast` (`/broadcast/nearby|mine|{id}/hold|release|accept|status`),
+  WS `broadcast.created`/`broadcast.updated` + push ke kandidat driver.

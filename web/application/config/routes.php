@@ -121,6 +121,15 @@ $route['api/v1/chat-orders/(:num)/cancel'] = 'api/v1/sek_chat_orders/cancel/$1';
 $route['api/v1/chat-orders/(:num)/finish'] = 'api/v1/sek_chat_orders/finish/$1';
 $route['api/v1/chat-orders/(:num)/rate'] = 'api/v1/sek_chat_orders/rate/$1';
 $route['api/v1/chat-orders/(:num)'] = 'api/v1/sek_chat_orders/show/$1';
+$route['api/v1/broadcast/nearby'] = 'api/v1/sek_broadcast/nearby';
+$route['api/v1/broadcast/mine'] = 'api/v1/sek_broadcast/mine';
+$route['api/v1/broadcast/(:num)/hold'] = 'api/v1/sek_broadcast/hold/$1';
+$route['api/v1/broadcast/(:num)/release'] = 'api/v1/sek_broadcast/release/$1';
+$route['api/v1/broadcast/(:num)/accept'] = 'api/v1/sek_broadcast/accept/$1';
+$route['api/v1/broadcast/(:num)/status'] = 'api/v1/sek_broadcast/status/$1';
+$route['api/v1/broadcast/(:num)'] = 'api/v1/sek_broadcast/show/$1';
+$route['api/v1/broadcast'] = 'api/v1/sek_broadcast/create';
+
 $route['api/v1/accounts/(:num)/reviews'] = 'api/v1/sek_reviews/index/$1';
 $route['api/v1/me/business-reviews'] = 'api/v1/sek_reviews/mine_business';
 $route['api/v1/reviews/(:num)/reply'] = 'api/v1/sek_reviews/reply/$1';
