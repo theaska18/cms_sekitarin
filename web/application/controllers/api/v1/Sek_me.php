@@ -14,6 +14,7 @@ class Sek_me extends Sek_api_base
         if (!$this->require_auth()) {
             return;
         }
+        $this->sync_locale();
         if (strtoupper((string) $this->input->method(TRUE)) === 'PATCH') {
             $this->update_profile();
             return;
@@ -247,6 +248,17 @@ class Sek_me extends Sek_api_base
             'policy_version' => $policy,
             'consent' => $this->latest_consents($this->api_auth->user_id()),
         ));
+    }
+
+    /** Stores the app language so notifications/push use the right language. */
+    private function sync_locale()
+    {
+        $this->load->library('sek_i18n');
+        $user_id = (int) $this->api_auth->user_id();
+        $locale = $this->sek_i18n->from_header();
+        if ($this->sek_i18n->user_locale($user_id) !== $locale) {
+            $this->sek_i18n->set_user_locale($user_id, $locale);
+        }
     }
 
     private function update_profile()

@@ -947,3 +947,8 @@ kembalikan permission cache/log ke `www-data`.
 - Katalog: update layanan gagal diam-diam bila payload mengirim `unit` kosong
   (kolom `unit` NOT NULL). Validasi kini menyimpan `item` untuk unit kosong dan
   controller mengembalikan 500 bila update gagal.
+
+- Notifikasi mengikuti bahasa pengguna: `sek_user.locale` diisi dari header
+  `Accept-Language` saat register/login dan setiap `/me`; `Sek_i18n` menerjemahkan
+  judul/body notifikasi (id/en, bahasa lain jatuh ke Inggris) dan agregasi sosial
+  (“dan N lainnya” / “and N others”). Push queue memakai teks yang sama.

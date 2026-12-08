@@ -87,6 +87,7 @@ class Sek_auth extends Sek_api_base
         );
 
         $this->api_auth->revoke_all_for_user($created['user_id'], (int) $tokens['device_id']);
+        $this->sync_locale((int) $created['user_id']);
         $payload = $this->session_payload($created['user_id'], $tokens);
         $payload = $this->login_payload($payload, $tokens);
         $payload['email_verified'] = FALSE;
@@ -152,6 +153,7 @@ class Sek_auth extends Sek_api_base
 
         $this->api_auth->revoke_all_for_user((int) $user['user_id'], (int) $tokens['device_id']);
         $this->notify_revoked((int) $user['user_id'], (int) $tokens['device_id']);
+        $this->sync_locale((int) $user['user_id']);
         $payload = $this->session_payload((int) $user['user_id'], $tokens);
         $payload = $this->login_payload($payload, $tokens);
         $payload['email_verified'] = !empty($user['email_verified_at']);
@@ -237,6 +239,19 @@ class Sek_auth extends Sek_api_base
         }
         $this->api_auth->forget_login_key((string) $body['login_key']);
         $this->api_response->ok(array('status' => 'forgotten'));
+    }
+
+    /**
+     * Keeps the stored notification language in sync with the app language
+     * sent through Accept-Language.
+     */
+    private function sync_locale($user_id)
+    {
+        $this->load->library('sek_i18n');
+        $locale = $this->sek_i18n->from_header();
+        if ($this->sek_i18n->user_locale((int) $user_id) !== $locale) {
+            $this->sek_i18n->set_user_locale((int) $user_id, $locale);
+        }
     }
 
     private function login_payload($payload, $tokens)

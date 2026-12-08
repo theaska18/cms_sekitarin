@@ -10,6 +10,7 @@ class Sek_notifier
     {
         $this->CI =& get_instance();
         $this->CI->load->database();
+        $this->CI->load->library('sek_i18n');
     }
 
     public function notify_user($user_id, $type, $title, $body, $data = array())
@@ -19,6 +20,8 @@ class Sek_notifier
             return NULL;
         }
         $now = gmdate('Y-m-d H:i:s');
+        $lang = $this->CI->sek_i18n->user_locale($user_id);
+        list($title, $body) = $this->CI->sek_i18n->localize($lang, $type, $title, $body);
         $json = $data ? json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : NULL;
         $this->CI->db->insert('sek_notification', array(
             'user_id' => $user_id,
@@ -102,7 +105,16 @@ class Sek_notifier
         $summary = $count <= 1
             ? $actors[0]
             : $actors[0] . ' dan ' . ($count - 1) . ' lainnya';
-        $title = mb_substr($summary . ' ' . $action, 0, 150);
+        $lang = $this->CI->sek_i18n->user_locale($user_id);
+        $localized_title = $this->CI->sek_i18n->aggregated_title($lang, $type, $actors);
+        $title = mb_substr(
+            $localized_title !== NULL ? $localized_title : $summary . ' ' . $action,
+            0,
+            150
+        );
+        list($title, $localized_body) =
+            $this->CI->sek_i18n->localize($lang, $type, $title, $body);
+        $body = $localized_body;
         $payload = array_merge((array) $data, array(
             'actors' => $actors,
             'actor_count' => $count,
