@@ -161,8 +161,8 @@ class Sek_payments extends Sek_api_base
             $this->api_response->error('forbidden', 'Hanya pemesan yang dapat membayar.', 403);
             return;
         }
-        if ((string) $order['status'] !== 'disetujui') {
-            $this->api_response->error('unprocessable', 'Order belum disetujui.', 422);
+        if (!in_array((string) $order['status'], array('disetujui', 'selesai'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Order belum dapat dibayar.', 422);
             return;
         }
         $amount = (int) ($order['driver_price'] ?? 0);
@@ -280,7 +280,7 @@ class Sek_payments extends Sek_api_base
             $this->api_response->error('forbidden', 'Hanya pemesan yang dapat membayar.', 403);
             return;
         }
-        if (!in_array((string) $job['status'], array('ditugaskan', 'menuju_pickup', 'diambil', 'mengantar'), TRUE)) {
+        if (!in_array((string) $job['status'], array('ditugaskan', 'menuju_pickup', 'diambil', 'mengantar', 'selesai'), TRUE)) {
             $this->api_response->error('unprocessable', 'Order belum dapat dibayar.', 422);
             return;
         }
