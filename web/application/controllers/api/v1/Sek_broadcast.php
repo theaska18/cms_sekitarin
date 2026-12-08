@@ -545,6 +545,28 @@ class Sek_broadcast extends Sek_api_base
             'broadcast.updated',
             $payload
         );
+        $notify = array(
+            'broadcast_accepted' => 'Driver menerima order Anda.',
+            'broadcast_to_pickup' => 'Driver menuju titik jemput.',
+            'broadcast_picked' => 'Driver sudah mengambil pesanan.',
+            'broadcast_delivering' => 'Driver sedang mengantar.',
+            'broadcast_done' => 'Order selesai.',
+            'broadcast_cancel' => 'Order dibatalkan.',
+        );
+        if (isset($notify[$event])) {
+            $this->CI->load->library('sek_notifier');
+            $this->CI->sek_notifier->notify_user(
+                (int) $job['requester_user_id'],
+                'order_status',
+                'Order driver otomatis',
+                $notify[$event],
+                array(
+                    'kind' => 'broadcast',
+                    'job_id' => (int) $job['job_id'],
+                    'status' => (string) $job['status'],
+                )
+            );
+        }
     }
 
     private function expire_stale_jobs($now)
@@ -666,6 +688,7 @@ class Sek_broadcast extends Sek_api_base
             'expires_at' => $this->utc($job['expires_at']),
             'is_mine' => (int) $job['driver_user_id'] === (int) $this->api_auth->user_id(),
             'driver_name' => $driver_name,
+            'driver_account_id' => $job['driver_account_id'] !== NULL ? (int) $job['driver_account_id'] : NULL,
             'picked_at' => $job['picked_at'] !== NULL ? $this->utc($job['picked_at']) : NULL,
             'completed_at' => $job['completed_at'] !== NULL ? $this->utc($job['completed_at']) : NULL,
             'created_at' => $this->utc($job['created_at']),
