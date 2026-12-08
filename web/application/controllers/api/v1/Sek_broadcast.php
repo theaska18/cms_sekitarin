@@ -709,6 +709,18 @@ class Sek_broadcast extends Sek_api_base
                 );
             }
         }
+        $driver_lat = NULL;
+        $driver_lng = NULL;
+        if (!empty($job['driver_account_id'])) {
+            $point = $this->sek_account_model->presence((int) $job['driver_account_id']);
+            if (!is_array($point) || $point['lat'] === NULL) {
+                $point = $this->sek_account_model->location((int) $job['driver_account_id']);
+            }
+            if (is_array($point) && $point['lat'] !== NULL && $point['lng'] !== NULL) {
+                $driver_lat = (float) $point['lat'];
+                $driver_lng = (float) $point['lng'];
+            }
+        }
         $driver_name = NULL;
         if (!empty($job['driver_user_id'])) {
             $driver = $this->sek_user_model->find((int) $job['driver_user_id']);
@@ -739,6 +751,8 @@ class Sek_broadcast extends Sek_api_base
             'expires_at' => $this->utc($job['expires_at']),
             'is_mine' => (int) $job['driver_user_id'] === (int) $this->api_auth->user_id(),
             'driver_name' => $driver_name,
+            'driver_lat' => $driver_lat,
+            'driver_lng' => $driver_lng,
             'driver_account_id' => $job['driver_account_id'] !== NULL ? (int) $job['driver_account_id'] : NULL,
             'picked_at' => $job['picked_at'] !== NULL ? $this->utc($job['picked_at']) : NULL,
             'completed_at' => $job['completed_at'] !== NULL ? $this->utc($job['completed_at']) : NULL,
