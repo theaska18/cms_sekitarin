@@ -12,6 +12,7 @@ require_once __DIR__ . '/Sek_api_base.php';
 class Sek_broadcast extends Sek_api_base
 {
     private $driver_types = array('driver_mobil', 'driver_motor', 'kurir_makanan');
+    private $account_cache = array();
     private $active_statuses = array('ditugaskan', 'menuju_pickup', 'diambil', 'mengantar');
 
     public function __construct()
@@ -37,6 +38,9 @@ class Sek_broadcast extends Sek_api_base
             ->limit(50);
         $jobs = $this->db->get('sek_broadcast_job')->result_array();
         $driver = $this->driver_account();
+        if ($driver === NULL) {
+            return; // driver_account() already emitted the error response.
+        }
         if ($driver !== NULL) {
             $account_type = (string) $driver['type_code'];
             $jobs = array_values(array_filter($jobs, function ($job) use ($account_type) {
@@ -930,11 +934,25 @@ class Sek_broadcast extends Sek_api_base
         $this->api_response->ok(array('data' => $out));
     }
 
+    /** Request-scoped account cache to avoid N+1 lookups in list payloads. */
+    private function account_cached($id)
+    {
+        $id = (int) $id;
+        if ($id <= 0) {
+            return NULL;
+        }
+        if (!array_key_exists($id, $this->account_cache)) {
+            $row = $this->sek_account_model->find($id);
+            $this->account_cache[$id] = is_array($row) ? $row : NULL;
+        }
+        return $this->account_cache[$id];
+    }
+
     private function payload($job)
     {
         $requester = NULL;
         if (!empty($job['requester_account_id'])) {
-            $account = $this->sek_account_model->find((int) $job['requester_account_id']);
+            $account = $this->account_cached((int) $job['requester_account_id']);
             if (is_array($account)) {
                 $requester = array(
                     'account_id' => (int) $account['account_id'],
@@ -958,7 +976,7 @@ class Sek_broadcast extends Sek_api_base
         }
         $driver_profile = NULL;
         if (!empty($job['driver_account_id'])) {
-            $dacc = $this->sek_account_model->find((int) $job['driver_account_id']);
+            $dacc = $this->account_cached((int) $job['driver_account_id']);
             if (is_array($dacc)) {
                 $driver_profile = array(
                     'account_id' => (int) $dacc['account_id'],
@@ -971,17 +989,15 @@ class Sek_broadcast extends Sek_api_base
                 );
             }
         }
-        $driver_name = NULL;
-        if (!empty($job['driver_user_id'])) {
-            $driver = $this->sek_user_model->find((int) $job['driver_user_id']);
-            if (is_array($driver)) {
-                $driver_name = (string) $driver['display_name'];
-            }
+        $driver_name = is_array($driver_profile)
+            ? (string) $driver_profile['display_name'] : NULL;
+        $payment_row = NULL;
+        if (!in_array((string) $job['status'], array('mencari', 'ditahan'), TRUE)) {
+            $payment_row = $this->db->select('channel, status')
+                ->where('job_id', (int) $job['job_id'])
+                ->order_by('payment_id', 'DESC')->limit(1)
+                ->get('sek_payment')->row_array();
         }
-        $payment_row = $this->db->select('channel, status')
-            ->where('job_id', (int) $job['job_id'])
-            ->order_by('payment_id', 'DESC')->limit(1)
-            ->get('sek_payment')->row_array();
         return array(
             'job_id' => (int) $job['job_id'],
             'kind' => (string) $job['kind'],
