@@ -340,12 +340,40 @@ class Sek_broadcast extends Sek_api_base
             return;
         }
         $note = isset($body['body']) ? trim((string) $body['body']) : '';
+        $now = gmdate('Y-m-d H:i:s');
         $this->db->where('job_id', (int) $job_id)->update('sek_broadcast_job', array(
             'rating' => $rating,
             'rating_body' => $note !== '' ? mb_substr($note, 0, 500) : NULL,
-            'rated_at' => gmdate('Y-m-d H:i:s'),
-            'updated_at' => gmdate('Y-m-d H:i:s'),
+            'rated_at' => $now,
+            'updated_at' => $now,
         ));
+        // Mirror the rating into the driver account reviews so it counts in
+        // the profile rating just like chat order ratings.
+        if (!empty($job['driver_account_id'])) {
+            $reviewOrderId = -(int) $job_id;
+            $existing = $this->db->where('account_id', (int) $job['driver_account_id'])
+                ->where('user_id', (int) $this->api_auth->user_id())
+                ->where('order_id', $reviewOrderId)
+                ->limit(1)
+                ->get('sek_review')
+                ->row_array();
+            $fields = array(
+                'rating' => $rating,
+                'body' => $note !== '' ? mb_substr($note, 0, 500) : NULL,
+                'updated_at' => $now,
+            );
+            if (is_array($existing)) {
+                $this->db->where('review_id', (int) $existing['review_id'])
+                    ->update('sek_review', $fields);
+            } else {
+                $this->db->insert('sek_review', array_merge($fields, array(
+                    'account_id' => (int) $job['driver_account_id'],
+                    'user_id' => (int) $this->api_auth->user_id(),
+                    'order_id' => $reviewOrderId,
+                    'created_at' => $now,
+                )));
+            }
+        }
         $this->api_response->ok(array('job' => $this->payload($this->job($job_id))));
     }
 
