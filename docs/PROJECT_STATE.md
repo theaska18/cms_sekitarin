@@ -983,3 +983,7 @@ kembalikan permission cache/log ke `www-data`.
   dengan `reason_code` (`out_of_stock`, `closed`, `busy`, `too_far`, `other`):
   status `cancelled`, `cancel_code` disimpan, stok dikembalikan, dan pemesan
   menerima notifikasi `order_cancelled` yang diterjemahkan dari kode.
+
+- Order antar **tanpa COD**: `payment_method` wajib `transfer` saat ada titik
+  antar (`prepaid_required`), dan `accept` ditolak dengan `payment_required`
+  sampai warung menandai pembayaran `paid`. Pickup tetap boleh tunai.

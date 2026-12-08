@@ -96,7 +96,26 @@ class Sek_orders extends Sek_api_base
 
     public function accept($order_id = 0)
     {
-        $this->provider_transition($order_id, 'accepted', array('pending'));
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $order = $this->provider_action_order((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if ($order['delivery_lat'] !== NULL
+            && (string) $order['payment_status'] !== 'paid') {
+            $this->api_response->error(
+                'payment_required',
+                'Pembayaran transfer belum dikonfirmasi.',
+                422
+            );
+            return;
+        }
+        $this->transition($order, 'accepted', array('pending'), 'Order diterima.');
     }
 
     public function progress($order_id = 0)
@@ -436,6 +455,15 @@ class Sek_orders extends Sek_api_base
         }
         if ($type === 'ride' && (!isset($data['pickup_lat']) || !isset($data['dropoff_lat']))) {
             $this->api_response->error('validation_error', 'Order ride memerlukan pickup dan dropoff.', 422);
+            return;
+        }
+        if (isset($data['delivery_lat'], $data['delivery_lng'])
+            && $data['payment_method'] !== 'transfer') {
+            $this->api_response->error(
+                'prepaid_required',
+                'Order antar wajib dibayar transfer terlebih dahulu (tanpa COD).',
+                422
+            );
             return;
         }
         if (isset($data['delivery_lat'], $data['delivery_lng'])) {
