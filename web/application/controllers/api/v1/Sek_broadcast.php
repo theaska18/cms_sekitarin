@@ -536,7 +536,11 @@ class Sek_broadcast extends Sek_api_base
             return;
         }
         $job = $this->job($job_id);
-        $this->ensure_conversation($job);
+        try {
+            $this->ensure_conversation($job);
+        } catch (Exception $error) {
+            // The job is accepted; a chat card failure must not fail the call.
+        }
         $this->notify_requester($job, 'broadcast_accepted');
         $this->api_response->ok(array('job' => $this->payload($job)));
     }
@@ -561,7 +565,7 @@ class Sek_broadcast extends Sek_api_base
             'to_pickup' => array('menuju_pickup', array('ditugaskan')),
             'picked' => array('diambil', array('menuju_pickup')),
             'delivering' => array('mengantar', array('diambil')),
-            'done' => array('selesai', array('mengantar', 'diambil')),
+            'done' => array('selesai', array('ditugaskan', 'menuju_pickup', 'diambil', 'mengantar')),
             'cancel' => array('batal', array('ditugaskan', 'menuju_pickup', 'diambil', 'mengantar')),
         );
         if (!isset($map[$action])) {
