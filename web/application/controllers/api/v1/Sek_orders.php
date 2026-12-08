@@ -205,6 +205,7 @@ class Sek_orders extends Sek_api_base
             )
         );
         $fresh = $this->sek_order_model->find_order((int) $order_id);
+        $this->publish_order($fresh);
         $this->api_response->ok(array('order' => $this->order_payload($fresh)));
     }
 
@@ -234,6 +235,7 @@ class Sek_orders extends Sek_api_base
             return;
         }
         $this->transition($order, 'cancelled', array('pending', 'accepted'), $reason !== '' ? $reason : 'Dibatalkan.');
+        $this->publish_order($this->sek_order_model->find_order((int) $order_id));
         $this->restock_order((int) $order_id);
     }
 
@@ -280,6 +282,7 @@ class Sek_orders extends Sek_api_base
         $this->sek_order_model->set_payment((int) $order_id, $status);
         $fresh = $this->sek_order_model->find_order((int) $order_id);
         $this->notify_order($fresh, 'Pembayaran order', 'Status pembayaran ' . $order['code'] . ' menjadi ' . $status . '.', 'order_payment');
+        $this->publish_order($fresh);
         $this->api_response->ok(array('order' => $this->order_payload($fresh)));
     }
 
@@ -520,6 +523,7 @@ class Sek_orders extends Sek_api_base
         }
         $order = $this->sek_order_model->find_order($order_id);
         $this->notify_order($order, 'Order baru', 'Order ' . $order['code'] . ' menunggu konfirmasi.', 'order_new');
+        $this->publish_order($order);
         $this->api_response->json(array('order' => $this->order_payload($order)), 201);
     }
 
@@ -548,6 +552,7 @@ class Sek_orders extends Sek_api_base
         $this->sek_order_model->transition((int) $order['order_id'], $to, $this->api_auth->user_id(), $note);
         $fresh = $this->sek_order_model->find_order((int) $order['order_id']);
         $this->notify_order($fresh, 'Update order', 'Order ' . $fresh['code'] . ' sekarang ' . $to . '.', 'order_status');
+        $this->publish_order($fresh);
         $this->api_response->ok(array('order' => $this->order_payload($fresh)));
     }
 
@@ -585,6 +590,28 @@ class Sek_orders extends Sek_api_base
             return NULL;
         }
         return $order;
+    }
+
+    /** Realtime hint so provider/customer screens refresh order badges. */
+    private function publish_order($order)
+    {
+        if (!is_array($order)) {
+            return;
+        }
+        $this->load->library('sek_realtime');
+        $payload = array(
+            'order_id' => (int) $order['order_id'],
+            'code' => (string) $order['code'],
+            'status' => (string) $order['status'],
+            'type' => (string) $order['type'],
+        );
+        $users = array((int) $order['customer_user_id']);
+        foreach ($this->sek_account_model->members((int) $order['provider_account_id']) as $member) {
+            $users[] = (int) $member['user_id'];
+        }
+        foreach (array_unique($users) as $user_id) {
+            $this->sek_realtime->publish_user($user_id, 'order.updated', $payload);
+        }
     }
 
     private function notify_order($order, $title, $body, $type)
