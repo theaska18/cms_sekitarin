@@ -28,6 +28,7 @@ class Sek_broadcast extends Sek_api_base
         }
         $user_id = (int) $this->api_auth->user_id();
         $now = gmdate('Y-m-d H:i:s');
+        $this->release_expired_holds($now);
         $this->db->where('status', 'mencari')
             ->where('expires_at >', $now)
             ->where('requester_user_id !=', $user_id)
@@ -72,7 +73,10 @@ class Sek_broadcast extends Sek_api_base
         if (!$this->require_method('GET') || !$this->require_auth()) {
             return;
         }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->release_expired_holds($now);
         $rows = $this->db->where('driver_user_id', (int) $this->api_auth->user_id())
+            ->or_where('held_by_user_id', (int) $this->api_auth->user_id())
             ->order_by('updated_at', 'DESC')
             ->limit(30)
             ->get('sek_broadcast_job')
@@ -299,7 +303,7 @@ class Sek_broadcast extends Sek_api_base
              WHERE job_id = ? AND status = ? AND expires_at > ?',
             array(
                 'ditahan', $user_id, (int) $account['account_id'],
-                gmdate('Y-m-d H:i:s', time() + 60), $now,
+                gmdate('Y-m-d H:i:s', time() + 300), $now,
                 (int) $job_id, 'mencari', $now,
             )
         );
