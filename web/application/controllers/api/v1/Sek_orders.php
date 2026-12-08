@@ -604,6 +604,24 @@ class Sek_orders extends Sek_api_base
         }
     }
 
+    /** Last known location of the customer's personal account, if shared. */
+    private function customer_location($user_id)
+    {
+        $personal = $this->sek_account_model->primary_account((int) $user_id);
+        if ($personal === NULL) {
+            return NULL;
+        }
+        $point = $this->sek_account_model->location((int) $personal);
+        if (!is_array($point) || $point['lat'] === NULL || $point['lng'] === NULL) {
+            return NULL;
+        }
+        return array(
+            'lat' => (float) $point['lat'],
+            'lng' => (float) $point['lng'],
+            'address' => $point['address'],
+        );
+    }
+
     /** Latest courier broadcast for a delivery order, if any. */
     private function courier_payload($order_id)
     {
@@ -693,6 +711,7 @@ class Sek_orders extends Sek_api_base
                 'user_id' => (int) $order['customer_user_id'],
                 'display_name' => (string) $order['customer_name'],
             ),
+            'customer_location' => $this->customer_location((int) $order['customer_user_id']),
             'courier' => $this->courier_payload($order_id),
             'delivery' => $order['delivery_lat'] !== NULL ? array(
                 'lat' => (float) $order['delivery_lat'],
