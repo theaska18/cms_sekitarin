@@ -972,3 +972,9 @@ kembalikan permission cache/log ke `www-data`.
 - Order marketplace `pending` kedaluwarsa otomatis setelah **3 menit**
   (`Sek_orders::expire_pending_orders`): status `cancelled`, event “Tidak
   dikonfirmasi dalam 3 menit.”, stok dikembalikan, dan notifikasi ke pemesan.
+
+- Order delivery menyimpan `delivery_fee` (tarif dasar Rp5.000 + Rp2.500/km,
+  maks Rp50.000) dan total order = subtotal + ongkir. Warung memanggil kurir
+  lewat `POST /orders/{id}/courier` yang membuat `sek_broadcast_job` (kind
+  `delivery`, `order_id`, harga = ongkir) lalu fan-out WS/push ke driver.
+  Payload order menyertakan `courier` (status, driver, harga).

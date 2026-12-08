@@ -370,6 +370,24 @@ class Sek_orders extends Sek_api_base
             $this->api_response->error('validation_error', 'Order ride memerlukan pickup dan dropoff.', 422);
             return;
         }
+        if (isset($data['delivery_lat'], $data['delivery_lng'])) {
+            $shop = $this->sek_account_model->location($provider_id);
+            if (is_array($shop) && isset($shop['lat'], $shop['lng'])
+                && $shop['lat'] !== NULL && $shop['lng'] !== NULL) {
+                $this->load->model('sek_route_model');
+                $route = $this->sek_route_model->estimate(
+                    (float) $shop['lat'],
+                    (float) $shop['lng'],
+                    (float) $data['delivery_lat'],
+                    (float) $data['delivery_lng']
+                );
+                $km = ((int) $route['distance_m']) / 1000;
+                $fee = 5000 + (int) (ceil(($km * 2500) / 500) * 500);
+                $data['delivery_fee'] = min(50000, max(0, $fee));
+            } else {
+                $data['delivery_fee'] = 0;
+            }
+        }
         if (isset($body['scheduled_at']) && trim((string) $body['scheduled_at']) !== '') {
             $scheduled = $this->parse_utc((string) $body['scheduled_at']);
             if ($scheduled === NULL) {
@@ -490,6 +508,35 @@ class Sek_orders extends Sek_api_base
         }
     }
 
+    /** Latest courier broadcast for a delivery order, if any. */
+    private function courier_payload($order_id)
+    {
+        $row = $this->db->select('job_id, status, driver_user_id, price, currency_code, hold_expires_at')
+            ->where('order_id', (int) $order_id)
+            ->order_by('job_id', 'DESC')
+            ->limit(1)
+            ->get('sek_broadcast_job')
+            ->row_array();
+        if (!is_array($row)) {
+            return NULL;
+        }
+        $driver_name = NULL;
+        if (!empty($row['driver_user_id'])) {
+            $driver = $this->sek_user_model->find((int) $row['driver_user_id']);
+            if (is_array($driver)) {
+                $driver_name = (string) $driver['display_name'];
+            }
+        }
+        return array(
+            'job_id' => (int) $row['job_id'],
+            'status' => (string) $row['status'],
+            'driver_name' => $driver_name,
+            'price' => $row['price'] !== NULL ? (float) $row['price'] : NULL,
+            'currency' => (string) $row['currency_code'],
+            'hold_expires_at' => $row['hold_expires_at'] !== NULL ? $this->utc($row['hold_expires_at']) : NULL,
+        );
+    }
+
     private function order_payloads($rows)
     {
         if (!$rows) {
@@ -533,6 +580,7 @@ class Sek_orders extends Sek_api_base
             'payment_method' => (string) $order['payment_method'],
             'payment_status' => (string) $order['payment_status'],
             'subtotal' => (float) $order['subtotal'],
+            'delivery_fee' => isset($order['delivery_fee']) ? (float) $order['delivery_fee'] : 0.0,
             'total' => (float) $order['total'],
             'currency' => (string) $order['currency'],
             'notes' => $order['notes'],
@@ -548,6 +596,7 @@ class Sek_orders extends Sek_api_base
                 'user_id' => (int) $order['customer_user_id'],
                 'display_name' => (string) $order['customer_name'],
             ),
+            'courier' => $this->courier_payload($order_id),
             'delivery' => $order['delivery_lat'] !== NULL ? array(
                 'lat' => (float) $order['delivery_lat'],
                 'lng' => (float) $order['delivery_lng'],

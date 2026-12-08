@@ -137,6 +137,89 @@ class Sek_broadcast extends Sek_api_base
         $this->api_response->json(array('job' => $this->payload($job)), 201);
     }
 
+    /**
+     * POST /orders/{id}/courier — a warung asks nearby couriers to deliver an
+     * accepted delivery order. Uses the stored delivery fee as the offer.
+     */
+    public function order_courier($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->sek_order_model->find_order((int) $order_id);
+        if (!is_array($order)) {
+            $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
+            return;
+        }
+        $role = $this->sek_account_model->member_role(
+            (int) $order['provider_account_id'],
+            (int) $this->api_auth->user_id()
+        );
+        if (!in_array($role, array('owner', 'manager'), TRUE)) {
+            $this->api_response->error('forbidden', 'Hanya pemilik warung yang dapat memanggil kurir.', 403);
+            return;
+        }
+        if ((string) $order['type'] !== 'food') {
+            $this->api_response->error('unprocessable', 'Kurir hanya untuk order makanan.', 422);
+            return;
+        }
+        if (!in_array((string) $order['status'], array('accepted', 'in_progress'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Order belum siap dikirim.', 422);
+            return;
+        }
+        if ($order['delivery_lat'] === NULL || $order['delivery_lng'] === NULL) {
+            $this->api_response->error('unprocessable', 'Order ini tidak memakai pengantaran.', 422);
+            return;
+        }
+        $existing = $this->db->where('order_id', (int) $order_id)
+            ->where_in('status', array('mencari', 'ditahan', 'ditugaskan', 'menuju_pickup', 'diambil', 'mengantar'))
+            ->count_all_results('sek_broadcast_job');
+        if ($existing > 0) {
+            $this->api_response->error('duplicate', 'Kurir sudah diminta untuk order ini.', 409);
+            return;
+        }
+        $shop = $this->sek_account_model->location((int) $order['provider_account_id']);
+        if (!is_array($shop) || $shop['lat'] === NULL || $shop['lng'] === NULL) {
+            $this->api_response->error('unprocessable', 'Lokasi warung belum diatur.', 422);
+            return;
+        }
+        $this->load->model('sek_route_model');
+        $route = $this->sek_route_model->estimate(
+            (float) $shop['lat'],
+            (float) $shop['lng'],
+            (float) $order['delivery_lat'],
+            (float) $order['delivery_lng']
+        );
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->insert('sek_broadcast_job', array(
+            'kind' => 'delivery',
+            'order_id' => (int) $order_id,
+            'requester_user_id' => (int) $this->api_auth->user_id(),
+            'requester_account_id' => (int) $order['provider_account_id'],
+            'pickup_label' => (string) $order['provider_name'],
+            'pickup_lat' => (float) $shop['lat'],
+            'pickup_lng' => (float) $shop['lng'],
+            'drop_label' => $this->label($order['delivery_address'] ?? NULL),
+            'drop_lat' => (float) $order['delivery_lat'],
+            'drop_lng' => (float) $order['delivery_lng'],
+            'distance_m' => (int) $route['distance_m'],
+            'duration_s' => (int) $route['duration_s'],
+            'price' => (float) ($order['delivery_fee'] ?? 0),
+            'currency_code' => (string) ($order['currency'] ?? 'IDR'),
+            'status' => 'mencari',
+            'expires_at' => gmdate('Y-m-d H:i:s', time() + 180),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ));
+        $job = $this->job((int) $this->db->insert_id());
+        if ($job === NULL) {
+            $this->api_response->error('server_error', 'Permintaan kurir gagal dibuat.', 500);
+            return;
+        }
+        $this->fan_out($job);
+        $this->api_response->json(array('job' => $this->payload($job)), 201);
+    }
+
     /** POST /broadcast/{id}/hold — swipe right keeps the job for 60 seconds. */
     public function hold($job_id = 0)
     {
