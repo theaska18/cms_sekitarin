@@ -924,6 +924,8 @@ class Sek_broadcast extends Sek_api_base
                     'handle' => (string) $dacc['handle'],
                     'avatar_media_id' => $dacc['avatar_media_id'] !== NULL ? (int) $dacc['avatar_media_id'] : NULL,
                     'type_code' => (string) $dacc['type_code'],
+                    'is_active' => !empty($dacc['is_active']),
+                    'is_online' => !empty($dacc['is_online']),
                 );
             }
         }
