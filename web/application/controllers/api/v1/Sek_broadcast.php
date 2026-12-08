@@ -634,22 +634,11 @@ class Sek_broadcast extends Sek_api_base
         }
         $payload = $this->payload($job);
         $this->load->library('sek_realtime');
+        // No push/notification for new offers: drivers open the Offers tab and
+        // pick jobs themselves. Only a silent WS event keeps an open list fresh.
         foreach ($rows as $row) {
             $uid = (int) $row['user_id'];
             $this->sek_realtime->publish_user($uid, 'broadcast.created', $payload);
-            $this->sek_notifier->notify_user(
-                $uid,
-                'broadcast_job',
-                'Tawaran baru',
-                $this->summary($job),
-                array(
-                    'job_id' => (int) $job['job_id'],
-                    'kind' => 'broadcast_offer',
-                    'job_kind' => (string) $job['kind'],
-                    'order_label' => trim((string) $job['pickup_label']) . ' → ' . trim((string) $job['drop_label']),
-                    'price' => $job['price'] !== NULL ? (float) $job['price'] : NULL,
-                )
-            );
         }
     }
 
