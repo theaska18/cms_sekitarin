@@ -276,6 +276,42 @@ class Sek_broadcast extends Sek_api_base
         $this->api_response->json(array('job' => $this->payload($job)), 201);
     }
 
+    /** POST /broadcast/{id}/payment — driver marks the cash payment received. */
+    public function payment($job_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $job = $this->job($job_id);
+        if ($job === NULL) {
+            return;
+        }
+        if ((int) $job['driver_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya driver order ini yang dapat menandai pembayaran.', 403);
+            return;
+        }
+        if (in_array((string) $job['status'], array('batal', 'kedaluwarsa'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Order ini sudah dibatalkan.', 422);
+            return;
+        }
+        $body = $this->body();
+        $status = is_array($body) && isset($body['status'])
+            ? strtolower(trim((string) $body['status'])) : 'paid';
+        if (!in_array($status, array('paid', 'unpaid'), TRUE)) {
+            $this->api_response->error('validation_error', 'status harus paid atau unpaid.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('job_id', (int) $job_id)->update('sek_broadcast_job', array(
+            'payment_status' => $status,
+            'paid_at' => $status === 'paid' ? $now : NULL,
+            'updated_at' => $now,
+        ));
+        $fresh = $this->job($job_id);
+        $this->notify_requester($fresh, 'broadcast_payment');
+        $this->api_response->ok(array('job' => $this->payload($fresh)));
+    }
+
     /** POST /broadcast/{id}/rate — requester rates a completed job. */
     public function rate($job_id = 0)
     {
@@ -793,6 +829,8 @@ class Sek_broadcast extends Sek_api_base
             'driver_account_id' => $job['driver_account_id'] !== NULL ? (int) $job['driver_account_id'] : NULL,
             'picked_at' => $job['picked_at'] !== NULL ? $this->utc($job['picked_at']) : NULL,
             'completed_at' => $job['completed_at'] !== NULL ? $this->utc($job['completed_at']) : NULL,
+            'payment_method' => (string) ($job['payment_method'] ?? 'cash'),
+            'payment_status' => (string) ($job['payment_status'] ?? 'unpaid'),
             'rating' => isset($job['rating']) && $job['rating'] !== NULL ? (int) $job['rating'] : NULL,
             'rating_body' => isset($job['rating_body']) ? $job['rating_body'] : NULL,
             'created_at' => $this->utc($job['created_at']),

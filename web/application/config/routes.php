@@ -130,6 +130,7 @@ $route['api/v1/broadcast/(:num)/accept'] = 'api/v1/sek_broadcast/accept/$1';
 $route['api/v1/broadcast/(:num)/status'] = 'api/v1/sek_broadcast/status/$1';
 $route['api/v1/broadcast/(:num)/cancel'] = 'api/v1/sek_broadcast/cancel/$1';
 $route['api/v1/broadcast/(:num)/rate'] = 'api/v1/sek_broadcast/rate/$1';
+$route['api/v1/broadcast/(:num)/payment'] = 'api/v1/sek_broadcast/payment/$1';
 $route['api/v1/broadcast/(:num)'] = 'api/v1/sek_broadcast/show/$1';
 $route['api/v1/broadcast'] = 'api/v1/sek_broadcast/create';
 $route['api/v1/orders/(:num)/courier'] = 'api/v1/sek_broadcast/order_courier/$1';
