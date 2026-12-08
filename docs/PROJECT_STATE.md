@@ -995,3 +995,8 @@ kembalikan permission cache/log ke `www-data`.
 
 - Broadcast ride menyimpan `vehicle` (`motor`/`mobil`/`kurir`); estimasi AI
   menerima `vehicle` saat tanpa driver sehingga harga awal mengikuti kendaraan.
+
+- Broadcast dibatasi satu penahan dan satu order aktif per driver lewat unique
+  partial index; tawaran diurutkan jarak dan dikirim ke driver dalam 15 km
+  (fallback semua bila kosong). Pemesan melihat status lewat
+  `GET /broadcast/requester`.
