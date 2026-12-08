@@ -303,6 +303,7 @@ class Sek_broadcast extends Sek_api_base
         }
         $now = gmdate('Y-m-d H:i:s');
         $this->db->where('job_id', (int) $job_id)->update('sek_broadcast_job', array(
+            'payment_method' => 'cash',
             'payment_status' => $status,
             'paid_at' => $status === 'paid' ? $now : NULL,
             'updated_at' => $now,
@@ -594,6 +595,9 @@ class Sek_broadcast extends Sek_api_base
             $fields['cancel_code'] = $this->label($body['cancel_code'] ?? 'other');
         }
         $this->db->where('job_id', (int) $job_id)->update('sek_broadcast_job', $fields);
+        if ($action === 'done') {
+            $this->apply_commission($job);
+        }
         $fresh = $this->job($job_id);
         $this->notify_requester($fresh, 'broadcast_' . $action);
         $this->api_response->ok(array('job' => $this->payload($fresh)));
@@ -697,6 +701,39 @@ class Sek_broadcast extends Sek_api_base
             )
         );
         return (int) $conversation['conversation_id'];
+    }
+
+    /** Deduct the platform commission from the driver payable on completion. */
+    private function apply_commission($job)
+    {
+        $amount = (int) ($job['price'] ?? 0);
+        if ($amount <= 0) {
+            return 0;
+        }
+        $rule = $this->db->where('scope', 'order')->where('active', 1)
+            ->order_by('rule_id', 'ASC')->limit(1)
+            ->get('sek_fee_rule')->row_array();
+        if (!is_array($rule)) {
+            return 0;
+        }
+        $fee = (int) round($amount * ((float) $rule['percent'] / 100)) + (int) $rule['fixed'];
+        if ((int) $rule['min_fee'] > 0) {
+            $fee = max($fee, (int) $rule['min_fee']);
+        }
+        if ((int) $rule['max_fee'] > 0) {
+            $fee = min($fee, (int) $rule['max_fee']);
+        }
+        $fee = max(0, min($amount, $fee));
+        $this->db->where('job_id', (int) $job['job_id'])
+            ->update('sek_broadcast_job', array('platform_fee' => $fee));
+        if ($fee > 0 && (string) ($job['payment_status'] ?? 'unpaid') === 'paid') {
+            $this->load->model('sek_ledger_model');
+            $this->sek_ledger_model->post('broadcast_commis', (int) $job['job_id'], array(
+                array('account' => 'seller_payable', 'debit' => $fee, 'credit' => 0),
+                array('account' => 'platform_revenue', 'debit' => 0, 'credit' => $fee),
+            ), 'Komisi order driver #' . (int) $job['job_id']);
+        }
+        return $fee;
     }
 
     private function notify_requester($job, $event)
@@ -918,6 +955,8 @@ class Sek_broadcast extends Sek_api_base
             'completed_at' => $job['completed_at'] !== NULL ? $this->utc($job['completed_at']) : NULL,
             'payment_method' => (string) ($job['payment_method'] ?? 'cash'),
             'payment_status' => (string) ($job['payment_status'] ?? 'unpaid'),
+            'platform_fee' => (int) ($job['platform_fee'] ?? 0),
+            'payout_status' => (string) ($job['payout_status'] ?? 'pending'),
             'payment_channel' => is_array($payment_row) && !empty($payment_row['channel'])
                 ? (string) $payment_row['channel'] : NULL,
             'payment_record_status' => is_array($payment_row) && !empty($payment_row['status'])

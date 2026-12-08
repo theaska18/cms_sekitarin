@@ -111,6 +111,18 @@ class Sek_payouts extends Sek_api_base
             'processing' => is_array($row) ? (int) $row['processing'] : 0,
             'paid' => is_array($row) ? (int) $row['paid'] : 0,
         );
+        $brow = $this->db->query(
+            "SELECT COALESCE(SUM(CASE WHEN payout_status = 'pending' THEN price - platform_fee ELSE 0 END),0) AS available, "
+            . "COALESCE(SUM(CASE WHEN payout_status = 'requested' THEN price - platform_fee ELSE 0 END),0) AS processing, "
+            . "COALESCE(SUM(CASE WHEN payout_status = 'paid' THEN price - platform_fee ELSE 0 END),0) AS paid "
+            . "FROM sek_broadcast_job WHERE driver_account_id IN ($in) AND status = 'selesai' AND payment_status = 'paid'",
+            $ids
+        )->row_array();
+        if (is_array($brow)) {
+            $summary['available'] += (int) $brow['available'];
+            $summary['processing'] += (int) $brow['processing'];
+            $summary['paid'] += (int) $brow['paid'];
+        }
         $account_rows = $this->db->query(
             "SELECT a.account_id, a.display_name, "
             . "COALESCE(SUM(CASE WHEN o.payout_status = 'pending' THEN COALESCE(o.driver_price,o.requester_price,0) - o.platform_fee ELSE 0 END),0) AS available "
@@ -119,6 +131,23 @@ class Sek_payouts extends Sek_api_base
             . "WHERE a.account_id IN ($in) GROUP BY a.account_id, a.display_name ORDER BY available DESC",
             $ids
         )->result_array();
+        $broadcast_accounts = $this->db->query(
+            "SELECT driver_account_id AS account_id, COALESCE(SUM(price - platform_fee),0) AS available "
+            . "FROM sek_broadcast_job WHERE driver_account_id IN ($in) AND status = 'selesai' "
+            . "AND payment_status = 'paid' AND payout_status = 'pending' GROUP BY driver_account_id",
+            $ids
+        )->result_array();
+        $account_index = array();
+        foreach ($account_rows as $index => $arow) {
+            $account_index[(int) $arow['account_id']] = $index;
+        }
+        foreach ($broadcast_accounts as $bacc) {
+            $aid = (int) $bacc['account_id'];
+            if (isset($account_index[$aid])) {
+                $account_rows[$account_index[$aid]]['available'] =
+                    (int) $account_rows[$account_index[$aid]]['available'] + (int) $bacc['available'];
+            }
+        }
         $orders = $this->db->select('o.order_id, o.end_label, o.distance_m, o.finished_at, o.payout_status, '
                 . 'COALESCE(o.driver_price,o.requester_price,0) AS amount, o.platform_fee, a.display_name AS account_name')
             ->from('sek_chat_order o')
@@ -127,6 +156,20 @@ class Sek_payouts extends Sek_api_base
             ->where('o.status', 'selesai')->where('o.payment_status', 'paid')
             ->order_by('o.order_id', 'DESC')->limit(20)
             ->get()->result_array();
+        $borders = $this->db->query(
+            "SELECT j.job_id AS order_id, j.drop_label AS end_label, j.distance_m, "
+            . "j.completed_at AS finished_at, j.payout_status, j.price AS amount, j.platform_fee, "
+            . "a.display_name AS account_name "
+            . "FROM sek_broadcast_job j LEFT JOIN sek_account a ON a.account_id = j.driver_account_id "
+            . "WHERE j.driver_account_id IN ($in) AND j.status = 'selesai' AND j.payment_status = 'paid' "
+            . "ORDER BY j.job_id DESC LIMIT 20",
+            $ids
+        )->result_array();
+        $orders = array_merge($orders, $borders);
+        usort($orders, function ($a, $b) {
+            return strcmp((string) ($b['finished_at'] ?? ''), (string) ($a['finished_at'] ?? ''));
+        });
+        $orders = array_slice($orders, 0, 20);
         $payouts = $this->db->where('user_id', $user_id)
             ->order_by('payout_id', 'DESC')->limit(20)
             ->get('sek_payout')->result_array();
@@ -200,8 +243,17 @@ class Sek_payouts extends Sek_api_base
             . "AND o.payment_status = 'paid' AND o.payout_status = 'pending' FOR UPDATE",
             $ids
         )->result_array();
+        $broadcast_rows = $this->db->query(
+            "SELECT job_id, driver_account_id, price AS amount, platform_fee "
+            . "FROM sek_broadcast_job WHERE driver_account_id IN ($in) AND status = 'selesai' "
+            . "AND payment_status = 'paid' AND payout_status = 'pending' FOR UPDATE",
+            $ids
+        )->result_array();
         $available = 0;
         foreach ($rows as $row) {
+            $available += (int) $row['amount'] - (int) $row['platform_fee'];
+        }
+        foreach ($broadcast_rows as $row) {
             $available += (int) $row['amount'] - (int) $row['platform_fee'];
         }
         if ($available < 10000) {
@@ -226,7 +278,9 @@ class Sek_payouts extends Sek_api_base
             $bank_row['created_at'] = $now;
             $this->db->insert('sek_payout_account', $bank_row);
         }
-        $first_account = (int) $rows[0]['driver_account_id'];
+        $first_account = (int) (isset($rows[0])
+            ? $rows[0]['driver_account_id']
+            : (isset($broadcast_rows[0]) ? $broadcast_rows[0]['driver_account_id'] : $ids[0]));
         $this->db->insert('sek_payout', array(
             'user_id' => $user_id,
             'account_id' => $first_account,
@@ -252,6 +306,22 @@ class Sek_payouts extends Sek_api_base
         }
         if ($order_ids) {
             $this->db->where_in('order_id', $order_ids)->update('sek_chat_order', array(
+                'payout_status' => 'requested',
+                'updated_at' => $now,
+            ));
+        }
+        $job_ids = array();
+        foreach ($broadcast_rows as $row) {
+            $amount = (int) $row['amount'] - (int) $row['platform_fee'];
+            $this->db->insert('sek_payout_item', array(
+                'payout_id' => $payout_id,
+                'order_id' => -(int) $row['job_id'],
+                'amount' => $amount,
+            ));
+            $job_ids[] = (int) $row['job_id'];
+        }
+        if ($job_ids) {
+            $this->db->where_in('job_id', $job_ids)->update('sek_broadcast_job', array(
                 'payout_status' => 'requested',
                 'updated_at' => $now,
             ));
