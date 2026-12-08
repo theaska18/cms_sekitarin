@@ -29,6 +29,7 @@ class Sek_broadcast extends Sek_api_base
         $user_id = (int) $this->api_auth->user_id();
         $now = gmdate('Y-m-d H:i:s');
         $this->release_expired_holds($now);
+        $this->expire_stale_jobs($now);
         $this->db->where('status', 'mencari')
             ->where('expires_at >', $now)
             ->where('requester_user_id !=', $user_id)
@@ -75,6 +76,7 @@ class Sek_broadcast extends Sek_api_base
         }
         $now = gmdate('Y-m-d H:i:s');
         $this->release_expired_holds($now);
+        $this->expire_stale_jobs($now);
         $rows = $this->db->where('driver_user_id', (int) $this->api_auth->user_id())
             ->or_where('held_by_user_id', (int) $this->api_auth->user_id())
             ->order_by('updated_at', 'DESC')
@@ -90,6 +92,9 @@ class Sek_broadcast extends Sek_api_base
         if (!$this->require_method('GET') || !$this->require_auth()) {
             return;
         }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->release_expired_holds($now);
+        $this->expire_stale_jobs($now);
         $rows = $this->db->where('requester_user_id', (int) $this->api_auth->user_id())
             ->order_by('created_at', 'DESC')
             ->limit(20)
@@ -103,6 +108,9 @@ class Sek_broadcast extends Sek_api_base
         if (!$this->require_method('GET') || !$this->require_auth()) {
             return;
         }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->release_expired_holds($now);
+        $this->expire_stale_jobs($now);
         $job = $this->job($job_id);
         if ($job === NULL) {
             return;
@@ -266,6 +274,50 @@ class Sek_broadcast extends Sek_api_base
         }
         $this->fan_out($job);
         $this->api_response->json(array('job' => $this->payload($job)), 201);
+    }
+
+    /** POST /broadcast/{id}/cancel — the requester stops the search. */
+    public function cancel($job_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $job = $this->job($job_id);
+        if ($job === NULL) {
+            return;
+        }
+        if ((int) $job['requester_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat membatalkan.', 403);
+            return;
+        }
+        if (!in_array((string) $job['status'], array('mencari', 'ditahan', 'ditugaskan', 'menuju_pickup', 'diambil'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Order ini tidak dapat dibatalkan.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('job_id', (int) $job_id)->update('sek_broadcast_job', array(
+            'status' => 'batal',
+            'cancel_code' => 'requester_cancelled',
+            'held_by_user_id' => NULL,
+            'held_by_account_id' => NULL,
+            'hold_expires_at' => NULL,
+            'updated_at' => $now,
+        ));
+        $fresh = $this->job($job_id);
+        $this->load->library('sek_realtime');
+        if (!empty($fresh['driver_user_id'])) {
+            $this->sek_realtime->publish_user(
+                (int) $fresh['driver_user_id'],
+                'broadcast.updated',
+                $this->payload($fresh)
+            );
+        }
+        $this->sek_realtime->publish_user(
+            (int) $fresh['requester_user_id'],
+            'broadcast.updated',
+            $this->payload($fresh)
+        );
+        $this->api_response->ok(array('job' => $this->payload($fresh)));
     }
 
     /** POST /broadcast/{id}/hold — swipe right keeps the job for 60 seconds. */
@@ -492,6 +544,15 @@ class Sek_broadcast extends Sek_api_base
             (int) $job['requester_user_id'],
             'broadcast.updated',
             $payload
+        );
+    }
+
+    private function expire_stale_jobs($now)
+    {
+        $this->db->query(
+            'UPDATE sek_broadcast_job SET status = ?, updated_at = ? '
+            . 'WHERE status = ? AND expires_at <= ?',
+            array('kedaluwarsa', $now, 'mencari', $now)
         );
     }
 
