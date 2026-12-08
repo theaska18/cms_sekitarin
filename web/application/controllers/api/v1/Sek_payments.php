@@ -86,11 +86,20 @@ class Sek_payments extends Sek_api_base
             }
         } elseif (in_array($result_code, array('01', '02'), TRUE)) {
             $this->sek_payment_model->set_status((int) $payment['payment_id'], 'failed');
-            $this->db->where('order_id', (int) ($payment['order_id'] ?? 0))
-                ->update('sek_chat_order', array(
-                    'payment_status' => 'failed',
-                    'updated_at' => gmdate('Y-m-d H:i:s'),
-                ));
+            $now = gmdate('Y-m-d H:i:s');
+            if (!empty($payment['job_id'])) {
+                $this->db->where('job_id', (int) $payment['job_id'])
+                    ->update('sek_broadcast_job', array(
+                        'payment_status' => 'failed',
+                        'updated_at' => $now,
+                    ));
+            } else {
+                $this->db->where('order_id', (int) ($payment['order_id'] ?? 0))
+                    ->update('sek_chat_order', array(
+                        'payment_status' => 'failed',
+                        'updated_at' => $now,
+                    ));
+            }
             $this->publish_payment_update($payment, 'failed');
         }
 
@@ -99,8 +108,19 @@ class Sek_payments extends Sek_api_base
 
     private function settle_paid_order(array $payment, $reference)
     {
-        $order_id = (int) ($payment['order_id'] ?? 0);
+        $job_id = (int) ($payment['job_id'] ?? 0);
         $amount = (int) ($payment['amount'] ?? 0);
+        if ($job_id > 0 && $amount > 0) {
+            $now = gmdate('Y-m-d H:i:s');
+            $this->db->where('job_id', $job_id)->update('sek_broadcast_job', array(
+                'payment_method' => 'transfer',
+                'payment_status' => 'paid',
+                'paid_at' => $now,
+                'updated_at' => $now,
+            ));
+            return;
+        }
+        $order_id = (int) ($payment['order_id'] ?? 0);
         if ($order_id <= 0 || $amount <= 0) {
             return;
         }
@@ -244,6 +264,106 @@ class Sek_payments extends Sek_api_base
         $this->api_response->json(array('payment' => $this->payment_payload($payment)), 201);
     }
 
+    /** Create a Duitku payment intent for an accepted broadcast job. */
+    public function job($job_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $job = $this->db->where('job_id', (int) $job_id)->limit(1)
+            ->get('sek_broadcast_job')->row_array();
+        if (!is_array($job)) {
+            $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
+            return;
+        }
+        if ((int) $job['requester_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat membayar.', 403);
+            return;
+        }
+        if (!in_array((string) $job['status'], array('ditugaskan', 'menuju_pickup', 'diambil', 'mengantar'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Order belum dapat dibayar.', 422);
+            return;
+        }
+        if ((string) $job['payment_status'] === 'paid') {
+            $this->api_response->ok(array('payment' => array(
+                'job_id' => (int) $job_id,
+                'status' => 'paid',
+                'amount' => (int) $job['price'],
+            )));
+            return;
+        }
+        $amount = (int) $job['price'];
+        if ($amount <= 0) {
+            $this->api_response->error('unprocessable', 'Harga order belum ada.', 422);
+            return;
+        }
+        $merchant_code = (string) ($this->duitku['duitku_merchant_code'] ?? '');
+        $api_key = (string) ($this->duitku['duitku_api_key'] ?? '');
+        if ($merchant_code === '' || $api_key === '') {
+            $this->api_response->error('not_configured', 'Duitku merchant code/API key belum diatur.', 503);
+            return;
+        }
+        $existing = $this->sek_payment_model->for_job((int) $job_id);
+        if (is_array($existing) && (string) $existing['status'] === 'pending'
+            && !empty($existing['payment_url'])) {
+            $this->api_response->ok(array('payment' => $this->payment_payload($existing)));
+            return;
+        }
+        $body = $this->body();
+        $channel = is_array($body) && !empty($body['channel']) ? strtoupper(trim((string) $body['channel'])) : 'DA';
+        if (!preg_match('/^[A-Z0-9]{2}$/', $channel)) {
+            $channel = 'DA';
+        }
+        $user = $this->sek_user_model->find((int) $this->api_auth->user_id());
+        $email = '';
+        if (is_array($user) && !empty($user['email'])) {
+            $email = (string) $user['email'];
+        }
+        $merchant_order_id = 'SKTJ' . (int) $job_id . gmdate('ymdHis') . substr(bin2hex(random_bytes(2)), 0, 4);
+        $signature = hash_hmac('sha256',
+            $merchant_code . $merchant_order_id . $amount . $email . $channel, $api_key);
+        $payload = array(
+            'merchantCode' => $merchant_code,
+            'paymentAmount' => $amount,
+            'paymentMethod' => $channel,
+            'merchantOrderId' => $merchant_order_id,
+            'productDetails' => 'Order driver #' . (int) $job_id,
+            'email' => $email,
+            'customerVaName' => mb_substr((string) ($user['display_name'] ?? 'Sekitarin'), 0, 20),
+            'callbackUrl' => (string) $this->duitku['duitku_callback_url'],
+            'returnUrl' => (string) $this->duitku['duitku_return_url'],
+            'expiryPeriod' => 60,
+            'signature' => $signature,
+            'signatureVersion' => '2',
+        );
+        $response = $this->http_json((string) $this->duitku['duitku_inquiry_url'], $payload, 10);
+        if (!is_array($response) || (string) ($response['statusCode'] ?? '') !== '00') {
+            $message = is_array($response)
+                ? (string) ($response['statusMessage'] ?? ($response['Message'] ?? ''))
+                : '';
+            if ($message === '') {
+                $message = 'Metode pembayaran ' . $channel . ' tidak tersedia saat ini. Silakan pilih metode lain.';
+            }
+            $this->api_response->error('gateway_error', $message, 502);
+            return;
+        }
+        $payment_id = $this->sek_payment_model->create(array(
+            'order_id' => NULL,
+            'job_id' => (int) $job_id,
+            'merchant_order_id' => $merchant_order_id,
+            'channel' => $channel,
+            'amount' => $amount,
+            'status' => 'pending',
+            'provider_reference' => isset($response['reference']) ? (string) $response['reference'] : NULL,
+            'payment_url' => isset($response['paymentUrl']) ? (string) $response['paymentUrl'] : NULL,
+            'va_number' => isset($response['vaNumber']) ? (string) $response['vaNumber'] : NULL,
+            'qr_string' => isset($response['qrString']) ? (string) $response['qrString'] : NULL,
+            'expires_at' => gmdate('Y-m-d H:i:s', time() + 3600),
+        ));
+        $payment = $this->sek_payment_model->find($payment_id);
+        $this->api_response->json(array('payment' => $this->payment_payload($payment)), 201);
+    }
+
     public function show($payment_id = 0)
     {
         if (!$this->require_method('GET') || !$this->require_auth()) {
@@ -254,11 +374,21 @@ class Sek_payments extends Sek_api_base
             $this->api_response->error('not_found', 'Pembayaran tidak ditemukan.', 404);
             return;
         }
-        $order = $this->db->where('order_id', (int) ($payment['order_id'] ?? 0))->limit(1)
-            ->get('sek_chat_order')->row_array();
-        if (!is_array($order) || (int) $order['requester_user_id'] !== (int) $this->api_auth->user_id()) {
-            $this->api_response->error('forbidden', 'Tidak berhak melihat pembayaran ini.', 403);
-            return;
+        $job_id = (int) ($payment['job_id'] ?? 0);
+        if ($job_id > 0) {
+            $job = $this->db->where('job_id', $job_id)->limit(1)
+                ->get('sek_broadcast_job')->row_array();
+            if (!is_array($job) || (int) $job['requester_user_id'] !== (int) $this->api_auth->user_id()) {
+                $this->api_response->error('forbidden', 'Tidak berhak melihat pembayaran ini.', 403);
+                return;
+            }
+        } else {
+            $order = $this->db->where('order_id', (int) ($payment['order_id'] ?? 0))->limit(1)
+                ->get('sek_chat_order')->row_array();
+            if (!is_array($order) || (int) $order['requester_user_id'] !== (int) $this->api_auth->user_id()) {
+                $this->api_response->error('forbidden', 'Tidak berhak melihat pembayaran ini.', 403);
+                return;
+            }
         }
         $this->api_response->ok(array('payment' => $this->payment_payload($payment)));
     }
@@ -307,6 +437,28 @@ class Sek_payments extends Sek_api_base
     /** Tell both sides and refresh open lists when a payment changes. */
     private function publish_payment_update(array $payment, $status)
     {
+        $job_id = (int) ($payment['job_id'] ?? 0);
+        if ($job_id > 0) {
+            $job = $this->db->where('job_id', $job_id)->limit(1)
+                ->get('sek_broadcast_job')->row_array();
+            if (!is_array($job)) {
+                return;
+            }
+            $payload = array(
+                'job_id' => $job_id,
+                'status' => (string) $job['status'],
+                'payment_method' => 'transfer',
+                'payment_status' => $status,
+                'payment_channel' => isset($payment['channel']) ? $payment['channel'] : NULL,
+                'paid_at' => $status === 'paid' ? gmdate('Y-m-d\TH:i:s\Z') : NULL,
+            );
+            $this->load->library('sek_realtime');
+            $this->sek_realtime->publish_user((int) $job['requester_user_id'], 'broadcast.updated', $payload);
+            if (!empty($job['driver_user_id'])) {
+                $this->sek_realtime->publish_user((int) $job['driver_user_id'], 'broadcast.updated', $payload);
+            }
+            return;
+        }
         $order_id = (int) ($payment['order_id'] ?? 0);
         if ($order_id <= 0) {
             return;
@@ -365,6 +517,7 @@ class Sek_payments extends Sek_api_base
         return array(
             'payment_id' => (int) $payment['payment_id'],
             'order_id' => $payment['order_id'] !== NULL ? (int) $payment['order_id'] : NULL,
+            'job_id' => isset($payment['job_id']) && $payment['job_id'] !== NULL ? (int) $payment['job_id'] : NULL,
             'provider' => (string) $payment['provider'],
             'channel' => $payment['channel'] !== NULL ? (string) $payment['channel'] : NULL,
             'amount' => (int) $payment['amount'],

@@ -23,6 +23,13 @@ class Sek_payment_model extends CI_Model
             ->get('sek_payment')->row_array();
     }
 
+    public function for_job($job_id)
+    {
+        return $this->db->where('job_id', (int) $job_id)
+            ->order_by('payment_id', 'DESC')->limit(1)
+            ->get('sek_payment')->row_array();
+    }
+
     public function create(array $data)
     {
         $now = gmdate('Y-m-d H:i:s');
