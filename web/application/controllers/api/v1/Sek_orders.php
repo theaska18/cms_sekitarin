@@ -150,6 +150,21 @@ class Sek_orders extends Sek_api_base
             return;
         }
         $this->transition($order, 'cancelled', array('pending', 'accepted'), $reason !== '' ? $reason : 'Dibatalkan.');
+        $grouped = $this->sek_order_model->items_for(array((int) $order_id));
+        foreach (isset($grouped[(int) $order_id]) ? $grouped[(int) $order_id] : array() as $item) {
+            if (empty($item['service_id'])) {
+                continue;
+            }
+            $this->db->query(
+                'UPDATE sek_service SET stock_quantity = stock_quantity + ?, updated_at = ? '
+                . 'WHERE service_id = ? AND track_stock = 1 AND stock_quantity IS NOT NULL',
+                array(
+                    (int) $item['quantity'],
+                    gmdate('Y-m-d H:i:s'),
+                    (int) $item['service_id'],
+                )
+            );
+        }
     }
 
     public function payment($order_id = 0)
@@ -229,7 +244,22 @@ class Sek_orders extends Sek_api_base
                 $this->api_response->error('validation_error', 'Quantity item harus 1–99.', 422);
                 return;
             }
+            if (isset($service['track_stock']) && (int) $service['track_stock'] === 1
+                && $service['stock_quantity'] !== NULL
+                && $quantity > (int) $service['stock_quantity']) {
+                $this->api_response->error(
+                    'stock_insufficient',
+                    'Stok ' . (string) $service['name'] . ' tidak mencukupi.',
+                    422
+                );
+                return;
+            }
             $price = round((float) $service['price'], 2);
+            $discount = isset($service['discount_price']) && $service['discount_price'] !== NULL
+                ? round((float) $service['discount_price'], 2) : NULL;
+            if ($discount !== NULL && $discount > 0 && $discount < $price) {
+                $price = $discount;
+            }
             $items[] = array(
                 'service_id' => $service_id,
                 'name' => (string) $service['name'],
@@ -300,6 +330,19 @@ class Sek_orders extends Sek_api_base
         if ($order_id === NULL) {
             $this->api_response->error('server_error', 'Order gagal dibuat.', 500);
             return;
+        }
+        foreach ($items as $item) {
+            $this->db->query(
+                'UPDATE sek_service SET stock_quantity = stock_quantity - ?, updated_at = ? '
+                . 'WHERE service_id = ? AND track_stock = 1 AND stock_quantity IS NOT NULL '
+                . 'AND stock_quantity >= ?',
+                array(
+                    (int) $item['quantity'],
+                    gmdate('Y-m-d H:i:s'),
+                    (int) $item['service_id'],
+                    (int) $item['quantity'],
+                )
+            );
         }
         $order = $this->sek_order_model->find_order($order_id);
         $this->notify_order($order, 'Order baru', 'Order ' . $order['code'] . ' menunggu konfirmasi.', 'order_new');

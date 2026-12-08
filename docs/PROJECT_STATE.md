@@ -964,3 +964,7 @@ kembalikan permission cache/log ke `www-data`.
   menuju_pickup → diambil → mengantar → selesai`. Endpoint di
   `Sek_broadcast` (`/broadcast/nearby|mine|{id}/hold|release|accept|status`),
   WS `broadcast.created`/`broadcast.updated` + push ke kandidat driver.
+
+- Order katalog: item memakai `discount_price` bila valid, stok dicek dan
+  dikurangi saat order dibuat, serta dikembalikan saat order dibatalkan
+  (`Sek_orders`).
