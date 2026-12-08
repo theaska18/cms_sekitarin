@@ -647,7 +647,7 @@ class Sek_broadcast extends Sek_api_base
         }
         // Always post the order card, including when the chat already existed
         // (e.g. the driver chatted before accepting).
-        $model->create_message(
+        $message_id = $model->create_message(
             (int) $conversation['conversation_id'],
             (int) $job['driver_user_id'],
             (int) $job['driver_account_id'],
@@ -662,6 +662,17 @@ class Sek_broadcast extends Sek_api_base
                 ), JSON_UNESCAPED_UNICODE),
             )
         );
+        if ($message_id) {
+            $this->load->library('sek_realtime');
+            $this->sek_realtime->publish(
+                (int) $conversation['conversation_id'],
+                'broadcast.card',
+                array(
+                    'conversation_id' => (int) $conversation['conversation_id'],
+                    'job_id' => (int) $job['job_id'],
+                )
+            );
+        }
         return (int) $conversation['conversation_id'];
     }
 
