@@ -700,6 +700,16 @@ class Sek_broadcast extends Sek_api_base
         );
         if ($message_id) {
             $this->load->library('sek_realtime');
+            $this->sek_realtime->publish_user(
+                (int) $job['requester_user_id'],
+                'conversation.revived',
+                array('conversation_id' => (int) $conversation['conversation_id'])
+            );
+            $this->sek_realtime->publish_user(
+                (int) $job['driver_user_id'],
+                'conversation.revived',
+                array('conversation_id' => (int) $conversation['conversation_id'])
+            );
             $this->sek_realtime->publish(
                 (int) $conversation['conversation_id'],
                 'broadcast.card',
