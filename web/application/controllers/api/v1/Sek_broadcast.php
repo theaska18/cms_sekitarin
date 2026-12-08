@@ -657,7 +657,16 @@ class Sek_broadcast extends Sek_api_base
                 (int) $conversation['conversation_id'],
                 (int) $job['driver_user_id'],
                 (int) $job['driver_account_id'],
-                array('type' => 'text', 'body' => $summary)
+                array(
+                    'type' => 'broadcast_order',
+                    'body' => json_encode(array(
+                        'job_id' => (int) $job['job_id'],
+                        'pickup' => (string) $job['pickup_label'],
+                        'drop' => (string) $job['drop_label'],
+                        'price' => $job['price'] !== NULL ? (float) $job['price'] : 0,
+                        'status' => (string) $job['status'],
+                    ), JSON_UNESCAPED_UNICODE),
+                )
             );
         }
         return (int) $conversation['conversation_id'];
