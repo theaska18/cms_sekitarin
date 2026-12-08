@@ -987,3 +987,8 @@ kembalikan permission cache/log ke `www-data`.
 - Order antar **tanpa COD**: `payment_method` wajib `transfer` saat ada titik
   antar (`prepaid_required`), dan `accept` ditolak dengan `payment_required`
   sampai warung menandai pembayaran `paid`. Pickup tetap boleh tunai.
+
+- Item order marketplace dapat diubah selama `pending`/`accepted`/`in_progress`
+  lewat `POST /orders/{id}/items` (tambah/kurangi/hapus): stok direkonsiliasi
+  berdasarkan selisih, harga diskon dipakai, subtotal & total dihitung ulang,
+  event dicatat, dan `order.updated` dipancarkan.

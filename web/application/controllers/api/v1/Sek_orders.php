@@ -145,6 +145,153 @@ class Sek_orders extends Sek_api_base
         $this->transition($order, 'completed', array('accepted', 'in_progress', 'delivering'), 'Order selesai.');
     }
 
+    /**
+     * Replaces the item list while the order is still being prepared. Stock is
+     * reconciled by delta so nothing is double-counted.
+     */
+    public function items($order_id = 0)
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $order = $this->participant_order((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (!in_array((string) $order['status'], array('pending', 'accepted', 'in_progress'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Item tidak dapat diubah pada status ini.', 422);
+            return;
+        }
+        if ((string) $order['type'] === 'ride') {
+            $this->api_response->error('unprocessable', 'Order ride tidak mendukung ubah item.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $raw = isset($body['items']) && is_array($body['items']) ? $body['items'] : array();
+        if (!$raw || count($raw) > 20) {
+            $this->api_response->error('validation_error', 'items wajib (1–20 item).', 422);
+            return;
+        }
+        $provider_id = (int) $order['provider_account_id'];
+        $expected_kind = (string) $order['type'] === 'food' ? 'product' : 'service';
+        $requested = array();
+        foreach ($raw as $row) {
+            $sid = isset($row['service_id']) ? (int) $row['service_id'] : 0;
+            $qty = isset($row['quantity']) ? (int) $row['quantity'] : 1;
+            if ($sid <= 0 || $qty < 0 || $qty > 99) {
+                $this->api_response->error('validation_error', 'Item tidak valid.', 422);
+                return;
+            }
+            $requested[$sid] = $qty;
+        }
+        $old = array();
+        $existing = $this->sek_order_model->items_for(array((int) $order_id));
+        foreach (isset($existing[(int) $order_id]) ? $existing[(int) $order_id] : array() as $item) {
+            if ($item['service_id'] !== NULL) {
+                $old[(int) $item['service_id']] = (int) $item['quantity'];
+            }
+        }
+        $services = array();
+        $new_items = array();
+        $subtotal = 0.0;
+        $currency = (string) $order['currency'];
+        foreach (array_unique(array_merge(array_keys($old), array_keys($requested))) as $sid) {
+            $service = $this->sek_order_model->find_service((int) $sid);
+            if (!is_array($service)
+                || (int) $service['account_id'] !== $provider_id
+                || (string) $service['kind'] !== $expected_kind) {
+                $this->api_response->error('validation_error', 'Item tidak valid untuk order ini.', 422);
+                return;
+            }
+            $old_qty = isset($old[$sid]) ? $old[$sid] : 0;
+            $new_qty = isset($requested[$sid]) ? $requested[$sid] : 0;
+            if ($new_qty > 0) {
+                $min_order = (int) ($service['min_order'] ?? 1);
+                if ($new_qty < $min_order) {
+                    $this->api_response->error('validation_error', 'Minimal order ' . $min_order . ' untuk ' . $service['name'] . '.', 422);
+                    return;
+                }
+                if ((int) ($service['track_stock'] ?? 0) === 1 && $service['stock_quantity'] !== NULL) {
+                    $available = (int) $service['stock_quantity'] + $old_qty;
+                    if ($new_qty > $available) {
+                        $this->api_response->error('stock_insufficient', 'Stok ' . $service['name'] . ' tidak mencukupi.', 422);
+                        return;
+                    }
+                }
+            }
+            $services[$sid] = $service;
+            $delta = $new_qty - $old_qty;
+            if ($delta !== 0) {
+                $this->db->query(
+                    'UPDATE sek_service SET stock_quantity = stock_quantity - ?, updated_at = ? '
+                    . 'WHERE service_id = ? AND track_stock = 1 AND stock_quantity IS NOT NULL '
+                    . 'AND (stock_quantity - ?) >= 0',
+                    array($delta, gmdate('Y-m-d H:i:s'), $sid, $delta)
+                );
+            }
+            if ($new_qty > 0) {
+                $price = round((float) $service['price'], 2);
+                $discount = $service['discount_price'] !== NULL ? round((float) $service['discount_price'], 2) : NULL;
+                if ($discount !== NULL && $discount > 0 && $discount < $price) {
+                    $price = $discount;
+                }
+                $new_items[] = array(
+                    'service_id' => (int) $sid,
+                    'name' => (string) $service['name'],
+                    'price' => $price,
+                    'quantity' => $new_qty,
+                    'subtotal' => round($price * $new_qty, 2),
+                );
+                $subtotal += $price * $new_qty;
+            }
+        }
+        if (!$new_items) {
+            $this->api_response->error('validation_error', 'Minimal satu item.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->trans_start();
+        $this->db->where('order_id', (int) $order_id)->delete('sek_order_item');
+        foreach ($new_items as $item) {
+            $this->db->insert('sek_order_item', array(
+                'order_id' => (int) $order_id,
+                'service_id' => $item['service_id'],
+                'name' => $item['name'],
+                'price' => $item['price'],
+                'quantity' => $item['quantity'],
+                'subtotal' => $item['subtotal'],
+            ));
+        }
+        $fee = isset($order['delivery_fee']) ? (float) $order['delivery_fee'] : 0;
+        $this->db->where('order_id', (int) $order_id)->update('sek_order', array(
+            'subtotal' => round($subtotal, 2),
+            'total' => round($subtotal + $fee, 2),
+            'updated_at' => $now,
+        ));
+        $this->db->insert('sek_order_event', array(
+            'order_id' => (int) $order_id,
+            'status' => (string) $order['status'],
+            'actor_user_id' => (int) $this->api_auth->user_id(),
+            'note' => 'Item order diperbarui.',
+            'created_at' => $now,
+        ));
+        $this->db->trans_complete();
+        if (!$this->db->trans_status()) {
+            $this->api_response->error('server_error', 'Item gagal diperbarui.', 500);
+            return;
+        }
+        $fresh = $this->sek_order_model->find_order((int) $order_id);
+        $this->notify_order($fresh, 'Order diperbarui', 'Item order ' . $fresh['code'] . ' diperbarui.', 'order_status');
+        $this->publish_order($fresh);
+        $this->api_response->ok(array('order' => $this->order_payload($fresh)));
+    }
+
     /** Provider rejects a pending order with a localisable reason code. */
     public function reject($order_id = 0)
     {
