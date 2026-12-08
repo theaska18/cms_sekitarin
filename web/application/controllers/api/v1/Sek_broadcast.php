@@ -602,7 +602,13 @@ class Sek_broadcast extends Sek_api_base
                 'broadcast_job',
                 'Tawaran baru',
                 $this->summary($job),
-                array('job_id' => (int) $job['job_id'], 'kind' => (string) $job['kind'])
+                array(
+                    'job_id' => (int) $job['job_id'],
+                    'kind' => 'broadcast_offer',
+                    'job_kind' => (string) $job['kind'],
+                    'order_label' => trim((string) $job['pickup_label']) . ' → ' . trim((string) $job['drop_label']),
+                    'price' => $job['price'] !== NULL ? (float) $job['price'] : NULL,
+                )
             );
         }
     }
