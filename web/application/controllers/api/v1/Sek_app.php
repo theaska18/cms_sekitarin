@@ -24,7 +24,7 @@ class Sek_app extends Sek_api_base
                 $data = array_merge($data, $decoded);
             }
         }
-        $data['available'] = is_file(FCPATH . 'data/app/sekitar.apk');
+        $data['available'] = is_file(FCPATH . 'data/app/byderr.apk');
         $this->api_response->ok(array('app' => $data));
     }
 
@@ -33,13 +33,13 @@ class Sek_app extends Sek_api_base
         if (!$this->require_method('GET')) {
             return;
         }
-        $path = FCPATH . 'data/app/sekitar.apk';
+        $path = FCPATH . 'data/app/byderr.apk';
         if (!is_file($path) || !is_readable($path)) {
             $this->api_response->error('not_found', 'APK belum tersedia.', 404);
             return;
         }
         header('Content-Type: application/vnd.android.package-archive');
-        header('Content-Disposition: attachment; filename="sekitar.apk"');
+        header('Content-Disposition: attachment; filename="byderr.apk"');
         header('Content-Length: ' . (string) filesize($path));
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
         header('X-Content-Type-Options: nosniff');

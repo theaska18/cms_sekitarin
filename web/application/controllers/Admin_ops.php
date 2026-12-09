@@ -1525,8 +1525,8 @@ class Admin_ops extends Admin
         }
         $this->render_admin('admin/ops/release', 'sek_app_release_heading', '/admin/ops/release', array(
             'ops_latest' => $latest,
-            'ops_apk_exists' => is_file(FCPATH . 'data/app/sekitar.apk'),
-            'ops_apk_size' => is_file(FCPATH . 'data/app/sekitar.apk') ? (int) filesize(FCPATH . 'data/app/sekitar.apk') : 0,
+            'ops_apk_exists' => is_file(FCPATH . 'data/app/byderr.apk'),
+            'ops_apk_size' => is_file(FCPATH . 'data/app/byderr.apk') ? (int) filesize(FCPATH . 'data/app/byderr.apk') : 0,
             'ops_can_update' => $this->has_admin_access_code('sek_app_release_update'),
             'ops_status' => (string) $this->session->flashdata('admin_ops_status'),
             'ops_error' => (string) $this->session->flashdata('admin_ops_error'),
@@ -1544,7 +1544,7 @@ class Admin_ops extends Admin
             redirect('/admin/ops/release');
             return;
         }
-        $apk_path = FCPATH . 'data/app/sekitar.apk';
+        $apk_path = FCPATH . 'data/app/byderr.apk';
         if (!empty($_FILES['apk']['name'])) {
             if ((int) $_FILES['apk']['error'] !== UPLOAD_ERR_OK) {
                 $this->session->set_flashdata('admin_ops_error', 'upload_failed');
