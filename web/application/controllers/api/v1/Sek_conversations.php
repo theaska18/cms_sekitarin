@@ -780,6 +780,15 @@ class Sek_conversations extends Sek_api_base
             'avatar_media_id' => isset($member['personal_avatar_media_id']) && $member['personal_avatar_media_id'] !== NULL
                 ? (int) $member['personal_avatar_media_id'] : NULL,
             'role' => (string) $member['role'],
+            'is_online' => $this->account_is_online(array(
+                'is_online' => isset($member['personal_is_online']) ? $member['personal_is_online'] : NULL,
+                'presence_updated_at' => isset($member['personal_presence_updated_at'])
+                    ? $member['personal_presence_updated_at'] : NULL,
+                'location_updated_at' => isset($member['personal_location_updated_at'])
+                    ? $member['personal_location_updated_at'] : NULL,
+                'device_seen_at' => isset($member['personal_device_seen_at'])
+                    ? $member['personal_device_seen_at'] : NULL,
+            )),
             'last_read_message_id' => $member['last_read_message_id'] !== NULL ? (int) $member['last_read_message_id'] : NULL,
             'joined_at' => $this->utc($member['joined_at']),
         );

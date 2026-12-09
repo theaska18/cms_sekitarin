@@ -26,7 +26,11 @@ class Sek_chat_model extends CI_Model
     {
         $this->db->select('m.user_id, m.role, m.last_read_message_id, m.joined_at, m.left_at, m.muted_at, '
                 . 'u.email, u.display_name, pa.account_id AS personal_account_id, '
-                . 'pa.handle AS personal_handle, pa.avatar_media_id AS personal_avatar_media_id')
+                . 'pa.handle AS personal_handle, pa.avatar_media_id AS personal_avatar_media_id, '
+                . 'pa.is_online AS personal_is_online, '
+                . '(SELECT MAX(l.updated_at) FROM sek_account_location l WHERE l.account_id = pa.account_id) AS personal_location_updated_at, '
+                . '(SELECT p.updated_at FROM sek_account_presence p WHERE p.account_id = pa.account_id) AS personal_presence_updated_at, '
+                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = m.user_id AND d.revoked_at IS NULL) AS personal_device_seen_at')
             ->from('sek_conversation_member m')
             ->join('sek_user u', 'u.user_id = m.user_id', 'inner')
             ->join('sek_account pa', 'pa.user_id = m.user_id AND pa.type_code = \'personal\'', 'left')
@@ -41,7 +45,11 @@ class Sek_chat_model extends CI_Model
     {
         return $this->db->select('m.user_id, m.role, m.last_read_message_id, m.joined_at, m.left_at, m.muted_at, '
                 . 'u.email, u.display_name, pa.account_id AS personal_account_id, '
-                . 'pa.handle AS personal_handle, pa.avatar_media_id AS personal_avatar_media_id')
+                . 'pa.handle AS personal_handle, pa.avatar_media_id AS personal_avatar_media_id, '
+                . 'pa.is_online AS personal_is_online, '
+                . '(SELECT MAX(l.updated_at) FROM sek_account_location l WHERE l.account_id = pa.account_id) AS personal_location_updated_at, '
+                . '(SELECT p.updated_at FROM sek_account_presence p WHERE p.account_id = pa.account_id) AS personal_presence_updated_at, '
+                . '(SELECT MAX(d.last_seen_at) FROM sek_device d WHERE d.user_id = m.user_id AND d.revoked_at IS NULL) AS personal_device_seen_at')
             ->from('sek_conversation_member m')
             ->join('sek_user u', 'u.user_id = m.user_id', 'inner')
             ->join('sek_account pa', 'pa.user_id = m.user_id AND pa.type_code = \'personal\'', 'left')
