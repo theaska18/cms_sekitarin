@@ -309,6 +309,23 @@ class Sek_account_model extends CI_Model
             ->row_array();
     }
 
+    public function active_account_ids_for_user($user_id)
+    {
+        if ((int) $user_id <= 0) {
+            return array();
+        }
+        $rows = $this->db->select('account_id')
+            ->where('user_id', (int) $user_id)
+            ->where('status', 'active')
+            ->get('sek_account')
+            ->result_array();
+        $ids = array();
+        foreach ($rows as $row) {
+            $ids[] = (int) $row['account_id'];
+        }
+        return $ids;
+    }
+
     public function blocked_between($account_a, $account_b)
     {
         if ((int) $account_a <= 0 || (int) $account_b <= 0) {

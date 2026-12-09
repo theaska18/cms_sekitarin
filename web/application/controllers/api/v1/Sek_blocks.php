@@ -26,6 +26,7 @@ class Sek_blocks extends Sek_api_base
         foreach ($this->sek_social_model->list_blocks((int) $account['account_id']) as $row) {
             $data[] = array(
                 'account_id' => (int) $row['blocked_account_id'],
+                'user_id' => (int) $row['user_id'],
                 'handle' => (string) $row['handle'],
                 'display_name' => (string) $row['display_name'],
                 'type_code' => (string) $row['type_code'],
@@ -49,7 +50,25 @@ class Sek_blocks extends Sek_api_base
         if ($account === NULL) {
             return;
         }
-        $this->sek_social_model->remove_block((int) $account['account_id'], (int) $account_id);
+        // Blocks are person-level: removing a block clears it for every
+        // account owned by both users.
+        $target = $this->sek_account_model->find((int) $account_id);
+        $target_ids = array((int) $account_id);
+        if (is_array($target)) {
+            $target_ids = array_merge(
+                $target_ids,
+                $this->sek_account_model->active_account_ids_for_user((int) $target['user_id'])
+            );
+        }
+        $blocker_ids = $this->sek_account_model->active_account_ids_for_user((int) $account['user_id']);
+        if (empty($blocker_ids)) {
+            $blocker_ids = array((int) $account['account_id']);
+        }
+        foreach (array_unique($blocker_ids) as $blocker_id) {
+            foreach (array_unique($target_ids) as $target_id) {
+                $this->sek_social_model->remove_block((int) $blocker_id, (int) $target_id);
+            }
+        }
         $this->api_response->ok(array('status' => 'unblocked'));
     }
 
@@ -78,7 +97,25 @@ class Sek_blocks extends Sek_api_base
             $this->api_response->error('validation_error', 'Alasan maksimal 255 karakter.', 422);
             return;
         }
-        $this->sek_social_model->add_block((int) $account['account_id'], $target_id, $reason);
+        // Blocking is person-level: both the personal and the business
+        // accounts of the target user (and of the blocker) are blocked so the
+        // limit holds whichever account the chat uses.
+        $target_ids = $this->sek_account_model->active_account_ids_for_user((int) $target['user_id']);
+        if (empty($target_ids)) {
+            $target_ids = array($target_id);
+        }
+        if (!in_array($target_id, $target_ids, TRUE)) {
+            $target_ids[] = $target_id;
+        }
+        $blocker_ids = $this->sek_account_model->active_account_ids_for_user((int) $account['user_id']);
+        if (empty($blocker_ids)) {
+            $blocker_ids = array((int) $account['account_id']);
+        }
+        foreach (array_unique($blocker_ids) as $blocker_id) {
+            foreach (array_unique($target_ids) as $blocked_id) {
+                $this->sek_social_model->add_block((int) $blocker_id, (int) $blocked_id, $reason);
+            }
+        }
         $this->api_response->json(array('status' => 'blocked', 'account_id' => $target_id), 201);
     }
 }

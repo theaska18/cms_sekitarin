@@ -83,7 +83,7 @@ class Sek_social_model extends CI_Model
     public function list_blocks($account_id)
     {
         return $this->db->select('b.blocker_account_id, b.blocked_account_id, b.reason, b.created_at, '
-                . 'a.handle, a.display_name, a.avatar_media_id, a.type_code')
+                . 'a.user_id, a.handle, a.display_name, a.avatar_media_id, a.type_code')
             ->from('sek_block b')
             ->join('sek_account a', 'a.account_id = b.blocked_account_id', 'inner')
             ->where('b.blocker_account_id', (int) $account_id)
