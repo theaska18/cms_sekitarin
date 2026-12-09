@@ -123,32 +123,36 @@ class Sek_media extends Sek_api_base
             $this->api_response->error('not_found', 'Media tidak ditemukan.', 404);
             return;
         }
-        // Profile avatars stay readable without a bearer token so the native
-        // call notification (CallKit, which cannot send headers on a cold
-        // start) can show the caller/callee photo.
-        $isAvatar = (string) $media['purpose'] === 'avatar';
-        if (!$isAvatar && !$this->require_auth()) {
+        // Avatars (CallKit cannot send headers on a cold start), public post
+        // media and catalog images are readable without a bearer token. This
+        // also avoids 401s while the access token is being refreshed.
+        $purpose = (string) $media['purpose'];
+        $publicPurpose = in_array($purpose, array('avatar', 'post', 'service'), TRUE);
+        if (!$publicPurpose && !$this->require_auth()) {
             return;
         }
-        $owner = (int) $media['owner_user_id'] === (int) $this->api_auth->user_id();
+        $viewerId = $publicPurpose
+            ? (int) ($this->api_auth->user_id() ?? 0)
+            : (int) $this->api_auth->user_id();
+        $owner = (int) $media['owner_user_id'] === $viewerId;
         $public = $this->sek_media_model->used_by_active_account((int) $media['media_id']) !== NULL;
-        $postVisible = (string) $media['purpose'] === 'post'
+        $postVisible = $purpose === 'post'
             && $this->sek_media_model->is_post_media_visible((int) $media['media_id']);
-        $chatVisible = (string) $media['purpose'] === 'chat'
+        $chatVisible = $purpose === 'chat'
             && $this->sek_media_model->is_chat_media_visible(
                 (int) $media['media_id'],
-                (int) $this->api_auth->user_id()
+                $viewerId
             );
-        $groupAvatarVisible = (string) $media['purpose'] === 'avatar'
+        $groupAvatarVisible = $purpose === 'avatar'
             && $this->sek_media_model->is_conversation_avatar_visible(
                 (int) $media['media_id'],
-                (int) $this->api_auth->user_id()
+                $viewerId
             );
         // Profile and group avatars are public to signed-in users; this avoids
         // the default placeholder when another member uploaded the group photo.
-        $avatarVisible = (string) $media['purpose'] === 'avatar';
-        // Catalog images are shown on public business profiles to signed-in users.
-        $serviceVisible = (string) $media['purpose'] === 'service';
+        $avatarVisible = $purpose === 'avatar';
+        // Catalog images are shown on public business profiles.
+        $serviceVisible = $purpose === 'service';
         if (!$owner && !$public && !$postVisible && !$chatVisible
             && !$groupAvatarVisible && !$avatarVisible && !$serviceVisible) {
             $this->api_response->error('forbidden', 'Media tidak dapat diakses.', 403);
