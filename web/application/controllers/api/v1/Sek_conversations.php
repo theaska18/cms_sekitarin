@@ -368,6 +368,8 @@ class Sek_conversations extends Sek_api_base
                 $data[] = array(
                     'user_id' => (int) $row['user_id'],
                     'display_name' => (string) $row['display_name'],
+                    'avatar_media_id' => isset($row['avatar_media_id']) && $row['avatar_media_id'] !== NULL
+                        ? (int) $row['avatar_media_id'] : NULL,
                     'lat' => (float) $row['lat'],
                     'lng' => (float) $row['lng'],
                     'accuracy_m' => $row['accuracy_m'] !== NULL ? (int) $row['accuracy_m'] : NULL,

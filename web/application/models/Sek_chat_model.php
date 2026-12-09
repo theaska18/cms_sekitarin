@@ -512,9 +512,11 @@ class Sek_chat_model extends CI_Model
     public function live_locations($conversation_id)
     {
         return $this->db->select('l.user_id, ' . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng, '
-                . 'l.accuracy_m, l.expires_at, l.updated_at, u.display_name')
+                . 'l.accuracy_m, l.expires_at, l.updated_at, u.display_name, '
+                . 'pa.avatar_media_id AS avatar_media_id')
             ->from('sek_live_location l')
             ->join('sek_user u', 'u.user_id = l.user_id', 'inner')
+            ->join('sek_account pa', 'pa.user_id = l.user_id AND pa.type_code = \'personal\'', 'left')
             ->where('l.conversation_id', (int) $conversation_id)
             ->where('l.expires_at >', gmdate('Y-m-d H:i:s'))
             ->get()
