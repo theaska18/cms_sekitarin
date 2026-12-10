@@ -223,6 +223,7 @@ class Sek_account_model extends CI_Model
             'vehicle_plate' => isset($data['vehicle_plate']) ? mb_substr(trim((string) $data['vehicle_plate']), 0, 20) : NULL,
             'service_radius_m' => isset($data['service_radius_m']) ? (int) $data['service_radius_m'] : 5000,
             'location_mode' => isset($data['location_mode']) ? (string) $data['location_mode'] : 'fixed',
+            'timezone' => isset($data['timezone']) ? (string) $data['timezone'] : 'Asia/Jakarta',
             'is_online' => 0,
             'is_active' => 1,
             'active_until' => gmdate('Y-m-d H:i:s', time() + 86400),

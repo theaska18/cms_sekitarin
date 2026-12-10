@@ -530,6 +530,9 @@ class Sek_orders extends Sek_api_base
         $expected_kind = $type === 'food' ? 'product' : $type;
         $items = array();
         $currency = 'IDR';
+        $provider_account = $this->sek_account_model->find($provider_id);
+        $provider_timezone = is_array($provider_account) && !empty($provider_account['timezone'])
+            ? (string) $provider_account['timezone'] : 'Asia/Jakarta';
         foreach ($raw_items as $index => $raw) {
             $service_id = isset($raw['service_id']) ? (int) $raw['service_id'] : 0;
             $quantity = isset($raw['quantity']) ? (int) $raw['quantity'] : 1;
@@ -543,6 +546,15 @@ class Sek_orders extends Sek_api_base
             }
             if ($quantity < 1 || $quantity > 99) {
                 $this->api_response->error('validation_error', 'Quantity item harus 1–99.', 422);
+                return;
+            }
+            if (!$this->service_available_now($service, $provider_timezone)) {
+                $this->api_response->error(
+                    'service_closed',
+                    (string) $service['name'] . ' sedang tutup.',
+                    422,
+                    array('service_id' => $service_id)
+                );
                 return;
             }
             if (isset($service['track_stock']) && (int) $service['track_stock'] === 1
@@ -561,9 +573,20 @@ class Sek_orders extends Sek_api_base
             if ($discount !== NULL && $discount > 0 && $discount < $price) {
                 $price = $discount;
             }
-            $option_id = isset($raw['option_id']) ? (int) $raw['option_id'] : 0;
-            $option = NULL;
-            if ($option_id > 0) {
+            $option_ids = array();
+            if (isset($raw['option_ids']) && is_array($raw['option_ids'])) {
+                foreach ($raw['option_ids'] as $option_id) {
+                    $option_id = (int) $option_id;
+                    if ($option_id > 0) {
+                        $option_ids[$option_id] = $option_id;
+                    }
+                }
+            } elseif (isset($raw['option_id']) && (int) $raw['option_id'] > 0) {
+                $option_ids[(int) $raw['option_id']] = (int) $raw['option_id'];
+            }
+            $group_seen = array();
+            $option_names = array();
+            foreach ($option_ids as $option_id) {
                 $option = $this->sek_order_model->find_service_option($option_id);
                 if (!is_array($option)
                     || (int) $option['service_id'] !== $service_id
@@ -571,10 +594,20 @@ class Sek_orders extends Sek_api_base
                     $this->api_response->error('validation_error', 'Opsi item ke-' . $index . ' tidak valid.', 422);
                     return;
                 }
-                $price = round($price + (float) $option['price_delta'], 2);
-                if ($price < 0) {
-                    $price = 0;
+                $group = isset($option['group_name']) && (string) $option['group_name'] !== ''
+                    ? (string) $option['group_name'] : 'default';
+                if (isset($group_seen[$group])) {
+                    $this->api_response->error('validation_error', 'Pilih satu opsi per grup.', 422);
+                    return;
                 }
+                $group_seen[$group] = TRUE;
+                $price = round($price + (float) $option['price_delta'], 2);
+                $option_names[] = $group !== 'default'
+                    ? $group . ': ' . (string) $option['name']
+                    : (string) $option['name'];
+            }
+            if ($price < 0) {
+                $price = 0;
             }
             $items[] = array(
                 'service_id' => $service_id,
@@ -582,7 +615,8 @@ class Sek_orders extends Sek_api_base
                 'price' => $price,
                 'quantity' => $quantity,
                 'subtotal' => round($price * $quantity, 2),
-                'options_text' => $option !== NULL ? (string) $option['name'] : NULL,
+                'options_text' => $option_names
+                    ? mb_substr(implode(', ', $option_names), 0, 200) : NULL,
             );
             if ($index === 0) {
                 $currency = (string) $service['currency'];

@@ -145,6 +145,56 @@ class Sek_api_base extends CI_Controller
             || (isset($account['identity_status']) && (string) $account['identity_status'] === 'verified');
     }
 
+    /**
+     * Whether a catalog item is currently within its availability window in the
+     * business account's time zone. Empty days/times mean always available.
+     */
+    protected function service_available_now($service, $timezone = 'Asia/Jakarta')
+    {
+        $days = array();
+        if (isset($service['available_days']) && $service['available_days'] !== NULL) {
+            foreach (explode(',', (string) $service['available_days']) as $day) {
+                $value = (int) trim($day);
+                if ($value >= 1 && $value <= 7) {
+                    $days[] = $value;
+                }
+            }
+        }
+        $zone_name = $timezone !== NULL && (string) $timezone !== '' ? (string) $timezone : 'Asia/Jakarta';
+        if (!in_array($zone_name, timezone_identifiers_list(), TRUE)) {
+            $zone_name = 'Asia/Jakarta';
+        }
+        try {
+            $now = new DateTime('now', new DateTimeZone($zone_name));
+        } catch (Exception $e) {
+            $now = new DateTime('now', new DateTimeZone('Asia/Jakarta'));
+        }
+        if ($days && !in_array((int) $now->format('N'), $days, TRUE)) {
+            return FALSE;
+        }
+        if (!empty($service['available_from']) && !empty($service['available_to'])) {
+            $minutes = (int) $now->format('H') * 60 + (int) $now->format('i');
+            $from = $this->time_minutes($service['available_from']);
+            $to = $this->time_minutes($service['available_to']);
+            if ($from !== NULL && $to !== NULL && $from !== $to) {
+                if ($from < $to) {
+                    return $minutes >= $from && $minutes <= $to;
+                }
+                return $minutes >= $from || $minutes <= $to;
+            }
+        }
+        return TRUE;
+    }
+
+    protected function time_minutes($time)
+    {
+        $parts = explode(':', (string) $time);
+        if (!isset($parts[0], $parts[1])) {
+            return NULL;
+        }
+        return ((int) $parts[0]) * 60 + ((int) $parts[1]);
+    }
+
     protected function account_payload($account, $private = FALSE)
     {
         $payload = array(
@@ -164,6 +214,8 @@ class Sek_api_base extends CI_Controller
             'address' => isset($account['address']) && $account['address'] !== NULL ? (string) $account['address'] : NULL,
             'service_radius_m' => isset($account['service_radius_m']) ? (int) $account['service_radius_m'] : 0,
             'location_mode' => isset($account['location_mode']) ? (string) $account['location_mode'] : 'fixed',
+            'timezone' => isset($account['timezone']) && $account['timezone'] !== NULL
+                ? (string) $account['timezone'] : 'Asia/Jakarta',
             'is_online' => $this->account_is_online($account),
             'is_active' => $this->account_is_active($account),
             'active_until' => isset($account['active_until']) ? $this->utc($account['active_until']) : NULL,

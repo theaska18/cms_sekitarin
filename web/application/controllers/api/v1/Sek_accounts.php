@@ -364,6 +364,11 @@ class Sek_accounts extends Sek_api_base
             $errors['location_mode'] = 'location_mode harus fixed atau realtime.';
         }
 
+        $timezone = isset($body['timezone']) ? trim((string) $body['timezone']) : 'Asia/Jakarta';
+        if (!in_array($timezone, timezone_identifiers_list(), TRUE)) {
+            $errors['timezone'] = 'Zona waktu tidak valid.';
+        }
+
         $location = isset($body['location']) && is_array($body['location']) ? $body['location'] : array();
         if (!$this->valid_lat(isset($location['lat']) ? $location['lat'] : NULL)
             || !$this->valid_lng(isset($location['lng']) ? $location['lng'] : NULL)) {
@@ -383,6 +388,7 @@ class Sek_accounts extends Sek_api_base
             'address' => isset($body['address']) ? trim((string) $body['address']) : NULL,
             'service_radius_m' => $radius,
             'location_mode' => $location_mode,
+            'timezone' => $timezone,
             'vehicle_plate' => isset($body['vehicle_plate'])
                 ? strtoupper(preg_replace('/[^A-Za-z0-9 ]+/', '', trim((string) $body['vehicle_plate'])))
                 : NULL,
@@ -586,6 +592,15 @@ class Sek_accounts extends Sek_api_base
                 return;
             }
             $fields['service_radius_m'] = $radius;
+        }
+
+        if (array_key_exists('timezone', $body)) {
+            $timezone = trim((string) $body['timezone']);
+            if (!in_array($timezone, timezone_identifiers_list(), TRUE)) {
+                $this->api_response->error('validation_error', 'Zona waktu tidak valid.', 422);
+                return;
+            }
+            $fields['timezone'] = $timezone;
         }
 
         if (array_key_exists('location_mode', $body)) {

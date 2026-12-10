@@ -29,7 +29,8 @@ class Sek_services extends Sek_api_base
                 $data[] = $this->service_payload(
                     $service,
                     isset($options[(int) $service['service_id']])
-                        ? $options[(int) $service['service_id']] : array()
+                        ? $options[(int) $service['service_id']] : array(),
+                    isset($account['timezone']) ? (string) $account['timezone'] : 'Asia/Jakarta'
                 );
             }
             $this->api_response->ok(array('data' => $data));
@@ -302,11 +303,16 @@ class Sek_services extends Sek_api_base
             if ($name === '' || mb_strlen($name) > 60) {
                 return 'Nama opsi wajib (maks 60 karakter).';
             }
+            $group = isset($raw['group_name']) ? trim((string) $raw['group_name']) : '';
+            if (mb_strlen($group) > 40) {
+                return 'Grup opsi maks 40 karakter.';
+            }
             $delta = isset($raw['price_delta']) ? (float) $raw['price_delta'] : 0;
             if ($delta < 0 || $delta > 1000000) {
                 return 'Harga tambahan opsi tidak valid.';
             }
             $options[] = array(
+                'group_name' => $group,
                 'name' => $name,
                 'price_delta' => round($delta, 2),
                 'is_active' => !isset($raw['is_active'])
@@ -316,8 +322,13 @@ class Sek_services extends Sek_api_base
         return $options;
     }
 
-    private function service_payload($service, $options = NULL)
+    private function service_payload($service, $options = NULL, $timezone = NULL)
     {
+        if ($timezone === NULL) {
+            $owner = $this->sek_account_model->find((int) $service['account_id']);
+            $timezone = is_array($owner) && isset($owner['timezone'])
+                ? (string) $owner['timezone'] : 'Asia/Jakarta';
+        }
         return array(
             'service_id' => (int) $service['service_id'],
             'account_id' => (int) $service['account_id'],
@@ -346,9 +357,11 @@ class Sek_services extends Sek_api_base
                 ? substr((string) $service['available_from'], 0, 5) : NULL,
             'available_to' => isset($service['available_to']) && $service['available_to'] !== NULL
                 ? substr((string) $service['available_to'], 0, 5) : NULL,
+            'is_available_now' => $this->service_available_now($service, $timezone),
             'options' => array_map(static function ($option) {
                 return array(
                     'option_id' => (int) $option['option_id'],
+                    'group_name' => isset($option['group_name']) ? (string) $option['group_name'] : '',
                     'name' => (string) $option['name'],
                     'price_delta' => (float) $option['price_delta'],
                     'is_active' => (int) $option['is_active'] === 1,

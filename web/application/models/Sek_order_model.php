@@ -56,6 +56,7 @@ class Sek_order_model extends CI_Model
         foreach ($options as $option) {
             $this->db->insert('sek_service_option', array(
                 'service_id' => (int) $service_id,
+                'group_name' => isset($option['group_name']) ? (string) $option['group_name'] : '',
                 'name' => (string) $option['name'],
                 'price_delta' => round((float) $option['price_delta'], 2),
                 'is_active' => !empty($option['is_active']) ? 1 : 0,
