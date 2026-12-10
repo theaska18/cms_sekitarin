@@ -147,6 +147,26 @@ class Sek_services extends Sek_api_base
             }
             $fields['currency'] = $currency;
         }
+        foreach (array('category' => 40, 'sku' => 60) as $key => $max) {
+            if (!array_key_exists($key, $body)) {
+                continue;
+            }
+            $value = trim((string) $body[$key]);
+            if (mb_strlen($value) > $max) {
+                return $key . ' terlalu panjang.';
+            }
+            $fields[$key] = $value !== '' ? $value : NULL;
+        }
+        if (array_key_exists('weight_grams', $body)) {
+            $raw = $body['weight_grams'];
+            if ($raw === NULL || $raw === '' || (is_numeric($raw) && (int) $raw <= 0)) {
+                $fields['weight_grams'] = NULL;
+            } elseif (!is_numeric($raw) || (int) $raw < 0 || (int) $raw > 1000000) {
+                return 'Berat tidak valid.';
+            } else {
+                $fields['weight_grams'] = (int) $raw;
+            }
+        }
         if (array_key_exists('duration_minutes', $body)) {
             $duration = (int) $body['duration_minutes'];
             if ($duration < 0 || $duration > 1440) {
@@ -219,6 +239,12 @@ class Sek_services extends Sek_api_base
             'unit' => (string) $service['unit'],
             'kind' => (string) $service['kind'],
             'duration_minutes' => $service['duration_minutes'] !== NULL ? (int) $service['duration_minutes'] : NULL,
+            'category' => isset($service['category']) && (string) $service['category'] !== ''
+                ? (string) $service['category'] : NULL,
+            'sku' => isset($service['sku']) && (string) $service['sku'] !== ''
+                ? (string) $service['sku'] : NULL,
+            'weight_grams' => isset($service['weight_grams'])
+                ? (int) $service['weight_grams'] : NULL,
             'track_stock' => (int) ($service['track_stock'] ?? 0) === 1,
             'stock_quantity' => $service['stock_quantity'] !== NULL ? (int) $service['stock_quantity'] : NULL,
             'stock_min' => $service['stock_min'] !== NULL ? (int) $service['stock_min'] : NULL,

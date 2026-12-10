@@ -38,6 +38,11 @@ class Sek_order_model extends CI_Model
                 ? (string) $data['unit'] : 'item',
             'kind' => (string) $data['kind'],
             'duration_minutes' => isset($data['duration_minutes']) ? (int) $data['duration_minutes'] : NULL,
+            'category' => isset($data['category']) && (string) $data['category'] !== ''
+                ? (string) $data['category'] : NULL,
+            'sku' => isset($data['sku']) && (string) $data['sku'] !== ''
+                ? (string) $data['sku'] : NULL,
+            'weight_grams' => isset($data['weight_grams']) ? (int) $data['weight_grams'] : NULL,
             'track_stock' => !empty($data['track_stock']) ? 1 : 0,
             'stock_quantity' => isset($data['stock_quantity']) ? (int) $data['stock_quantity'] : NULL,
             'stock_min' => isset($data['stock_min']) ? (int) $data['stock_min'] : NULL,
