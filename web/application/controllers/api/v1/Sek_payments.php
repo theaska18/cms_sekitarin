@@ -288,11 +288,11 @@ class Sek_payments extends Sek_api_base
             $this->api_response->ok(array('payment' => array(
                 'job_id' => (int) $job_id,
                 'status' => 'paid',
-                'amount' => (int) $job['price'],
+                'amount' => (float) $job['price'],
             )));
             return;
         }
-        $amount = (int) $job['price'];
+        $amount = (float) $job['price'];
         if ($amount <= 0) {
             $this->api_response->error('unprocessable', 'Harga order belum ada.', 422);
             return;
@@ -520,7 +520,7 @@ class Sek_payments extends Sek_api_base
             'job_id' => isset($payment['job_id']) && $payment['job_id'] !== NULL ? (int) $payment['job_id'] : NULL,
             'provider' => (string) $payment['provider'],
             'channel' => $payment['channel'] !== NULL ? (string) $payment['channel'] : NULL,
-            'amount' => (int) $payment['amount'],
+            'amount' => (float) $payment['amount'],
             'status' => (string) $payment['status'],
             'payment_url' => $payment['payment_url'] !== NULL ? (string) $payment['payment_url'] : NULL,
             'va_number' => $payment['va_number'] !== NULL ? (string) $payment['va_number'] : NULL,

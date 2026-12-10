@@ -272,7 +272,7 @@ class Sek_chat_orders extends Sek_api_base
             return;
         }
         $price = isset($body['requester_price']) && $body['requester_price'] !== NULL
-            && $body['requester_price'] !== '' ? (int) $body['requester_price'] : NULL;
+            && $body['requester_price'] !== '' ? (float) $body['requester_price'] : NULL;
         if ($price !== NULL && $price < 0) {
             $this->api_response->error('validation_error', 'Harga tidak valid.', 422);
             return;
@@ -650,7 +650,7 @@ class Sek_chat_orders extends Sek_api_base
         ));
         $fresh = $this->find((int) $order['order_id']);
         if ($status === 'paid' && (int) ($fresh['platform_fee'] ?? 0) > 0) {
-            $fee = (int) $fresh['platform_fee'];
+            $fee = (float) $fresh['platform_fee'];
             $this->load->model('sek_ledger_model');
             $this->sek_ledger_model->post('order_commission', (int) $fresh['order_id'], array(
                 array('account' => 'seller_payable', 'debit' => $fee, 'credit' => 0),
@@ -1105,10 +1105,10 @@ class Sek_chat_orders extends Sek_api_base
             'destination_reported' => !empty($order['destination_reported']),
             'currency' => (string) $order['currency_code'],
             'expires_at' => isset($order['expires_at']) ? $this->utc($order['expires_at']) : NULL,
-            'requester_price' => $order['requester_price'] !== NULL ? (int) $order['requester_price'] : NULL,
+            'requester_price' => $order['requester_price'] !== NULL ? (float) $order['requester_price'] : NULL,
             'last_offer_by' => isset($order['last_offer_by']) && $order['last_offer_by'] !== NULL
                 ? (string) $order['last_offer_by'] : NULL,
-            'driver_price' => $order['driver_price'] !== NULL ? (int) $order['driver_price'] : NULL,
+            'driver_price' => $order['driver_price'] !== NULL ? (float) $order['driver_price'] : NULL,
             'price_locked' => (int) $order['price_locked'] === 1,
             'cancel_reason' => $order['cancel_reason'],
             'cancelled_by' => isset($order['cancelled_by']) ? $order['cancelled_by'] : NULL,

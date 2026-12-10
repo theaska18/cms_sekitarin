@@ -150,7 +150,7 @@ class Sek_broadcast extends Sek_api_base
             return;
         }
         $price = isset($body['price']) && $body['price'] !== ''
-            ? (int) $body['price'] : NULL;
+            ? (float) $body['price'] : NULL;
         if ($price !== NULL && $price < 0) {
             $this->api_response->error('validation_error', 'Harga tidak valid.', 422);
             return;
