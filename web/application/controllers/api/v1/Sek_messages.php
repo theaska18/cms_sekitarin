@@ -101,6 +101,72 @@ class Sek_messages extends Sek_api_base
         ));
     }
 
+    public function vote($message_id = 0)
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $message = $this->sek_chat_model->message((int) $message_id);
+        if (!is_array($message)
+            || (string) $message['type'] !== 'poll'
+            || !empty($message['deleted_at'])) {
+            $this->api_response->error('not_found', 'Poll tidak ditemukan.', 404);
+            return;
+        }
+        if ($this->conversation_membership((int) $message['conversation_id']) === NULL) {
+            return;
+        }
+        $data = json_decode((string) $message['body'], TRUE);
+        $options = is_array($data) && isset($data['options']) && is_array($data['options'])
+            ? $data['options'] : array();
+        $multiple = is_array($data) && !empty($data['multiple']);
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $requested = isset($body['options']) && is_array($body['options'])
+            ? $body['options'] : array();
+        $selection = array();
+        foreach ($requested as $index) {
+            $index = (int) $index;
+            if ($index >= 0 && $index < count($options) && !in_array($index, $selection, TRUE)) {
+                $selection[] = $index;
+            }
+            if (!$multiple) {
+                break;
+            }
+        }
+        $userId = (int) $this->api_auth->user_id();
+        $this->db->trans_start();
+        $this->db->where('message_id', (int) $message_id)
+            ->where('user_id', $userId)
+            ->delete('sek_poll_vote');
+        foreach ($selection as $index) {
+            $this->db->insert('sek_poll_vote', array(
+                'message_id' => (int) $message_id,
+                'user_id' => $userId,
+                'option_index' => (int) $index,
+                'created_at' => gmdate('Y-m-d H:i:s'),
+            ));
+        }
+        $this->db->trans_complete();
+        if (!$this->db->trans_status()) {
+            $this->api_response->error('server_error', 'Suara gagal disimpan.', 500);
+            return;
+        }
+        $payload = $this->poll_payload($message, $userId);
+        $this->sek_realtime->publish((int) $message['conversation_id'], 'message.poll', array(
+            'message_id' => (int) $message_id,
+            'conversation_id' => (int) $message['conversation_id'],
+            'user_id' => $userId,
+            'poll' => $payload,
+        ));
+        $this->api_response->ok(array('poll' => $payload));
+    }
+
     private function list_messages($conversation_id)
     {
         $limit = (int) $this->input->get('limit', TRUE);
@@ -158,7 +224,7 @@ class Sek_messages extends Sek_api_base
             return;
         }
         $type = isset($body['type']) ? strtolower(trim((string) $body['type'])) : 'text';
-        if (!in_array($type, array('text', 'image', 'file', 'audio', 'location'), TRUE)) {
+        if (!in_array($type, array('text', 'image', 'file', 'audio', 'location', 'poll'), TRUE)) {
             $this->api_response->error('validation_error', 'Tipe pesan tidak valid.', 422);
             return;
         }
@@ -185,7 +251,7 @@ class Sek_messages extends Sek_api_base
             if (isset($body['body'])) {
                 $payload['body'] = trim((string) $body['body']);
             }
-        } else {
+        } elseif ($type === 'location') {
             if (!$this->valid_lat(isset($body['lat']) ? $body['lat'] : NULL)
                 || !$this->valid_lng(isset($body['lng']) ? $body['lng'] : NULL)) {
                 $this->api_response->error('validation_error', 'lat/lng tidak valid.', 422);
@@ -199,6 +265,28 @@ class Sek_messages extends Sek_api_base
             $payload['latitude'] = (float) $body['lat'];
             $payload['longitude'] = (float) $body['lng'];
             $payload['location_label'] = $label;
+        }
+
+        if ($type === 'poll') {
+            $question = isset($body['question']) ? trim((string) $body['question']) : '';
+            $rawOptions = isset($body['options']) && is_array($body['options']) ? $body['options'] : array();
+            $options = array();
+            foreach ($rawOptions as $option) {
+                $clean = trim((string) $option);
+                if ($clean !== '') {
+                    $options[] = mb_substr($clean, 0, 80);
+                }
+            }
+            if ($question === '' || mb_strlen($question) > 200 || count($options) < 2 || count($options) > 10) {
+                $this->api_response->error('validation_error',
+                    'Poll butuh pertanyaan (maks 200) dan 2–10 opsi.', 422);
+                return;
+            }
+            $payload['body'] = json_encode(array(
+                'question' => $question,
+                'options' => array_values($options),
+                'multiple' => !empty($body['multiple']),
+            ), JSON_UNESCAPED_UNICODE);
         }
 
         if (!empty($body['reply_to_message_id'])) {
@@ -259,7 +347,10 @@ class Sek_messages extends Sek_api_base
         if ($recipients) {
             $preview = $type === 'text'
                 ? mb_substr((string) $payload['body'], 0, 160)
-                : ($type === 'image' ? 'Mengirim gambar' : ($type === 'audio' ? 'Mengirim audio' : ($type === 'location' ? 'Membagikan lokasi' : 'Mengirim file')));
+                : ($type === 'image' ? 'Mengirim gambar'
+                    : ($type === 'audio' ? 'Mengirim audio'
+                    : ($type === 'location' ? 'Membagikan lokasi'
+                    : ($type === 'poll' ? 'Membuat poll' : 'Mengirim file'))));
             $title = (string) $this->api_auth->user()['display_name'];
             if ($sender_account_id !== NULL) {
                 $sender_account = $this->sek_account_model->find($sender_account_id);

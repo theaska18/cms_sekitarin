@@ -262,6 +262,8 @@ class Sek_api_base extends CI_Controller
             'reply_to_message_id' => $message['reply_to_message_id'] !== NULL ? (int) $message['reply_to_message_id'] : NULL,
             'delivered_count' => (int) $receipt['delivered'],
             'read_count' => (int) $receipt['read'],
+            'poll' => (!$deleted && (string) $message['type'] === 'poll')
+                ? $this->poll_payload($message, (int) $viewer_user_id) : NULL,
             'reactions' => isset($reaction_summary['reactions']) ? $reaction_summary['reactions'] : array(),
             'my_reaction' => isset($reaction_summary['my_reaction']) ? $reaction_summary['my_reaction'] : NULL,
             'edited_at' => $this->utc($message['edited_at']),
@@ -269,6 +271,53 @@ class Sek_api_base extends CI_Controller
             'created_at' => $this->utc($message['created_at']),
         );
         return $payload;
+    }
+
+    /** Poll question, options, counts and the viewer's own votes. */
+    protected function poll_payload($message, $viewer_user_id)
+    {
+        $data = json_decode((string) $message['body'], TRUE);
+        if (!is_array($data)) {
+            return NULL;
+        }
+        $options = isset($data['options']) && is_array($data['options'])
+            ? array_values(array_map('strval', $data['options'])) : array();
+        if (empty($options)) {
+            return NULL;
+        }
+        $counts = array_fill(0, count($options), 0);
+        $rows = $this->db->select('option_index, COUNT(*) AS total')
+            ->where('message_id', (int) $message['message_id'])
+            ->group_by('option_index')
+            ->get('sek_poll_vote')
+            ->result_array();
+        $total = 0;
+        foreach ($rows as $row) {
+            $index = (int) $row['option_index'];
+            if ($index >= 0 && $index < count($counts)) {
+                $counts[$index] = (int) $row['total'];
+                $total += (int) $row['total'];
+            }
+        }
+        $mine = array();
+        if ((int) $viewer_user_id > 0) {
+            $mineRows = $this->db->select('option_index')
+                ->where('message_id', (int) $message['message_id'])
+                ->where('user_id', (int) $viewer_user_id)
+                ->get('sek_poll_vote')
+                ->result_array();
+            foreach ($mineRows as $row) {
+                $mine[] = (int) $row['option_index'];
+            }
+        }
+        return array(
+            'question' => (string) (isset($data['question']) ? $data['question'] : ''),
+            'options' => $options,
+            'multiple' => !empty($data['multiple']),
+            'counts' => $counts,
+            'my_votes' => $mine,
+            'total_votes' => $total,
+        );
     }
 
     protected function token_payload($tokens)
