@@ -42,6 +42,10 @@ class Sek_reviews extends Sek_api_base
                 'replied_at' => $this->utc($row['replied_at']),
                 'created_at' => $this->utc($row['created_at']),
                 'updated_at' => $this->utc($row['updated_at']),
+                'reviewer_avatar_media_id' => isset($row['reviewer_avatar_media_id'])
+                    && $row['reviewer_avatar_media_id'] !== NULL
+                    ? (int) $row['reviewer_avatar_media_id'] : NULL,
+                'reviewer_handle' => (string) ($row['reviewer_handle'] ?? ''),
             );
         }
         $mine = $this->sek_review_model->mine((int) $account_id, $this->api_auth->user_id());
@@ -72,7 +76,12 @@ class Sek_reviews extends Sek_api_base
         }
         if (!$ids) {
             $this->api_response->ok(array(
-                'summary' => array('count' => 0, 'average' => 0.0),
+                'summary' => array(
+                    'count' => 0,
+                    'average' => 0.0,
+                    'distribution' => array('1' => 0, '2' => 0, '3' => 0, '4' => 0, '5' => 0),
+                    'unreplied' => 0,
+                ),
                 'data' => array(),
                 'has_more' => FALSE,
             ));
@@ -81,7 +90,22 @@ class Sek_reviews extends Sek_api_base
         $limit = (int) $this->input->get('limit', TRUE);
         $limit = $limit > 0 ? min(50, $limit) : 20;
         $before = (int) $this->input->get('before_id', TRUE);
-        $rows = $this->sek_review_model->list_for_accounts($ids, $before, $limit + 1);
+        $filters = array();
+        $account_id = (int) $this->input->get('account_id', TRUE);
+        if ($account_id > 0 && in_array($account_id, $ids, TRUE)) {
+            $filters['account_id'] = $account_id;
+        }
+        $rating = (int) $this->input->get('rating', TRUE);
+        if ($rating >= 1 && $rating <= 5) {
+            $filters['rating'] = $rating;
+        }
+        $replied = $this->input->get('replied', TRUE);
+        if ($replied === '0' || $replied === '1') {
+            $filters['replied'] = $replied === '1';
+        }
+        $summary_filters = isset($filters['account_id'])
+            ? array('account_id' => $filters['account_id']) : array();
+        $rows = $this->sek_review_model->list_for_accounts($ids, $before, $limit + 1, $filters);
         $has_more = count($rows) > $limit;
         if ($has_more) {
             $rows = array_slice($rows, 0, $limit);
@@ -101,10 +125,14 @@ class Sek_reviews extends Sek_api_base
                 'replied_at' => $this->utc($row['replied_at']),
                 'created_at' => $this->utc($row['created_at']),
                 'updated_at' => $this->utc($row['updated_at']),
+                'reviewer_avatar_media_id' => isset($row['reviewer_avatar_media_id'])
+                    && $row['reviewer_avatar_media_id'] !== NULL
+                    ? (int) $row['reviewer_avatar_media_id'] : NULL,
+                'reviewer_handle' => (string) ($row['reviewer_handle'] ?? ''),
             );
         }
         $this->api_response->ok(array(
-            'summary' => $this->sek_review_model->summary_for_accounts($ids),
+            'summary' => $this->sek_review_model->summary_for_accounts($ids, $summary_filters),
             'data' => $data,
             'has_more' => $has_more,
         ));
