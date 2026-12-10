@@ -107,9 +107,9 @@ class Sek_payouts extends Sek_api_base
             $ids
         )->row_array();
         $summary = array(
-            'available' => is_array($row) ? (int) $row['available'] : 0,
-            'processing' => is_array($row) ? (int) $row['processing'] : 0,
-            'paid' => is_array($row) ? (int) $row['paid'] : 0,
+            'available' => is_array($row) ? (float) $row['available'] : 0,
+            'processing' => is_array($row) ? (float) $row['processing'] : 0,
+            'paid' => is_array($row) ? (float) $row['paid'] : 0,
         );
         $brow = $this->db->query(
             "SELECT COALESCE(SUM(CASE WHEN payout_status = 'pending' THEN price - platform_fee ELSE 0 END),0) AS available, "
@@ -119,9 +119,9 @@ class Sek_payouts extends Sek_api_base
             $ids
         )->row_array();
         if (is_array($brow)) {
-            $summary['available'] += (int) $brow['available'];
-            $summary['processing'] += (int) $brow['processing'];
-            $summary['paid'] += (int) $brow['paid'];
+            $summary['available'] += (float) $brow['available'];
+            $summary['processing'] += (float) $brow['processing'];
+            $summary['paid'] += (float) $brow['paid'];
         }
         $account_rows = $this->db->query(
             "SELECT a.account_id, a.display_name, "
@@ -145,7 +145,7 @@ class Sek_payouts extends Sek_api_base
             $aid = (int) $bacc['account_id'];
             if (isset($account_index[$aid])) {
                 $account_rows[$account_index[$aid]]['available'] =
-                    (int) $account_rows[$account_index[$aid]]['available'] + (int) $bacc['available'];
+                    (int) $account_rows[$account_index[$aid]]['available'] + (float) $bacc['available'];
             }
         }
         $orders = $this->db->select('o.order_id, o.end_label, o.distance_m, o.finished_at, o.payout_status, '
@@ -189,7 +189,7 @@ class Sek_payouts extends Sek_api_base
                 return array(
                     'account_id' => (int) $row['account_id'],
                     'display_name' => (string) $row['display_name'],
-                    'available' => (int) $row['available'],
+                    'available' => (float) $row['available'],
                 );
             }, $account_rows),
             'orders' => $this->order_rows($orders),
@@ -259,10 +259,10 @@ class Sek_payouts extends Sek_api_base
         )->result_array();
         $available = 0;
         foreach ($rows as $row) {
-            $available += (int) $row['amount'] - (int) $row['platform_fee'];
+            $available += (float) $row['amount'] - (float) $row['platform_fee'];
         }
         foreach ($broadcast_rows as $row) {
-            $available += (int) $row['amount'] - (int) $row['platform_fee'];
+            $available += (float) $row['amount'] - (float) $row['platform_fee'];
         }
         if ($available < 10000) {
             $this->api_response->error('unprocessable', 'Saldo siap cair minimal Rp10.000.', 422);
@@ -304,7 +304,7 @@ class Sek_payouts extends Sek_api_base
         $payout_id = (int) $this->db->insert_id();
         $order_ids = array();
         foreach ($rows as $row) {
-            $amount = (int) $row['amount'] - (int) $row['platform_fee'];
+            $amount = (float) $row['amount'] - (float) $row['platform_fee'];
             $this->db->insert('sek_payout_item', array(
                 'payout_id' => $payout_id,
                 'order_id' => (int) $row['order_id'],
@@ -320,7 +320,7 @@ class Sek_payouts extends Sek_api_base
         }
         $job_ids = array();
         foreach ($broadcast_rows as $row) {
-            $amount = (int) $row['amount'] - (int) $row['platform_fee'];
+            $amount = (float) $row['amount'] - (float) $row['platform_fee'];
             $this->db->insert('sek_payout_item', array(
                 'payout_id' => $payout_id,
                 'order_id' => -(int) $row['job_id'],
@@ -359,9 +359,9 @@ class Sek_payouts extends Sek_api_base
                 'distance_m' => (int) $row['distance_m'],
                 'finished_at' => $this->utc($row['finished_at']),
                 'payout_status' => (string) $row['payout_status'],
-                'amount' => (int) $row['amount'],
-                'platform_fee' => (int) $row['platform_fee'],
-                'net' => (int) $row['amount'] - (int) $row['platform_fee'],
+                'amount' => (float) $row['amount'],
+                'platform_fee' => (float) $row['platform_fee'],
+                'net' => (float) $row['amount'] - (float) $row['platform_fee'],
             );
         }
         return $data;
@@ -505,7 +505,7 @@ class Sek_payouts extends Sek_api_base
         }
         return array(
             'payout_id' => (int) $row['payout_id'],
-            'amount' => (int) $row['amount'],
+            'amount' => (float) $row['amount'],
             'fee' => (int) ($row['fee'] ?? 0),
             'status' => (string) $row['status'],
             'bank_name' => (string) ($row['bank_name'] ?? ''),
