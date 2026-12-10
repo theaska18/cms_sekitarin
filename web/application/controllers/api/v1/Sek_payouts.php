@@ -165,6 +165,14 @@ class Sek_payouts extends Sek_api_base
             . "ORDER BY j.job_id DESC LIMIT 20",
             $ids
         )->result_array();
+        foreach ($orders as &$orow) {
+            $orow['kind'] = 'chat';
+        }
+        unset($orow);
+        foreach ($borders as &$brow) {
+            $brow['kind'] = 'broadcast';
+        }
+        unset($brow);
         $orders = array_merge($orders, $borders);
         usort($orders, function ($a, $b) {
             return strcmp((string) ($b['finished_at'] ?? ''), (string) ($a['finished_at'] ?? ''));
@@ -346,6 +354,7 @@ class Sek_payouts extends Sek_api_base
             $data[] = array(
                 'order_id' => (int) $row['order_id'],
                 'label' => (string) ($row['end_label'] ?? ''),
+                'kind' => (string) ($row['kind'] ?? 'chat'),
                 'account_name' => (string) ($row['account_name'] ?? ''),
                 'distance_m' => (int) $row['distance_m'],
                 'finished_at' => $this->utc($row['finished_at']),
@@ -356,6 +365,128 @@ class Sek_payouts extends Sek_api_base
             );
         }
         return $data;
+    }
+
+    /** Read/save/delete the saved payout bank without creating a payout. */
+    public function payout_account()
+    {
+        if (!$this->require_auth()) {
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $method = strtoupper((string) $this->input->method(TRUE));
+        if ($method === 'GET') {
+            $bank = $this->db->where('user_id', $user_id)->limit(1)
+                ->get('sek_payout_account')->row_array();
+            $this->api_response->ok(array('bank' => is_array($bank) ? array(
+                'bank_code' => (string) $bank['bank_code'],
+                'bank_name' => (string) $bank['bank_name'],
+                'account_number' => (string) $bank['account_number'],
+                'account_name' => (string) $bank['account_name'],
+            ) : NULL));
+            return;
+        }
+        if ($method === 'DELETE') {
+            $this->db->where('user_id', $user_id)->delete('sek_payout_account');
+            $this->api_response->ok(array('deleted' => TRUE));
+            return;
+        }
+        if ($method !== 'POST') {
+            $this->api_response->error('method_not_allowed', 'Metode tidak didukung.', 405);
+            return;
+        }
+        $body = $this->body();
+        if (!is_array($body)) {
+            return;
+        }
+        $bank_code = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', (string) ($body['bank_code'] ?? '')), 0, 16));
+        $banks = $this->bank_list();
+        if (!isset($banks[$bank_code])) {
+            $this->api_response->error('validation_error', 'Bank/e-wallet tidak valid.', 422);
+            return;
+        }
+        $number = preg_replace('/\s+/', '', (string) ($body['account_number'] ?? ''));
+        $name = trim((string) ($body['account_name'] ?? ''));
+        if (!preg_match('/^[0-9]{6,40}$/', $number) || mb_strlen($name) < 2) {
+            $this->api_response->error('validation_error', 'Data rekening tidak valid.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $bank_row = array(
+            'user_id' => $user_id,
+            'bank_code' => $bank_code,
+            'bank_name' => mb_substr($banks[$bank_code], 0, 80),
+            'account_number' => $number,
+            'account_name' => mb_substr($name, 0, 120),
+            'updated_at' => $now,
+        );
+        $bank = $this->db->where('user_id', $user_id)->limit(1)
+            ->get('sek_payout_account')->row_array();
+        if (is_array($bank)) {
+            $this->db->where('payout_account_id', (int) $bank['payout_account_id'])
+                ->update('sek_payout_account', $bank_row);
+        } else {
+            $bank_row['created_at'] = $now;
+            $this->db->insert('sek_payout_account', $bank_row);
+        }
+        $this->api_response->ok(array('bank' => array(
+            'bank_code' => $bank_code,
+            'bank_name' => $banks[$bank_code],
+            'account_number' => $number,
+            'account_name' => $name,
+        )));
+    }
+
+    /** Cancel a payout that is still waiting for admin processing. */
+    public function cancel_payout($payout_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $payout = $this->db->where('payout_id', (int) $payout_id)
+            ->where('user_id', $user_id)->limit(1)->get('sek_payout')->row_array();
+        if (!is_array($payout)) {
+            $this->api_response->error('not_found', 'Pencairan tidak ditemukan.', 404);
+            return;
+        }
+        if ((string) $payout['status'] !== 'pending') {
+            $this->api_response->error('unprocessable', 'Pencairan sudah diproses.', 422);
+            return;
+        }
+        $items = $this->db->where('payout_id', (int) $payout_id)
+            ->get('sek_payout_item')->result_array();
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->trans_start();
+        $chat_ids = array();
+        $job_ids = array();
+        foreach ($items as $item) {
+            $order_id = (int) $item['order_id'];
+            if ($order_id < 0) {
+                $job_ids[] = abs($order_id);
+            } else {
+                $chat_ids[] = $order_id;
+            }
+        }
+        if ($chat_ids) {
+            $this->db->where_in('order_id', $chat_ids)->update('sek_chat_order', array(
+                'payout_status' => 'pending',
+                'updated_at' => $now,
+            ));
+        }
+        if ($job_ids) {
+            $this->db->where_in('job_id', $job_ids)->update('sek_broadcast_job', array(
+                'payout_status' => 'pending',
+            ));
+        }
+        $this->db->where('payout_id', (int) $payout_id)->delete('sek_payout_item');
+        $this->db->where('payout_id', (int) $payout_id)->update('sek_payout', array(
+            'status' => 'cancelled',
+            'processed_at' => $now,
+            'notes' => 'Dibatalkan pengguna',
+        ));
+        $this->db->trans_complete();
+        $this->api_response->ok(array('payout_id' => (int) $payout_id, 'status' => 'cancelled'));
     }
 
     private function payout_rows($rows)
@@ -375,6 +506,7 @@ class Sek_payouts extends Sek_api_base
         return array(
             'payout_id' => (int) $row['payout_id'],
             'amount' => (int) $row['amount'],
+            'fee' => (int) ($row['fee'] ?? 0),
             'status' => (string) $row['status'],
             'bank_name' => (string) ($row['bank_name'] ?? ''),
             'account_number' => (string) ($row['account_number'] ?? ''),
