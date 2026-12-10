@@ -37,6 +37,7 @@ class Sek_posts extends Sek_api_base
         $scope = $this->feed_scope($lat, $lng, $radius);
         $rows = $this->sek_post_model->feed($scope['ids'], $before, $limit);
         $meta = $scope['meta'];
+        $rows = $this->filter_visibility($rows, $meta);
         // No out-of-radius fallback: the feed only contains own accounts,
         // saved contacts, and accounts inside the 2 km radius.
         $fallback = FALSE;
@@ -110,13 +111,20 @@ class Sek_posts extends Sek_api_base
             $is_promo = FALSE;
             $promo_text = NULL;
         }
+        $visibility = isset($body['visibility'])
+            ? strtolower(trim((string) $body['visibility'])) : 'nearby';
+        if (!in_array($visibility, array('public', 'nearby', 'contacts'), TRUE)) {
+            $this->api_response->error('validation_error', 'visibility harus public, nearby, atau contacts.', 422);
+            return;
+        }
         $post_id = $this->sek_post_model->create(
             $this->api_auth->user_id(),
             (int) $account['account_id'],
             $caption,
             $media_ids,
             $is_promo,
-            $promo_text
+            $promo_text,
+            $visibility
         );
         if ($post_id === NULL) {
             $this->api_response->error('server_error', 'Post gagal disimpan.', 500);
@@ -210,12 +218,19 @@ class Sek_posts extends Sek_api_base
             $is_promo = FALSE;
             $promo_text = NULL;
         }
+        $visibility = array_key_exists('visibility', $body)
+            ? strtolower(trim((string) $body['visibility'])) : NULL;
+        if ($visibility !== NULL && !in_array($visibility, array('public', 'nearby', 'contacts'), TRUE)) {
+            $this->api_response->error('validation_error', 'visibility harus public, nearby, atau contacts.', 422);
+            return;
+        }
         $this->sek_post_model->update(
             (int) $post['post_id'],
             $caption,
             $media_ids,
             $is_promo,
-            $promo_text
+            $promo_text,
+            $visibility
         );
         $fresh = $this->sek_post_model->find((int) $post['post_id']);
         $this->api_response->ok(array('post' => $this->post_payload($fresh)));
@@ -607,12 +622,41 @@ class Sek_posts extends Sek_api_base
                 }
             }
         }
+        foreach ($this->sek_post_model->public_account_ids() as $account_id) {
+            if (!isset($meta[$account_id])) {
+                $ids[] = $account_id;
+                $meta[$account_id] = array('feed_source' => 'public', 'distance_m' => NULL);
+            }
+        }
         $blocked = $this->sek_account_model->blocked_account_ids($this->viewer_account_id());
         $ids = array_values(array_unique(array_diff($ids, $blocked)));
         foreach ($blocked as $blocked_id) {
             unset($meta[$blocked_id]);
         }
         return array('ids' => $ids, 'meta' => $meta);
+    }
+
+    private function filter_visibility($rows, $meta)
+    {
+        return array_values(array_filter($rows, static function ($row) use ($meta) {
+            $visibility = isset($row['visibility']) ? (string) $row['visibility'] : 'nearby';
+            $account_id = (int) $row['account_id'];
+            $source = isset($meta[$account_id]['feed_source'])
+                ? (string) $meta[$account_id]['feed_source'] : 'own';
+            if ($source === 'own') {
+                return TRUE;
+            }
+            if ($source === 'contact') {
+                return in_array($visibility, array('public', 'nearby', 'contacts'), TRUE);
+            }
+            if ($source === 'nearby') {
+                return in_array($visibility, array('public', 'nearby'), TRUE);
+            }
+            if ($source === 'public') {
+                return $visibility === 'public';
+            }
+            return FALSE;
+        }));
     }
 
     private function post_payloads($rows, $meta = array())
@@ -665,6 +709,7 @@ class Sek_posts extends Sek_api_base
             'caption' => $post['caption'],
             'is_promo' => !empty($post['is_promo']),
             'promo_text' => $post['promo_text'] !== NULL ? (string) $post['promo_text'] : NULL,
+            'visibility' => isset($post['visibility']) ? (string) $post['visibility'] : 'nearby',
             'media' => $media,
             'like_count' => (int) $count['like_count'],
             'comment_count' => (int) $count['comment_count'],

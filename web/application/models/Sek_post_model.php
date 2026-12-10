@@ -20,7 +20,7 @@ class Sek_post_model extends CI_Model
             ->row_array();
     }
 
-    public function create($user_id, $account_id, $caption, $media_ids, $is_promo = FALSE, $promo_text = NULL)
+    public function create($user_id, $account_id, $caption, $media_ids, $is_promo = FALSE, $promo_text = NULL, $visibility = 'nearby')
     {
         $now = gmdate('Y-m-d H:i:s');
         $this->db->trans_start();
@@ -30,6 +30,8 @@ class Sek_post_model extends CI_Model
             'caption' => $caption !== NULL && trim((string) $caption) !== '' ? trim((string) $caption) : NULL,
             'is_promo' => $is_promo ? 1 : 0,
             'promo_text' => $promo_text !== NULL && trim((string) $promo_text) !== '' ? trim((string) $promo_text) : NULL,
+            'visibility' => in_array($visibility, array('public', 'nearby', 'contacts'), TRUE)
+                ? $visibility : 'nearby',
             'status' => 'active',
             'created_at' => $now,
             'updated_at' => $now,
@@ -47,7 +49,7 @@ class Sek_post_model extends CI_Model
         return $this->db->trans_status() ? $post_id : NULL;
     }
 
-    public function update($post_id, $caption, $media_ids = NULL, $is_promo = NULL, $promo_text = NULL)
+    public function update($post_id, $caption, $media_ids = NULL, $is_promo = NULL, $promo_text = NULL, $visibility = NULL)
     {
         $now = gmdate('Y-m-d H:i:s');
         $this->db->trans_start();
@@ -60,6 +62,9 @@ class Sek_post_model extends CI_Model
             $fields['is_promo'] = $is_promo ? 1 : 0;
             $fields['promo_text'] = $promo_text !== NULL && trim((string) $promo_text) !== ''
                 ? trim((string) $promo_text) : NULL;
+        }
+        if ($visibility !== NULL && in_array($visibility, array('public', 'nearby', 'contacts'), TRUE)) {
+            $fields['visibility'] = $visibility;
         }
         $this->db->where('post_id', (int) $post_id)->update('sek_post', $fields);
         if (is_array($media_ids)) {
@@ -109,6 +114,22 @@ class Sek_post_model extends CI_Model
             ->limit(max(1, min(50, (int) $limit)) + 1)
             ->get()
             ->result_array();
+    }
+
+    public function public_account_ids($limit = 500)
+    {
+        $rows = $this->db
+            ->select('p.account_id')
+            ->distinct()
+            ->from('sek_post p')
+            ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
+            ->where('p.status', 'active')
+            ->where('p.visibility', 'public')
+            ->where('a.status', 'active')
+            ->limit(max(1, (int) $limit))
+            ->get()
+            ->result_array();
+        return array_map(static function ($row) { return (int) $row['account_id']; }, $rows);
     }
 
     public function recent_public($exclude_account_ids, $limit, $days = 7)
