@@ -21,9 +21,16 @@ class Sek_services extends Sek_api_base
         }
         if (strtoupper((string) $this->input->method(TRUE)) === 'GET') {
             $active_only = !$this->api_validation->bool_value($this->input->get('include_inactive', TRUE));
+            $rows = $this->sek_order_model->services((int) $account_id, $active_only);
+            $ids = array_map(static function ($row) { return (int) $row['service_id']; }, $rows);
+            $options = $this->sek_order_model->options_for($ids);
             $data = array();
-            foreach ($this->sek_order_model->services((int) $account_id, $active_only) as $service) {
-                $data[] = $this->service_payload($service);
+            foreach ($rows as $service) {
+                $data[] = $this->service_payload(
+                    $service,
+                    isset($options[(int) $service['service_id']])
+                        ? $options[(int) $service['service_id']] : array()
+                );
             }
             $this->api_response->ok(array('data' => $data));
             return;
@@ -42,7 +49,15 @@ class Sek_services extends Sek_api_base
             $this->api_response->error('validation_error', $clean, 422);
             return;
         }
+        $options = $this->validated_options($body);
+        if (is_string($options)) {
+            $this->api_response->error('validation_error', $options, 422);
+            return;
+        }
         $service_id = $this->sek_order_model->create_service((int) $account_id, $clean);
+        if (is_array($options)) {
+            $this->sek_order_model->replace_service_options($service_id, $options);
+        }
         $service = $this->sek_order_model->find_service($service_id);
         $this->api_response->json(array('service' => $this->service_payload($service)), 201);
     }
@@ -80,9 +95,17 @@ class Sek_services extends Sek_api_base
             $this->api_response->error('validation_error', $clean, 422);
             return;
         }
+        $options = $this->validated_options($body);
+        if (is_string($options)) {
+            $this->api_response->error('validation_error', $options, 422);
+            return;
+        }
         if ($this->sek_order_model->update_service((int) $service_id, $clean) === FALSE) {
             $this->api_response->error('server_error', 'Layanan gagal disimpan.', 500);
             return;
+        }
+        if (is_array($options)) {
+            $this->sek_order_model->replace_service_options((int) $service_id, $options);
         }
         $fresh = $this->sek_order_model->find_service((int) $service_id);
         $this->api_response->ok(array('service' => $this->service_payload($fresh)));
@@ -200,6 +223,43 @@ class Sek_services extends Sek_api_base
             }
             $fields['min_order'] = (int) $body['min_order'];
         }
+        if (array_key_exists('available_days', $body)) {
+            $raw = trim((string) $body['available_days']);
+            if ($raw === '') {
+                $fields['available_days'] = NULL;
+            } else {
+                $days = array();
+                foreach (explode(',', $raw) as $day) {
+                    $value = (int) trim($day);
+                    if ($value >= 1 && $value <= 7) {
+                        $days[$value] = $value;
+                    }
+                }
+                if (!$days) {
+                    return 'Hari ketersediaan tidak valid.';
+                }
+                sort($days);
+                $fields['available_days'] = implode(',', $days);
+            }
+        }
+        foreach (array('available_from', 'available_to') as $time_key) {
+            if (!array_key_exists($time_key, $body)) {
+                continue;
+            }
+            $raw = trim((string) $body[$time_key]);
+            if ($raw === '') {
+                $fields[$time_key] = NULL;
+                continue;
+            }
+            if (!preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$/', $raw)) {
+                return 'Jam ketersediaan tidak valid.';
+            }
+            $fields[$time_key] = strlen($raw) === 5 ? $raw . ':00' : $raw;
+        }
+        if (isset($fields['available_from'], $fields['available_to'])
+            && $fields['available_from'] === $fields['available_to']) {
+            return 'Jam buka dan tutup tidak boleh sama.';
+        }
         if (array_key_exists('is_active', $body)) {
             $fields['is_active'] = $this->api_validation->bool_value($body['is_active']) ? 1 : 0;
         }
@@ -225,7 +285,38 @@ class Sek_services extends Sek_api_base
         return $fields;
     }
 
-    private function service_payload($service)
+    private function validated_options($body)
+    {
+        if (!array_key_exists('options', $body)) {
+            return NULL;
+        }
+        if (!is_array($body['options'])) {
+            return 'options harus berupa daftar.';
+        }
+        $options = array();
+        foreach (array_slice($body['options'], 0, 20) as $raw) {
+            if (!is_array($raw)) {
+                return 'Opsi tidak valid.';
+            }
+            $name = isset($raw['name']) ? trim((string) $raw['name']) : '';
+            if ($name === '' || mb_strlen($name) > 60) {
+                return 'Nama opsi wajib (maks 60 karakter).';
+            }
+            $delta = isset($raw['price_delta']) ? (float) $raw['price_delta'] : 0;
+            if ($delta < 0 || $delta > 1000000) {
+                return 'Harga tambahan opsi tidak valid.';
+            }
+            $options[] = array(
+                'name' => $name,
+                'price_delta' => round($delta, 2),
+                'is_active' => !isset($raw['is_active'])
+                    || $this->api_validation->bool_value($raw['is_active']) ? 1 : 0,
+            );
+        }
+        return $options;
+    }
+
+    private function service_payload($service, $options = NULL)
     {
         return array(
             'service_id' => (int) $service['service_id'],
@@ -249,6 +340,22 @@ class Sek_services extends Sek_api_base
             'stock_quantity' => $service['stock_quantity'] !== NULL ? (int) $service['stock_quantity'] : NULL,
             'stock_min' => $service['stock_min'] !== NULL ? (int) $service['stock_min'] : NULL,
             'min_order' => (int) ($service['min_order'] ?? 1),
+            'available_days' => isset($service['available_days']) && $service['available_days'] !== NULL
+                ? (string) $service['available_days'] : NULL,
+            'available_from' => isset($service['available_from']) && $service['available_from'] !== NULL
+                ? substr((string) $service['available_from'], 0, 5) : NULL,
+            'available_to' => isset($service['available_to']) && $service['available_to'] !== NULL
+                ? substr((string) $service['available_to'], 0, 5) : NULL,
+            'options' => array_map(static function ($option) {
+                return array(
+                    'option_id' => (int) $option['option_id'],
+                    'name' => (string) $option['name'],
+                    'price_delta' => (float) $option['price_delta'],
+                    'is_active' => (int) $option['is_active'] === 1,
+                );
+            }, is_array($options) ? $options : ($this->sek_order_model->options_for(
+                array((int) $service['service_id'])
+            )[(int) $service['service_id']] ?? array())),
             'image_media_id' => $service['image_media_id'] !== NULL ? (int) $service['image_media_id'] : NULL,
             'is_active' => (int) $service['is_active'] === 1,
             'created_at' => $this->utc($service['created_at']),

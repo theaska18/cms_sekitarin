@@ -193,6 +193,10 @@ class Sek_orders extends Sek_api_base
         $old = array();
         $existing = $this->sek_order_model->items_for(array((int) $order_id));
         foreach (isset($existing[(int) $order_id]) ? $existing[(int) $order_id] : array() as $item) {
+            if (isset($item['options_text']) && $item['options_text'] !== NULL && $item['options_text'] !== '') {
+                $this->api_response->error('unprocessable', 'Order dengan opsi tidak dapat diubah itemnya.', 422);
+                return;
+            }
             if ($item['service_id'] !== NULL) {
                 $old[(int) $item['service_id']] = (int) $item['quantity'];
             }
@@ -557,12 +561,28 @@ class Sek_orders extends Sek_api_base
             if ($discount !== NULL && $discount > 0 && $discount < $price) {
                 $price = $discount;
             }
+            $option_id = isset($raw['option_id']) ? (int) $raw['option_id'] : 0;
+            $option = NULL;
+            if ($option_id > 0) {
+                $option = $this->sek_order_model->find_service_option($option_id);
+                if (!is_array($option)
+                    || (int) $option['service_id'] !== $service_id
+                    || (int) $option['is_active'] !== 1) {
+                    $this->api_response->error('validation_error', 'Opsi item ke-' . $index . ' tidak valid.', 422);
+                    return;
+                }
+                $price = round($price + (float) $option['price_delta'], 2);
+                if ($price < 0) {
+                    $price = 0;
+                }
+            }
             $items[] = array(
                 'service_id' => $service_id,
                 'name' => (string) $service['name'],
                 'price' => $price,
                 'quantity' => $quantity,
                 'subtotal' => round($price * $quantity, 2),
+                'options_text' => $option !== NULL ? (string) $option['name'] : NULL,
             );
             if ($index === 0) {
                 $currency = (string) $service['currency'];
@@ -860,6 +880,8 @@ class Sek_orders extends Sek_api_base
                     'price' => (float) $item['price'],
                     'quantity' => (int) $item['quantity'],
                     'subtotal' => (float) $item['subtotal'],
+                    'options_text' => isset($item['options_text']) && $item['options_text'] !== NULL
+                        ? (string) $item['options_text'] : NULL,
                 );
             }
         }

@@ -23,6 +23,50 @@ class Sek_order_model extends CI_Model
             ->row_array();
     }
 
+    public function options_for($service_ids)
+    {
+        if (!$service_ids) {
+            return array();
+        }
+        $rows = $this->db->where_in('service_id', array_map('intval', $service_ids))
+            ->order_by('sort_order', 'ASC')
+            ->order_by('option_id', 'ASC')
+            ->get('sek_service_option')
+            ->result_array();
+        $grouped = array();
+        foreach ($rows as $row) {
+            $grouped[(int) $row['service_id']][] = $row;
+        }
+        return $grouped;
+    }
+
+    public function find_service_option($option_id)
+    {
+        return $this->db->where('option_id', (int) $option_id)
+            ->limit(1)
+            ->get('sek_service_option')
+            ->row_array();
+    }
+
+    public function replace_service_options($service_id, $options)
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('service_id', (int) $service_id)->delete('sek_service_option');
+        $order = 0;
+        foreach ($options as $option) {
+            $this->db->insert('sek_service_option', array(
+                'service_id' => (int) $service_id,
+                'name' => (string) $option['name'],
+                'price_delta' => round((float) $option['price_delta'], 2),
+                'is_active' => !empty($option['is_active']) ? 1 : 0,
+                'sort_order' => $order++,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ));
+        }
+        return TRUE;
+    }
+
     public function create_service($account_id, $data)
     {
         $now = gmdate('Y-m-d H:i:s');
@@ -38,6 +82,9 @@ class Sek_order_model extends CI_Model
                 ? (string) $data['unit'] : 'item',
             'kind' => (string) $data['kind'],
             'duration_minutes' => isset($data['duration_minutes']) ? (int) $data['duration_minutes'] : NULL,
+            'available_days' => isset($data['available_days']) ? $data['available_days'] : NULL,
+            'available_from' => isset($data['available_from']) ? $data['available_from'] : NULL,
+            'available_to' => isset($data['available_to']) ? $data['available_to'] : NULL,
             'category' => isset($data['category']) && (string) $data['category'] !== ''
                 ? (string) $data['category'] : NULL,
             'sku' => isset($data['sku']) && (string) $data['sku'] !== ''
@@ -115,6 +162,7 @@ class Sek_order_model extends CI_Model
                 'price' => round((float) $item['price'], 2),
                 'quantity' => (int) $item['quantity'],
                 'subtotal' => round((float) $item['subtotal'], 2),
+                'options_text' => isset($item['options_text']) ? $item['options_text'] : NULL,
             ));
         }
         $this->db->insert('sek_order_event', array(
