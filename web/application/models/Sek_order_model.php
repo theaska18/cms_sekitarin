@@ -23,6 +23,27 @@ class Sek_order_model extends CI_Model
             ->row_array();
     }
 
+    public function sold_counts($service_ids)
+    {
+        if (!$service_ids) {
+            return array();
+        }
+        $rows = $this->db
+            ->select('oi.service_id, SUM(oi.quantity) AS sold', FALSE)
+            ->from('sek_order_item oi')
+            ->join('sek_order o', 'o.order_id = oi.order_id', 'inner')
+            ->where_in('oi.service_id', array_map('intval', $service_ids))
+            ->where('o.status', 'completed')
+            ->group_by('oi.service_id')
+            ->get()
+            ->result_array();
+        $counts = array();
+        foreach ($rows as $row) {
+            $counts[(int) $row['service_id']] = (int) $row['sold'];
+        }
+        return $counts;
+    }
+
     public function options_for($service_ids)
     {
         if (!$service_ids) {

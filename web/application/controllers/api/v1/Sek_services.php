@@ -24,13 +24,16 @@ class Sek_services extends Sek_api_base
             $rows = $this->sek_order_model->services((int) $account_id, $active_only);
             $ids = array_map(static function ($row) { return (int) $row['service_id']; }, $rows);
             $options = $this->sek_order_model->options_for($ids);
+            $sold = $this->sek_order_model->sold_counts($ids);
             $data = array();
             foreach ($rows as $service) {
                 $data[] = $this->service_payload(
                     $service,
                     isset($options[(int) $service['service_id']])
                         ? $options[(int) $service['service_id']] : array(),
-                    isset($account['timezone']) ? (string) $account['timezone'] : 'Asia/Jakarta'
+                    isset($account['timezone']) ? (string) $account['timezone'] : 'Asia/Jakarta',
+                    isset($sold[(int) $service['service_id']])
+                        ? $sold[(int) $service['service_id']] : 0
                 );
             }
             $this->api_response->ok(array('data' => $data));
@@ -322,8 +325,13 @@ class Sek_services extends Sek_api_base
         return $options;
     }
 
-    private function service_payload($service, $options = NULL, $timezone = NULL)
+    private function service_payload($service, $options = NULL, $timezone = NULL, $sold = NULL)
     {
+        if ($sold === NULL) {
+            $counts = $this->sek_order_model->sold_counts(array((int) $service['service_id']));
+            $sold = isset($counts[(int) $service['service_id']])
+                ? $counts[(int) $service['service_id']] : 0;
+        }
         if ($timezone === NULL) {
             $owner = $this->sek_account_model->find((int) $service['account_id']);
             $timezone = is_array($owner) && isset($owner['timezone'])
@@ -358,6 +366,7 @@ class Sek_services extends Sek_api_base
             'available_to' => isset($service['available_to']) && $service['available_to'] !== NULL
                 ? substr((string) $service['available_to'], 0, 5) : NULL,
             'is_available_now' => $this->service_available_now($service, $timezone),
+            'sold_count' => (int) $sold,
             'options' => array_map(static function ($option) {
                 return array(
                     'option_id' => (int) $option['option_id'],
