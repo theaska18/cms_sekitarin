@@ -16,19 +16,6 @@ $masked = isset($ai_key_masked) ? (string) $ai_key_masked : '';
 $key_plain = isset($ai_key_plain) ? (string) $ai_key_plain : '';
 $place_provider = isset($ai_place_provider) ? (string) $ai_place_provider : 'osm';
 $route_url = isset($ai_route_url) ? (string) $ai_route_url : '';
-$delivery = isset($ai_delivery_config) && is_array($ai_delivery_config)
-    ? $ai_delivery_config
-    : array(
-        'delivery_base_fee' => 5000.0,
-        'delivery_per_km' => 2500.0,
-        'delivery_step_km' => 0.5,
-        'delivery_min_fee' => 5000.0,
-        'delivery_max_fee' => 50000.0,
-        'delivery_round_to' => 500.0,
-        'delivery_rush_multiplier' => 1.0,
-    );
-$place_key_plain = isset($ai_place_key_plain) ? (string) $ai_place_key_plain : '';
-$place_key_masked = isset($ai_place_key_masked) ? (string) $ai_place_key_masked : '';
 $api_url = isset($config['api_url']) ? (string) $config['api_url'] : '';
 $model = isset($config['model']) ? (string) $config['model'] : '';
 $last_status = isset($config['last_check_status']) ? (string) $config['last_check_status'] : '';
@@ -41,9 +28,6 @@ $error_labels = array(
     'api_url_required' => $t('ai_error_api_url_required', 'API URL is required when AI verification is enabled.'),
     'model_required' => $t('ai_error_model_required', 'Model is required when AI verification is enabled.'),
     'api_key_required' => $t('ai_error_api_key_required', 'API key is required when AI verification is enabled.'),
-    'delivery_numbers_invalid' => $t('ai_error_delivery_numbers', 'Delivery fee values must be valid positive numbers.'),
-    'delivery_range_invalid' => $t('ai_error_delivery_range', 'Minimum delivery fee cannot be greater than the maximum fee.'),
-    'delivery_rush_invalid' => $t('ai_error_delivery_rush', 'The rush-hour multiplier must be between 1 and 5.'),
 );
 $status_labels = array(
     'saved' => $t('ai_status_saved', 'AI configuration saved.'),
@@ -337,42 +321,6 @@ $suggestions = isset($providers[$provider]['models']) ? $providers[$provider]['m
                     <p class="mt-1 text-xs text-slate-500"><?= html_escape($t('ai_place_key_hint', 'Leave blank to keep the saved key. OSM needs no key.')) ?></p>
                 </div>
             </div>
-        </section>
-
-        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <h2 class="text-lg font-semibold text-slate-900"><?= html_escape($t('ai_delivery_title', 'Delivery fee (system, no AI)')) ?></h2>
-            <p class="mt-1 text-sm text-slate-600"><?= html_escape($t('ai_delivery_hint', 'General tariff from route distance: base fee + (distance rounded up per step × fee per km), with min/max and rounding. No AI is used. Special zones use the "Delivery fee" override on the Areas menu.')) ?></p>
-            <div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div>
-                    <label class="block text-sm font-semibold text-slate-800" for="ai-delivery-base-fee"><?= html_escape($t('ai_delivery_base_fee', 'Base fee')) ?></label>
-                    <input id="ai-delivery-base-fee" name="delivery_base_fee" type="number" min="0" step="0.01" value="<?= html_escape(number_format((float) ($delivery['delivery_base_fee'] ?? 0), 2, '.', '')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
-                </div>
-                <div>
-                    <label class="block text-sm font-semibold text-slate-800" for="ai-delivery-per-km"><?= html_escape($t('ai_delivery_per_km', 'Fee per km')) ?></label>
-                    <input id="ai-delivery-per-km" name="delivery_per_km" type="number" min="0" step="0.01" value="<?= html_escape(number_format((float) ($delivery['delivery_per_km'] ?? 0), 2, '.', '')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
-                </div>
-                <div>
-                    <label class="block text-sm font-semibold text-slate-800" for="ai-delivery-step-km"><?= html_escape($t('ai_delivery_step_km', 'Distance step (km)')) ?></label>
-                    <input id="ai-delivery-step-km" name="delivery_step_km" type="number" min="0" step="0.01" value="<?= html_escape(number_format((float) ($delivery['delivery_step_km'] ?? 0), 2, '.', '')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
-                </div>
-                <div>
-                    <label class="block text-sm font-semibold text-slate-800" for="ai-delivery-min-fee"><?= html_escape($t('ai_delivery_min_fee', 'Minimum fee')) ?></label>
-                    <input id="ai-delivery-min-fee" name="delivery_min_fee" type="number" min="0" step="0.01" value="<?= html_escape(number_format((float) ($delivery['delivery_min_fee'] ?? 0), 2, '.', '')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
-                </div>
-                <div>
-                    <label class="block text-sm font-semibold text-slate-800" for="ai-delivery-max-fee"><?= html_escape($t('ai_delivery_max_fee', 'Maximum fee')) ?></label>
-                    <input id="ai-delivery-max-fee" name="delivery_max_fee" type="number" min="0" step="0.01" value="<?= html_escape(number_format((float) ($delivery['delivery_max_fee'] ?? 0), 2, '.', '')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
-                </div>
-                <div>
-                    <label class="block text-sm font-semibold text-slate-800" for="ai-delivery-round-to"><?= html_escape($t('ai_delivery_round_to', 'Round up to')) ?></label>
-                    <input id="ai-delivery-round-to" name="delivery_round_to" type="number" min="0" step="0.01" value="<?= html_escape(number_format((float) ($delivery['delivery_round_to'] ?? 0), 2, '.', '')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
-                </div>
-                <div>
-                    <label class="block text-sm font-semibold text-slate-800" for="ai-delivery-rush-multiplier"><?= html_escape($t('ai_delivery_rush_multiplier', 'Rush-hour multiplier')) ?></label>
-                    <input id="ai-delivery-rush-multiplier" name="delivery_rush_multiplier" type="number" min="1" step="0.05" value="<?= html_escape(number_format((float) ($delivery['delivery_rush_multiplier'] ?? 0), 2, '.', '')) ?>" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" <?= $can_update ? '' : 'disabled' ?>>
-                </div>
-            </div>
-            <p class="mt-3 text-xs text-slate-500"><?= html_escape($t('ai_delivery_rush_hint', 'Rush-hour multiplier below 1 is treated as off; values above 1 apply during 06.00–09.00 and 16.00–19.30 in the provider timezone. Special zones keep their flat fee.')) ?></p>
         </section>
 
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">

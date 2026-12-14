@@ -94,6 +94,58 @@ class Sek_ai_model extends CI_Model
             ->row_array();
     }
 
+    /** Save only the delivery fee (system formula) configuration. */
+    public function save_delivery($tenant_id, array $data, $user_id = NULL)
+    {
+        $tenant_id = (int) $tenant_id;
+        if ($tenant_id < 1) {
+            return FALSE;
+        }
+        $existing = $this->config($tenant_id);
+        $now = gmdate('Y-m-d H:i:s');
+        $row = array(
+            'delivery_base_fee' => isset($data['delivery_base_fee'])
+                ? round(max(0, (float) $data['delivery_base_fee']), 2)
+                : (is_array($existing) && isset($existing['delivery_base_fee']) ? (float) $existing['delivery_base_fee'] : 5000),
+            'delivery_per_km' => isset($data['delivery_per_km'])
+                ? round(max(0, (float) $data['delivery_per_km']), 2)
+                : (is_array($existing) && isset($existing['delivery_per_km']) ? (float) $existing['delivery_per_km'] : 2500),
+            'delivery_step_km' => isset($data['delivery_step_km'])
+                ? round(max(0, (float) $data['delivery_step_km']), 2)
+                : (is_array($existing) && isset($existing['delivery_step_km']) ? (float) $existing['delivery_step_km'] : 0.5),
+            'delivery_min_fee' => isset($data['delivery_min_fee'])
+                ? round(max(0, (float) $data['delivery_min_fee']), 2)
+                : (is_array($existing) && isset($existing['delivery_min_fee']) ? (float) $existing['delivery_min_fee'] : 5000),
+            'delivery_max_fee' => isset($data['delivery_max_fee'])
+                ? round(max(0, (float) $data['delivery_max_fee']), 2)
+                : (is_array($existing) && isset($existing['delivery_max_fee']) ? (float) $existing['delivery_max_fee'] : 50000),
+            'delivery_round_to' => isset($data['delivery_round_to'])
+                ? round(max(0, (float) $data['delivery_round_to']), 2)
+                : (is_array($existing) && isset($existing['delivery_round_to']) ? (float) $existing['delivery_round_to'] : 500),
+            'delivery_rush_multiplier' => isset($data['delivery_rush_multiplier'])
+                ? round(max(1, (float) $data['delivery_rush_multiplier']), 2)
+                : (is_array($existing) && isset($existing['delivery_rush_multiplier']) ? (float) $existing['delivery_rush_multiplier'] : 1),
+            'updated_at' => $now,
+        );
+        if ($user_id !== NULL) {
+            $row['updated_by'] = (int) $user_id;
+        }
+        if (is_array($existing)) {
+            $this->db->where('tenant_id', $tenant_id)->update('sek_ai_config', $row);
+            return $this->db->affected_rows() >= 0;
+        }
+        $row['tenant_id'] = $tenant_id;
+        $row['provider'] = 'custom';
+        $row['api_url'] = '';
+        $row['model'] = '';
+        $row['verify_enabled'] = 0;
+        $row['price_enabled'] = 0;
+        $row['place_provider'] = 'osm';
+        $row['route_url'] = '';
+        $row['created_at'] = $now;
+        return (bool) $this->db->insert('sek_ai_config', $row);
+    }
+
     /** Delivery fee configuration; falls back to the first tenant row. */
     public function delivery_config($tenant_id = NULL)
     {

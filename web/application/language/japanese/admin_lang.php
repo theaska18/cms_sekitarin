@@ -564,3 +564,4 @@ $lang['sek_areas_delivery_fee'] = '特別配送料（任意）';
 $lang['sek_areas_delivery_fee_placeholder'] = '空欄 = 一般料金';
 $lang['sek_areas_delivery_fee_hint'] = '目的地がこのエリア内なら固定配送料。空欄/0は配送料設定の一般1km料金を使用します。';
 $lang['sek_areas_delivery_fee_invalid'] = '特別配送料は正の数で入力してください。';
+$lang['admin_sek_delivery_fee'] = '配送料';

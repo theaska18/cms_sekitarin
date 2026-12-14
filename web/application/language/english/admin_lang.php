@@ -603,3 +603,4 @@ $lang['sek_areas_delivery_fee'] = 'Special delivery fee (optional)';
 $lang['sek_areas_delivery_fee_placeholder'] = 'Empty = general tariff';
 $lang['sek_areas_delivery_fee_hint'] = 'Flat delivery fee when the destination is inside this area; empty/0 uses the general per-km tariff from Delivery fee configuration.';
 $lang['sek_areas_delivery_fee_invalid'] = 'The special delivery fee must be a positive number.';
+$lang['admin_sek_delivery_fee'] = 'Delivery fee';

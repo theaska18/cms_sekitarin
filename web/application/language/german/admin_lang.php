@@ -564,3 +564,4 @@ $lang['sek_areas_delivery_fee'] = 'Besondere Liefergebühr (optional)';
 $lang['sek_areas_delivery_fee_placeholder'] = 'Leer = allgemeine Tarife';
 $lang['sek_areas_delivery_fee_hint'] = 'Pauschale Liefergebühr, wenn das Ziel in diesem Bereich liegt; leer/0 nutzt die allgemeine km-Gebühr aus der Liefergebühr-Konfiguration.';
 $lang['sek_areas_delivery_fee_invalid'] = 'Die besondere Liefergebühr muss eine positive Zahl sein.';
+$lang['admin_sek_delivery_fee'] = 'Liefergebühr';

@@ -410,7 +410,6 @@ class Admin_employee extends Admin
 
     private function employee_store()
     {
-        if (!defined('ENVIRONMENT') || ENVIRONMENT !== 'development') { return NULL; }
         if ($this->employee_store_instance === NULL) {
             $this->load->database();
             $this->load->library('employee_store');

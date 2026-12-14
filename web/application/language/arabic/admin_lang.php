@@ -564,3 +564,4 @@ $lang['sek_areas_delivery_fee'] = 'رسوم توصيل خاصة (اختياري)
 $lang['sek_areas_delivery_fee_placeholder'] = 'فارغ = التعريفة العامة';
 $lang['sek_areas_delivery_fee_hint'] = 'رسوم توصيل ثابتة إذا كان الوجهة داخل هذه المنطقة؛ فارغ/0 يستخدم التعريفة العامة لكل كم من إعدادات رسوم التوصيل.';
 $lang['sek_areas_delivery_fee_invalid'] = 'يجب أن تكون رسوم التوصيل الخاصة رقمًا موجبًا.';
+$lang['admin_sek_delivery_fee'] = 'رسوم التوصيل';

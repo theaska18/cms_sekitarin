@@ -454,7 +454,6 @@ class Admin_user extends Admin
 
     private function user_store()
     {
-        if (!defined('ENVIRONMENT') || ENVIRONMENT !== 'development') { return NULL; }
         $this->load->database(); $this->db->db_debug = FALSE;
         $this->load->library('user_store');
         return $this->user_store;
@@ -462,7 +461,7 @@ class Admin_user extends Admin
 
     private function user_write_available($store)
     {
-        return defined('ENVIRONMENT') && ENVIRONMENT === 'development' && $this->current_user !== NULL
+        return $this->current_user !== NULL
             && (bool) config_item('csrf_protection') && $store !== NULL && $store->schema_available();
     }
 

@@ -277,9 +277,6 @@ class Admin_property extends Admin
 
     private function property_store()
     {
-        if (!defined('ENVIRONMENT') || ENVIRONMENT !== 'development') {
-            return NULL;
-        }
         $this->load->database();
         $this->db->db_debug = FALSE;
         $this->load->library('property_store');
@@ -288,8 +285,7 @@ class Admin_property extends Admin
 
     private function property_write_available($store)
     {
-        return defined('ENVIRONMENT') && ENVIRONMENT === 'development'
-            && $this->current_user !== NULL
+        return $this->current_user !== NULL
             && (bool) config_item('csrf_protection')
             && $store !== NULL
             && $store->schema_available();

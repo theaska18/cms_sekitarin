@@ -87,7 +87,7 @@ class AdminPropertyContractTests(unittest.TestCase):
         self.assertIn("$store->delete($property_code)", self.property_controller)
         self.assertIn("$this->input->method(TRUE) !== 'POST'", self.property_controller)
         self.assertIn("config_item('csrf_protection')", self.property_controller)
-        self.assertIn("ENVIRONMENT === 'development'", self.property_controller)
+        self.assertNotIn("ENVIRONMENT !== 'development'", self.property_controller)
         self.assertIn("strlen($property_code) <= 255", self.property_controller)
 
     def test_landing_page_property_controls_public_routes_only(self):

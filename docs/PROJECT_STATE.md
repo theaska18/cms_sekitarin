@@ -973,11 +973,21 @@ kembalikan permission cache/log ke `www-data`.
   (`Sek_orders::expire_pending_orders`): status `cancelled`, event “Tidak
   dikonfirmasi dalam 3 menit.”, stok dikembalikan, dan notifikasi ke pemesan.
 
+- Modul CMS produksi: `Admin_property`, `Admin_user`, `Admin_tenant`,
+  `Admin_role`, `Admin_parameter`, dan `Admin_employee` tidak lagi dibatasi
+  `ENVIRONMENT === 'development'`; data dan form tersedia di produksi selama
+  menu/access code dan CSRF lolos. Menu baru **Ongkos kirim** (route
+  `/admin/application/delivery`, controller `Admin_delivery`, view
+  `admin/delivery/index`) memisahkan konfigurasi tarif umum ongkir dari
+  halaman AI; daftar zona khusus (Area dengan `delivery_fee`) tampil di
+  halaman itu. Menu perlu diberikan lewat System → Tenant/Role Menu Access
+  pada instalasi baru (di DB lokal sudah diberikan ke tenant/role).
+
 - Order delivery memakai ongkir **sistem tanpa AI** lewat
   `Sek_orders::delivery_quote`: tarif umum dari jarak rute OSRM
   (`delivery_base_fee` + `delivery_per_km` × jarak dibulatkan per
   `delivery_step_km`, min/maks, pembulatan, pengali jam sibuk) yang diatur di
-  CMS → Application → AI → "Ongkos kirim (sistem, tanpa AI)". **Zona khusus**
+  CMS → menu **Ongkos kirim** (`/admin/application/delivery`). **Zona khusus**
   memakai field `sek_area.delivery_fee` (ongkir tetap bila titik tujuan berada
   di poligon area aktif); area tanpa nilai memakai tarif umum. Total order =
   subtotal + ongkir. Checkout memanggil `POST /orders/delivery-estimate` untuk

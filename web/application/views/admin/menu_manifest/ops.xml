@@ -202,6 +202,19 @@
         <access code="sek_ai_config_update" name="Save AI configuration" />
     </menu>
 
+    <menu code="sek_delivery_fee"
+          name="Delivery fee"
+          label_key="admin_sek_delivery_fee"
+          icon="map-pin"
+          route="/admin/application/delivery"
+          module_key="sek_delivery_fee"
+          module_description_key="delivery_intro"
+          module_focus_key="delivery_title"
+          sort_order="17"
+          status="active">
+        <access code="sek_delivery_fee_update" name="Save delivery fee configuration" />
+    </menu>
+
     <menu code="sek_app_release"
           name="App release"
           label_key="admin_sek_app_release"
