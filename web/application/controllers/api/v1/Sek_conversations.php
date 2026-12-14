@@ -174,6 +174,10 @@ class Sek_conversations extends Sek_api_base
             ? (int) $body['message_id'] : 0;
         if ($message_id <= 0) {
             $this->sek_chat_model->set_pinned_message($conversation_id, NULL);
+            $this->sek_realtime->publish((int) $conversation_id, 'pinned.message', array(
+                'conversation_id' => (int) $conversation_id,
+                'pinned_message' => NULL,
+            ));
             $this->api_response->ok(array('pinned_message' => NULL));
             return;
         }
@@ -190,6 +194,10 @@ class Sek_conversations extends Sek_api_base
             $this->sek_chat_model->receipt_counts(array($message_id)),
             $user_id
         );
+        $this->sek_realtime->publish((int) $conversation_id, 'pinned.message', array(
+            'conversation_id' => (int) $conversation_id,
+            'pinned_message' => $pinned,
+        ));
         $this->api_response->ok(array('pinned_message' => $pinned));
     }
 
