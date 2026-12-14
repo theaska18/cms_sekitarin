@@ -35,6 +35,62 @@ class Sek_me extends Sek_api_base
         ));
     }
 
+    /** Permanently deletes the signed-in user's account and data. */
+    public function delete_account()
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $user = $this->sek_user_model->find($this->api_auth->user_id());
+        if (!is_array($user)) {
+            $this->api_response->error('not_found', 'Akun tidak ditemukan.', 404);
+            return;
+        }
+        $password = isset($body['password']) ? (string) $body['password'] : '';
+        $email = isset($body['email']) ? strtolower(trim((string) $body['email'])) : '';
+        if ($email !== strtolower((string) $user['email'])) {
+            $this->api_response->error(
+                'validation_error',
+                'Ketik email akun Anda untuk mengonfirmasi.',
+                422
+            );
+            return;
+        }
+        if ($password === '' || !password_verify($password, (string) $user['password_hash'])) {
+            $this->api_response->error('invalid_credentials', 'Password salah.', 401);
+            return;
+        }
+        $user_id = (int) $user['user_id'];
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->trans_start();
+        $this->db->where('user_id', $user_id)->update('sek_user', array(
+            'status' => 'deleted',
+            'email' => 'deleted+' . $user_id . '-' . time() . '@byderr.invalid',
+            'display_name' => 'Akun dihapus',
+            'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+            'updated_at' => $now,
+        ));
+        $this->db->where('user_id', $user_id)->update('sek_account', array(
+            'status' => 'deleted',
+            'is_active' => 0,
+            'updated_at' => $now,
+        ));
+        $this->api_auth->revoke_all_for_user($user_id);
+        $this->db->trans_complete();
+        if (!$this->db->trans_status()) {
+            $this->api_response->error('server_error', 'Akun gagal dihapus.', 500);
+            return;
+        }
+        $this->api_response->ok(array('status' => 'deleted'));
+    }
+
     /** Stops every group live-location share for the signed-in user. */
     public function live_locations()
     {

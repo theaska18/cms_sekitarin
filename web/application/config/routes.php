@@ -38,6 +38,7 @@ $route['api/v1/auth/email/verify'] = 'api/v1/sek_auth/verify_email';
 $route['api/v1/auth/email/resend'] = 'api/v1/sek_auth/resend_verification';
 $route['api/v1/auth/password/forgot'] = 'api/v1/sek_auth/forgot_password';
 $route['api/v1/auth/password/reset'] = 'api/v1/sek_auth/reset_password';
+$route['api/v1/me/delete'] = 'api/v1/sek_me/delete_account';
 $route['api/v1/me'] = 'api/v1/sek_me/index';
 $route['api/v1/me/verification'] = 'api/v1/sek_verification/index';
 $route['api/v1/me/consents/(:any)'] = 'api/v1/sek_me/consent/$1';
