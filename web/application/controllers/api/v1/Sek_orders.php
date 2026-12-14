@@ -67,6 +67,97 @@ class Sek_orders extends Sek_api_base
         ));
     }
 
+    /** POST /orders/delivery-estimate — AI delivery fee quote for a destination. */
+    public function delivery_estimate()
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        if (!$this->api_auth->rate_limit('order_delivery_quote|' . $this->api_auth->user_id(), 120, 3600, 60)) {
+            $this->api_response->error('rate_limited', 'Terlalu banyak permintaan ongkir. Coba lagi nanti.', 429);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $provider_id = isset($body['provider_account_id']) ? (int) $body['provider_account_id'] : 0;
+        $provider = $provider_id > 0 ? $this->sek_account_model->find($provider_id) : NULL;
+        if (!is_array($provider) || (string) $provider['status'] !== 'active') {
+            $this->api_response->error('validation_error', 'Akun penyedia tidak valid.', 422);
+            return;
+        }
+        $point = isset($body['delivery']) && is_array($body['delivery']) ? $body['delivery'] : $body;
+        $lat = $point['lat'] ?? NULL;
+        $lng = $point['lng'] ?? NULL;
+        if (!$this->valid_lat($lat) || !$this->valid_lng($lng)) {
+            $this->api_response->error('validation_error', 'Titik antar tidak valid.', 422);
+            return;
+        }
+        $quote = $this->delivery_quote($provider, (float) $lat, (float) $lng);
+        if ($quote === NULL) {
+            $this->api_response->error('unprocessable', 'Lokasi penyedia belum diatur.', 422);
+            return;
+        }
+        $this->api_response->ok(array('quote' => $quote));
+    }
+
+    /** AI-generated delivery fee (falls back to the distance formula). */
+    private function delivery_quote($provider, $lat, $lng)
+    {
+        $provider_id = (int) $provider['account_id'];
+        $shop = $this->sek_account_model->location($provider_id);
+        if (!is_array($shop) || !isset($shop['lat'], $shop['lng'])
+            || $shop['lat'] === NULL || $shop['lng'] === NULL) {
+            return NULL;
+        }
+        $this->load->model('sek_route_model');
+        $route = $this->sek_route_model->estimate(
+            (float) $shop['lat'],
+            (float) $shop['lng'],
+            $lat,
+            $lng
+        );
+        $distance_m = max(0, (int) ($route['distance_m'] ?? 0));
+        $duration_s = max(0, (int) ($route['duration_s'] ?? 0));
+        $currency = strtoupper(trim((string) ($provider['currency_code'] ?? 'IDR')));
+        if (!preg_match('/^[A-Z]{3}$/', $currency)) {
+            $currency = 'IDR';
+        }
+        $km = $distance_m / 1000;
+        $fee = 5000 + (int) (ceil(($km * 2500) / 500) * 500);
+        $cap = $currency === 'IDR' ? 50000 : 1000000;
+        $fee = (float) min($cap, max(0, $fee));
+        $source = 'formula';
+        $model = NULL;
+        $this->load->model('sek_ai_model');
+        $estimate = $this->sek_ai_model->estimate_price(array(
+            'start_lat' => (float) $shop['lat'],
+            'start_lng' => (float) $shop['lng'],
+            'end_lat' => $lat,
+            'end_lng' => $lng,
+            'distance_m' => $distance_m,
+            'duration_s' => $duration_s,
+            'vehicle' => 'kurir',
+            'currency' => $currency,
+        ));
+        if (is_array($estimate) && !empty($estimate['enabled'])
+            && isset($estimate['price']) && (float) $estimate['price'] > 0) {
+            $fee = (float) min($cap, max(0, (float) $estimate['price']));
+            $source = (string) ($estimate['source'] ?? 'ai');
+            $model = isset($estimate['model']) ? $estimate['model'] : NULL;
+        }
+        return array(
+            'delivery_fee' => $fee,
+            'distance_m' => $distance_m,
+            'duration_s' => $duration_s,
+            'eta_min' => $duration_s > 0 ? (int) ceil($duration_s / 60) : 0,
+            'currency' => $currency,
+            'source' => $source,
+            'model' => $model,
+        );
+    }
+
     public function show($order_id = 0)
     {
         $this->expire_pending_orders();
@@ -671,22 +762,12 @@ class Sek_orders extends Sek_api_base
             return;
         }
         if (isset($data['delivery_lat'], $data['delivery_lng'])) {
-            $shop = $this->sek_account_model->location($provider_id);
-            if (is_array($shop) && isset($shop['lat'], $shop['lng'])
-                && $shop['lat'] !== NULL && $shop['lng'] !== NULL) {
-                $this->load->model('sek_route_model');
-                $route = $this->sek_route_model->estimate(
-                    (float) $shop['lat'],
-                    (float) $shop['lng'],
-                    (float) $data['delivery_lat'],
-                    (float) $data['delivery_lng']
-                );
-                $km = ((int) $route['distance_m']) / 1000;
-                $fee = 5000 + (int) (ceil(($km * 2500) / 500) * 500);
-                $data['delivery_fee'] = min(50000, max(0, $fee));
-            } else {
-                $data['delivery_fee'] = 0;
-            }
+            $quote = $this->delivery_quote(
+                $provider,
+                (float) $data['delivery_lat'],
+                (float) $data['delivery_lng']
+            );
+            $data['delivery_fee'] = $quote !== NULL ? (float) $quote['delivery_fee'] : 0;
         }
         if (isset($body['scheduled_at']) && trim((string) $body['scheduled_at']) !== '') {
             $scheduled = $this->parse_utc((string) $body['scheduled_at']);
