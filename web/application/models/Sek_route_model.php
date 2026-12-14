@@ -27,61 +27,19 @@ class Sek_route_model extends CI_Model
     /**
      * OSRM's duration ignores traffic lights, junctions and congestion, so it
      * is often unrealistically fast. The duration is clamped to a realistic
-     * cruising speed that depends on the trip length.
+     * cruising speed for the trip length, plus junction and rush-hour delays.
      */
-    const SPEED_CAP_URBAN_KMH = 22.0;   // <= 3 km
-    const SPEED_CAP_CITY_KMH = 30.0;    // <= 10 km
-    const SPEED_CAP_MIXED_KMH = 38.0;   // <= 25 km
-    const SPEED_CAP_INTERCITY_KMH = 48.0; // > 25 km
-    const TRAFFIC_BUFFER = 1.08;
-
-    public function base_url()
-    {
-        $row = $this->db->select('route_url')
-            ->order_by('config_id', 'ASC')
-            ->limit(1)
-            ->get('sek_ai_config')
-            ->row_array();
-        $url = is_array($row) ? trim((string) $row['route_url']) : '';
-        return $url !== '' ? $url : self::DEFAULT_URL;
-    }
-
-    /**
-     * Distance/duration between two points.
-     * Returns array(distance_m, duration_s, source).
-     */
-    public function estimate($start_lat, $start_lng, $end_lat, $end_lng)
-    {
-        $start_lat = (float) $start_lat;
-        $start_lng = (float) $start_lng;
-        $end_lat = (float) $end_lat;
-        $end_lng = (float) $end_lng;
-        $bases = array($this->base_url());
-        foreach (self::FALLBACK_URLS as $fallback) {
-            $bases[] = $fallback;
-        }
-        foreach (array_unique($bases) as $base) {
-            $route = $this->osrm($base, $start_lat, $start_lng, $end_lat, $end_lng);
-            if ($route !== NULL && $route['distance_m'] > 0) {
-                return $route;
-            }
-        }
-        $straight = $this->haversine_m($start_lat, $start_lng, $end_lat, $end_lng);
-        $distance = (int) round($straight * self::ROAD_FACTOR);
-        $duration = $this->realistic_duration(
-            $distance,
-            ($distance / 1000) / self::FALLBACK_KMH * 3600
-        );
-        return array(
-            'distance_m' => max(0, $distance),
-            'duration_s' => max(0, $duration),
-            'source' => 'haversine',
-        );
-    }
+    const SPEED_CAP_URBAN_KMH = 20.0;     // <= 3 km
+    const SPEED_CAP_CITY_KMH = 28.0;      // <= 10 km
+    const SPEED_CAP_MIXED_KMH = 36.0;     // <= 25 km
+    const SPEED_CAP_INTERCITY_KMH = 46.0; // > 25 km
+    /** Seconds of delay per km for lights, junctions and crossings. */
+    const JUNCTION_SECONDS_PER_KM = 15.0;
+    const BASE_BUFFER = 1.06;
 
     /**
      * Clamp an optimistic router duration to a realistic cruising speed for
-     * the trip length (urban trips are slower than intercity ones).
+     * the trip length, then add junction and time-of-day traffic delays.
      */
     private function realistic_duration($distance_m, $duration_s)
     {
@@ -95,8 +53,26 @@ class Sek_route_model extends CI_Model
         } else {
             $cap = self::SPEED_CAP_INTERCITY_KMH;
         }
-        $minimum = $km / $cap * 3600.0 * self::TRAFFIC_BUFFER;
-        return (int) round(max((float) $duration_s, $minimum));
+        $cruising = $km / $cap * 3600.0;
+        $base = max((float) $duration_s, $cruising)
+            + $km * self::JUNCTION_SECONDS_PER_KM;
+
+        $now = new DateTime('now', new DateTimeZone('Asia/Jakarta'));
+        $hour = (int) $now->format('G') + ((int) $now->format('i')) / 60.0;
+        if ($hour >= 6 && $hour < 9) {
+            $traffic = 1.30;
+        } elseif ($hour >= 9 && $hour < 11) {
+            $traffic = 1.10;
+        } elseif ($hour >= 11 && $hour < 16) {
+            $traffic = 1.18;
+        } elseif ($hour >= 16 && $hour < 19.5) {
+            $traffic = 1.40;
+        } elseif ($hour >= 19.5 && $hour < 22) {
+            $traffic = 1.12;
+        } else {
+            $traffic = 1.0;
+        }
+        return (int) round($base * self::BASE_BUFFER * $traffic);
     }
 
     private function osrm($base, $start_lat, $start_lng, $end_lat, $end_lng)
