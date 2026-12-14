@@ -228,6 +228,112 @@ class Sek_chat_model extends CI_Model
             ));
     }
 
+    public function pin_message($conversation_id, $message_id, $user_id)
+    {
+        $exists = $this->db->where('conversation_id', (int) $conversation_id)
+            ->where('message_id', (int) $message_id)
+            ->count_all_results('sek_message_pin');
+        if ((int) $exists === 0) {
+            $this->db->insert('sek_message_pin', array(
+                'conversation_id' => (int) $conversation_id,
+                'message_id' => (int) $message_id,
+                'pinned_by_user_id' => (int) $user_id,
+                'created_at' => gmdate('Y-m-d H:i:s'),
+            ));
+        }
+        return $this->sync_latest_pin($conversation_id);
+    }
+
+    public function unpin_message($conversation_id, $message_id)
+    {
+        $this->db->where('conversation_id', (int) $conversation_id)
+            ->where('message_id', (int) $message_id)
+            ->delete('sek_message_pin');
+        return $this->sync_latest_pin($conversation_id);
+    }
+
+    public function unpin_all_messages($conversation_id)
+    {
+        $this->db->where('conversation_id', (int) $conversation_id)
+            ->delete('sek_message_pin');
+        return $this->sync_latest_pin($conversation_id);
+    }
+
+    private function sync_latest_pin($conversation_id)
+    {
+        $row = $this->db->select('message_id')
+            ->where('conversation_id', (int) $conversation_id)
+            ->order_by('created_at', 'DESC')
+            ->order_by('message_id', 'DESC')
+            ->limit(1)
+            ->get('sek_message_pin')
+            ->row_array();
+        $latest = is_array($row) ? (int) $row['message_id'] : 0;
+        $this->db->where('conversation_id', (int) $conversation_id)
+            ->update('sek_conversation', array(
+                'pinned_message_id' => $latest > 0 ? $latest : NULL,
+                'updated_at' => gmdate('Y-m-d H:i:s'),
+            ));
+        return $latest > 0 ? $latest : NULL;
+    }
+
+    public function pinned_message_ids($conversation_id, $cutoff = NULL, $limit = 10)
+    {
+        $this->db->select('m.message_id')
+            ->from('sek_message_pin p')
+            ->join('sek_message m', 'm.message_id = p.message_id', 'inner')
+            ->where('p.conversation_id', (int) $conversation_id)
+            ->where('m.deleted_at IS NULL', NULL, FALSE);
+        if ($cutoff !== NULL) {
+            $this->db->where('m.created_at >=', $cutoff);
+        }
+        $rows = $this->db->order_by('p.created_at', 'DESC')
+            ->order_by('p.message_id', 'DESC')
+            ->limit((int) $limit)
+            ->get()
+            ->result_array();
+        $ids = array();
+        foreach ($rows as $row) {
+            $ids[] = (int) $row['message_id'];
+        }
+        return $ids;
+    }
+
+    public function purge_expired_media($conversation_id, $cutoff)
+    {
+        if ($cutoff === NULL) {
+            return 0;
+        }
+        $rows = $this->db->select('message_id, media_id')
+            ->where('conversation_id', (int) $conversation_id)
+            ->where('media_id IS NOT NULL', NULL, FALSE)
+            ->where('created_at <', $cutoff)
+            ->get('sek_message')
+            ->result_array();
+        $count = 0;
+        $now = gmdate('Y-m-d H:i:s');
+        foreach ($rows as $row) {
+            $media_id = (int) $row['media_id'];
+            $media = $this->db->select('path')->where('media_id', $media_id)
+                ->get('sek_media')->row_array();
+            if (is_array($media) && !empty($media['path'])) {
+                $file = FCPATH . $media['path'];
+                if (is_file($file)) {
+                    @unlink($file);
+                }
+            }
+            $this->db->where('media_id', $media_id)->delete('sek_media');
+            $this->db->where('message_id', (int) $row['message_id'])
+                ->update('sek_message', array(
+                    'deleted_at' => $now,
+                    'media_id' => NULL,
+                    'body' => NULL,
+                ));
+            $count++;
+        }
+        return $count;
+    }
+
     public function set_pinned_message($conversation_id, $message_id)
     {
         return $this->db->where('conversation_id', (int) $conversation_id)

@@ -177,6 +177,10 @@ class Sek_messages extends Sek_api_base
         $after = $after !== NULL && $after !== '' ? (int) $after : NULL;
 
         $membership = $this->sek_chat_model->membership($conversation_id, $this->api_auth->user_id());
+        $expired_cutoff = $this->sek_chat_model->disappear_cutoff($conversation_id);
+        if ($expired_cutoff !== NULL) {
+            $this->sek_chat_model->purge_expired_media($conversation_id, $expired_cutoff);
+        }
         $cleared_before = is_array($membership) && $membership['cleared_before_message_id'] !== NULL
             ? (int) $membership['cleared_before_message_id'] : 0;
         $rows = $this->sek_chat_model->messages(

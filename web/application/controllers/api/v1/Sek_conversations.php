@@ -173,32 +173,33 @@ class Sek_conversations extends Sek_api_base
         $message_id = isset($body['message_id']) && $body['message_id'] !== NULL
             ? (int) $body['message_id'] : 0;
         if ($message_id <= 0) {
-            $this->sek_chat_model->set_pinned_message($conversation_id, NULL);
-            $this->sek_realtime->publish((int) $conversation_id, 'pinned.message', array(
-                'conversation_id' => (int) $conversation_id,
-                'pinned_message' => NULL,
-            ));
-            $this->api_response->ok(array('pinned_message' => NULL));
-            return;
+            $this->sek_chat_model->unpin_all_messages($conversation_id);
+        } elseif (array_key_exists('pinned', $body) && !$body['pinned']) {
+            $this->sek_chat_model->unpin_message($conversation_id, $message_id);
+        } else {
+            $message = $this->sek_chat_model->message($message_id);
+            if (!is_array($message)
+                || (int) $message['conversation_id'] !== (int) $conversation_id
+                || !empty($message['deleted_at'])) {
+                $this->api_response->error('not_found', 'Pesan tidak ditemukan.', 404);
+                return;
+            }
+            $this->sek_chat_model->pin_message($conversation_id, $message_id, $user_id);
         }
-        $message = $this->sek_chat_model->message($message_id);
-        if (!is_array($message)
-            || (int) $message['conversation_id'] !== (int) $conversation_id
-            || !empty($message['deleted_at'])) {
-            $this->api_response->error('not_found', 'Pesan tidak ditemukan.', 404);
-            return;
-        }
-        $this->sek_chat_model->set_pinned_message($conversation_id, $message_id);
-        $pinned = $this->message_payload(
-            $message,
-            $this->sek_chat_model->receipt_counts(array($message_id)),
-            $user_id
-        );
-        $this->sek_realtime->publish((int) $conversation_id, 'pinned.message', array(
+        $membership = $this->sek_chat_model->membership($conversation_id, $user_id);
+        $cleared_before = is_array($membership) && $membership['cleared_before_message_id'] !== NULL
+            ? (int) $membership['cleared_before_message_id'] : 0;
+        $fresh = $this->sek_chat_model->find($conversation_id);
+        $pinned_list = is_array($fresh)
+            ? $this->pinned_messages_for($fresh, $user_id, $cleared_before)
+            : array();
+        $payload = array(
             'conversation_id' => (int) $conversation_id,
-            'pinned_message' => $pinned,
-        ));
-        $this->api_response->ok(array('pinned_message' => $pinned));
+            'pinned_message' => $pinned_list ? $pinned_list[0] : NULL,
+            'pinned_messages' => $pinned_list,
+        );
+        $this->sek_realtime->publish((int) $conversation_id, 'pinned.message', $payload);
+        $this->api_response->ok($payload);
     }
 
     public function disappear($conversation_id = 0)
@@ -223,6 +224,10 @@ class Sek_conversations extends Sek_api_base
             return;
         }
         $this->sek_chat_model->set_disappear_seconds($conversation_id, $seconds);
+        if ($seconds > 0) {
+            $cutoff = $this->sek_chat_model->disappear_cutoff($conversation_id);
+            $this->sek_chat_model->purge_expired_media($conversation_id, $cutoff);
+        }
         $this->sek_realtime->publish((int) $conversation_id, 'conversation.disappear', array(
             'conversation_id' => (int) $conversation_id,
             'disappear_seconds' => $seconds,
@@ -801,6 +806,7 @@ class Sek_conversations extends Sek_api_base
             )
             : 0;
 
+        $pinned_list = $this->pinned_messages_for($conversation, $user_id, $cleared_before);
         return array(
             'conversation_id' => $conversation_id,
             'type' => (string) $conversation['type'],
@@ -818,7 +824,8 @@ class Sek_conversations extends Sek_api_base
             'live_location_mine_expires_at' => $live['mine_expires_at'] !== NULL
                 ? $this->utc($live['mine_expires_at']) : NULL,
             'pinned' => $membership !== NULL && $membership['pinned_at'] !== NULL,
-            'pinned_message' => $this->pinned_message_for($conversation, $user_id, $cleared_before),
+            'pinned_message' => $pinned_list ? $pinned_list[0] : NULL,
+            'pinned_messages' => $pinned_list,
             'disappear_seconds' => isset($conversation['disappear_seconds']) && $conversation['disappear_seconds'] !== NULL
                 ? (int) $conversation['disappear_seconds'] : 0,
             'muted' => $membership !== NULL && $membership['muted_at'] !== NULL,
@@ -828,28 +835,29 @@ class Sek_conversations extends Sek_api_base
         );
     }
 
-    private function pinned_message_for($conversation, $user_id, $cleared_before)
+    private function pinned_messages_for($conversation, $user_id, $cleared_before)
     {
-        $pinned_id = isset($conversation['pinned_message_id'])
-            ? (int) $conversation['pinned_message_id'] : 0;
-        if ($pinned_id <= 0 || $pinned_id <= (int) $cleared_before) {
-            return NULL;
+        $conversation_id = (int) $conversation['conversation_id'];
+        $cutoff = $this->sek_chat_model->disappear_cutoff($conversation_id);
+        $ids = $this->sek_chat_model->pinned_message_ids($conversation_id, $cutoff);
+        $out = array();
+        foreach ($ids as $pinned_id) {
+            if ($pinned_id <= (int) $cleared_before) {
+                continue;
+            }
+            $message = $this->sek_chat_model->message($pinned_id);
+            if (!is_array($message)
+                || !empty($message['deleted_at'])
+                || (int) $message['conversation_id'] !== $conversation_id) {
+                continue;
+            }
+            $out[] = $this->message_payload(
+                $message,
+                $this->sek_chat_model->receipt_counts(array($pinned_id)),
+                $user_id
+            );
         }
-        $message = $this->sek_chat_model->message($pinned_id);
-        if (!is_array($message)
-            || !empty($message['deleted_at'])
-            || (int) $message['conversation_id'] !== (int) $conversation['conversation_id']) {
-            return NULL;
-        }
-        $cutoff = $this->sek_chat_model->disappear_cutoff($conversation['conversation_id']);
-        if ($cutoff !== NULL && (string) $message['created_at'] < $cutoff) {
-            return NULL;
-        }
-        return $this->message_payload(
-            $message,
-            $this->sek_chat_model->receipt_counts(array($pinned_id)),
-            $user_id
-        );
+        return $out;
     }
 
     private function order_busy_for($account_id)
