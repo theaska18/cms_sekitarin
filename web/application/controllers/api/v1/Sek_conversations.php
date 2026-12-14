@@ -154,6 +154,45 @@ class Sek_conversations extends Sek_api_base
         ));
     }
 
+    public function pin_message($conversation_id = 0)
+    {
+        if (!$this->require_method(array('POST'))) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $conversation = $this->conversation_for($conversation_id);
+        if ($conversation === NULL
+            || $this->sek_chat_model->membership($conversation_id, $user_id) === NULL) {
+            $this->api_response->error('not_found', 'Percakapan tidak ditemukan.', 404);
+            return;
+        }
+        $body = $this->body();
+        $message_id = isset($body['message_id']) && $body['message_id'] !== NULL
+            ? (int) $body['message_id'] : 0;
+        if ($message_id <= 0) {
+            $this->sek_chat_model->set_pinned_message($conversation_id, NULL);
+            $this->api_response->ok(array('pinned_message' => NULL));
+            return;
+        }
+        $message = $this->sek_chat_model->message($message_id);
+        if (!is_array($message)
+            || (int) $message['conversation_id'] !== (int) $conversation_id
+            || !empty($message['deleted_at'])) {
+            $this->api_response->error('not_found', 'Pesan tidak ditemukan.', 404);
+            return;
+        }
+        $this->sek_chat_model->set_pinned_message($conversation_id, $message_id);
+        $pinned = $this->message_payload(
+            $message,
+            $this->sek_chat_model->receipt_counts(array($message_id)),
+            $user_id
+        );
+        $this->api_response->ok(array('pinned_message' => $pinned));
+    }
+
     public function mute($conversation_id = 0)
     {
         if (!$this->require_method('POST')) {
@@ -742,10 +781,31 @@ class Sek_conversations extends Sek_api_base
             'live_location_mine_expires_at' => $live['mine_expires_at'] !== NULL
                 ? $this->utc($live['mine_expires_at']) : NULL,
             'pinned' => $membership !== NULL && $membership['pinned_at'] !== NULL,
+            'pinned_message' => $this->pinned_message_for($conversation, $user_id, $cleared_before),
             'muted' => $membership !== NULL && $membership['muted_at'] !== NULL,
             'last_message_at' => $this->utc($conversation['last_message_at']),
             'created_at' => $this->utc($conversation['created_at']),
             'updated_at' => $this->utc($conversation['updated_at']),
+        );
+    }
+
+    private function pinned_message_for($conversation, $user_id, $cleared_before)
+    {
+        $pinned_id = isset($conversation['pinned_message_id'])
+            ? (int) $conversation['pinned_message_id'] : 0;
+        if ($pinned_id <= 0 || $pinned_id <= (int) $cleared_before) {
+            return NULL;
+        }
+        $message = $this->sek_chat_model->message($pinned_id);
+        if (!is_array($message)
+            || !empty($message['deleted_at'])
+            || (int) $message['conversation_id'] !== (int) $conversation['conversation_id']) {
+            return NULL;
+        }
+        return $this->message_payload(
+            $message,
+            $this->sek_chat_model->receipt_counts(array($pinned_id)),
+            $user_id
         );
     }
 

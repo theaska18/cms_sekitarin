@@ -228,6 +228,15 @@ class Sek_chat_model extends CI_Model
             ));
     }
 
+    public function set_pinned_message($conversation_id, $message_id)
+    {
+        return $this->db->where('conversation_id', (int) $conversation_id)
+            ->update('sek_conversation', array(
+                'pinned_message_id' => $message_id === NULL ? NULL : (int) $message_id,
+                'updated_at' => gmdate('Y-m-d H:i:s'),
+            ));
+    }
+
     public function last_message($conversation_id, $after_message_id = 0, $viewer_user_id = 0)
     {
         $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name')
