@@ -75,6 +75,91 @@ class Sek_i18n
         'comment_reply' => array('id' => 'mengomentari komentar anda', 'en' => 'commented on your comment'),
     );
 
+    /** Common API error messages => English (other languages fall back to English). */
+    private $errors = array(
+        'Akun tidak ditemukan.' => 'Account not found.',
+        'Panggilan tidak ditemukan.' => 'Call not found.',
+        'Order tidak ditemukan.' => 'Order not found.',
+        'lat/lng tidak valid.' => 'Invalid lat/lng.',
+        'Percakapan tidak ditemukan.' => 'Conversation not found.',
+        'Order belum disetujui.' => 'Order is not approved yet.',
+        'Harga tidak valid.' => 'Invalid price.',
+        'Anda tidak memiliki akses ke akun ini.' => 'You do not have access to this account.',
+        'Titik awal/tujuan tidak valid.' => 'Invalid start/destination point.',
+        'Area tidak ditemukan.' => 'Area not found.',
+        'visibility harus public, nearby, atau contacts.' => 'visibility must be public, nearby, or contacts.',
+        'status harus paid atau unpaid.' => 'status must be paid or unpaid.',
+        'promo_text maksimal 80 karakter.' => 'promo_text must be at most 80 characters.',
+        'media_ids berisi media yang tidak valid.' => 'media_ids contains invalid media.',
+        'items wajib (1–20 item).' => 'items is required (1–20 items).',
+        'account_id wajib diisi.' => 'account_id is required.',
+        'Ulasan maksimal 500 karakter.' => 'Review must be at most 500 characters.',
+        'Tidak berhak melihat pembayaran ini.' => 'You are not allowed to view this payment.',
+        'Terlalu banyak permintaan. Coba lagi nanti.' => 'Too many requests. Please try again later.',
+        'Terlalu banyak percobaan. Coba lagi nanti.' => 'Too many attempts. Please try again later.',
+        'Terlalu banyak laporan hari ini.' => 'Too many reports today.',
+        'Tawaran ini untuk jenis kendaraan lain.' => 'This offer is for another vehicle type.',
+        'Rating harus 1–5.' => 'Rating must be 1–5.',
+        'Query lat/lng wajib dan valid.' => 'lat/lng query is required and must be valid.',
+        'Post memerlukan caption atau media.' => 'A post needs a caption or media.',
+        'Pesan tidak ditemukan.' => 'Message not found.',
+        'Persetujuan lokasi belum diberikan.' => 'Location consent has not been granted.',
+        'Pengguna tidak ditemukan.' => 'User not found.',
+        'Panggilan ini tidak lagi berdering.' => 'This call is no longer ringing.',
+        'Order belum selesai.' => 'Order is not completed yet.',
+        'Order belum dapat dibayar.' => 'Order cannot be paid yet.',
+        'Media tidak ditemukan.' => 'Media not found.',
+        'Maksimal 5 media per post.' => 'At most 5 media per post.',
+        'Komentar tidak ditemukan.' => 'Comment not found.',
+        'Isi pesan 1–4000 karakter.' => 'Message must be 1–4000 characters.',
+        'Harga order belum ada.' => 'Order price is not set yet.',
+        'Hanya pemesan yang dapat menilai.' => 'Only the requester can rate.',
+        'Hanya pemesan yang dapat membayar.' => 'Only the requester can pay.',
+        'Hanya owner atau manager yang dapat mengubah katalog.' => 'Only the owner or manager can edit the catalog.',
+        'Hanya driver order ini yang dapat menandai pembayaran.' => 'Only this order\'s driver can mark the payment.',
+        'Duitku merchant code/API key belum diatur.' => 'Duitku merchant code/API key is not configured.',
+        'Data rekening tidak valid.' => 'Invalid bank account data.',
+        'Caption maksimal 2200 karakter.' => 'Caption must be at most 2200 characters.',
+        'Bank/e-wallet tidak valid.' => 'Invalid bank/e-wallet.',
+        'Alias maksimal 80 karakter.' => 'Alias must be at most 80 characters.',
+        'Alasan maksimal 255 karakter.' => 'Reason must be at most 255 characters.',
+        'Akun ini diblokir.' => 'This account is blocked.',
+        'Akun driver tidak valid.' => 'Invalid driver account.',
+        'Data tidak valid.' => 'Invalid data.',
+        'Validasi gagal.' => 'Validation failed.',
+        'Tipe file tidak didukung.' => 'File type is not supported.',
+        'Ukuran file terlalu besar.' => 'File is too large.',
+        'Upload tidak valid.' => 'Invalid upload.',
+        'Pengguna tidak memiliki izin.' => 'You do not have permission.',
+        'Tidak ditemukan.' => 'Not found.',
+        'Wajib diisi.' => 'Required.',
+        'Pilihan tidak valid.' => 'Invalid option.',
+        'Nilai tidak valid.' => 'Invalid value.',
+        'Format tidak valid.' => 'Invalid format.',
+        'Format email tidak valid.' => 'Invalid email format.',
+        'Data registrasi tidak valid.' => 'Invalid registration data.',
+        'Email atau kata sandi salah.' => 'Incorrect email or password.',
+        'Email sudah terdaftar.' => 'Email is already registered.',
+        'Username sudah digunakan.' => 'Username is already taken.',
+        'Kode verifikasi tidak valid.' => 'Invalid verification code.',
+        'Permintaan tidak valid.' => 'Invalid request.',
+        'Metode tidak didukung.' => 'Method not allowed.',
+        'Terlalu banyak permintaan.' => 'Too many requests.',
+        'Username sudah dipakai.' => 'Username is already taken.',
+        'Registrasi gagal. Email atau handle mungkin sudah dipakai.' => 'Registration failed. Email or handle may already be in use.',
+        'Data login tidak valid.' => 'Invalid login data.',
+        'Data masuk tidak valid.' => 'Invalid login data.',
+        'Terlalu banyak percobaan login. Coba lagi nanti.' => 'Too many login attempts. Please try again later.',
+        'Email atau password salah.' => 'Incorrect email or password.',
+        'Akun tidak aktif.' => 'Account is inactive.',
+        'Data refresh tidak valid.' => 'Invalid refresh data.',
+        'Terlalu banyak refresh token.' => 'Too many refresh tokens.',
+        'Refresh token tidak valid atau sudah berakhir.' => 'Refresh token is invalid or expired.',
+        'Token wajib diisi.' => 'Token is required.',
+        'Token verifikasi tidak valid atau sudah berakhir.' => 'Verification token is invalid or expired.',
+        'Email tidak valid.' => 'Invalid email.',
+    );
+
     /** Verification rejection codes => English explanation. */
     private $reasons = array(
         'blurry' => 'The photo is unclear. Upload a brighter document photo and selfie.',
@@ -171,6 +256,31 @@ class Sek_i18n
     private function target($lang)
     {
         return $lang === 'id' ? 'id' : 'en';
+    }
+
+    /** Translate a known API error message (id => en; other languages use en). */
+    public function error_message($lang, $message)
+    {
+        if ($this->target($lang) === 'id') {
+            return (string) $message;
+        }
+        $key = trim((string) $message);
+        if (isset($this->errors[$key])) {
+            return $this->errors[$key];
+        }
+        if (preg_match('/^Minimal (\d+) karakter\.$/u', $key, $m)) {
+            return 'Minimum ' . $m[1] . ' characters.';
+        }
+        if (preg_match('/^Maksimal (\d+) karakter\.$/u', $key, $m)) {
+            return 'Maximum ' . $m[1] . ' characters.';
+        }
+        if (preg_match('/^Minimal (\d+)\.$/u', $key, $m)) {
+            return 'Minimum ' . $m[1] . '.';
+        }
+        if (preg_match('/^Maksimal (\d+)\.$/u', $key, $m)) {
+            return 'Maximum ' . $m[1] . '.';
+        }
+        return (string) $message;
     }
 
     public function localize($lang, $type, $title, $body, $data = array())
