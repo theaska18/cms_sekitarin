@@ -669,3 +669,7 @@ $lang['sek_contact_messages_count'] = 'pesan';
 $lang['sek_contact_messages_empty'] = 'Belum ada pesan untuk filter ini.';
 $lang['sek_contact_messages_confirm_delete'] = 'Hapus pesan ini? Tindakan ini tidak bisa dibatalkan.';
 $lang['sek_contact_messages_page'] = 'Halaman';
+$lang['sek_areas_delivery_fee'] = 'Ongkir khusus zona (opsional)';
+$lang['sek_areas_delivery_fee_placeholder'] = 'Kosongkan = tarif umum';
+$lang['sek_areas_delivery_fee_hint'] = 'Ongkir tetap bila tujuan berada di dalam area ini; kosong/0 memakai tarif umum per km dari konfigurasi Ongkos kirim.';
+$lang['sek_areas_delivery_fee_invalid'] = 'Ongkir khusus zona harus berupa angka positif.';

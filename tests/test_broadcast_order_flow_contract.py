@@ -63,7 +63,9 @@ class OrderFlowContractTests(unittest.TestCase):
 
     def test_delivery_fee_is_computed_and_added_to_total(self):
         self.assertIn("delivery_fee", ORDERS)
-        self.assertIn("5000 +", ORDERS)
+        self.assertIn("delivery_config", ORDERS)
+        self.assertIn("delivery_per_km", ORDERS)
+        self.assertIn("source = 'zone'", ORDERS)
         self.assertIn("2500", ORDERS)
         self.assertIn("'delivery_fee' => isset($data['delivery_fee'])", MODEL)
         self.assertIn(

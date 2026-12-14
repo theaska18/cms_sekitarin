@@ -34,6 +34,10 @@ $anchor_lng = $area['anchor_lng'] !== NULL ? (float) $area['anchor_lng'] : NULL;
                 <span><?= (int) $area['business_count'] ?> <?= html_escape($t('sek_areas_businesses', 'businesses')) ?></span>
                 <span>·</span>
                 <span><?= html_escape($t('sek_areas_anchor', 'Map icon point')) ?>: <?= html_escape($area['anchor_mode'] === 'manual' ? $t('sek_areas_anchor_manual_short', 'manual') : $t('sek_areas_anchor_auto_short', 'automatic')) ?></span>
+                <?php if (isset($area['delivery_fee']) && $area['delivery_fee'] !== NULL && (float) $area['delivery_fee'] > 0): ?>
+                    <span>·</span>
+                    <span class="font-semibold text-emerald-700"><?= html_escape($t('sek_areas_delivery_fee', 'Special delivery fee (optional)')) ?>: <?= html_escape(number_format((float) $area['delivery_fee'], 0, '.', ',')) ?></span>
+                <?php endif; ?>
             </p>
             <?php
             $admin_parts = array_filter(array(

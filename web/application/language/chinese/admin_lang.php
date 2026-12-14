@@ -560,3 +560,7 @@ $lang['sek_contact_messages_count'] = 'messages';
 $lang['sek_contact_messages_empty'] = 'No messages match this filter.';
 $lang['sek_contact_messages_confirm_delete'] = 'Delete this message? This cannot be undone.';
 $lang['sek_contact_messages_page'] = 'Page';
+$lang['sek_areas_delivery_fee'] = '特殊配送费（可选）';
+$lang['sek_areas_delivery_fee_placeholder'] = '留空 = 通用费率';
+$lang['sek_areas_delivery_fee_hint'] = '目的地位于该区域内时使用固定配送费；留空/0 使用配送费配置中的通用每公里费率。';
+$lang['sek_areas_delivery_fee_invalid'] = '特殊配送费必须为正数。';

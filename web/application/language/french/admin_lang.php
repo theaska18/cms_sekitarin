@@ -560,3 +560,7 @@ $lang['sek_contact_messages_count'] = 'messages';
 $lang['sek_contact_messages_empty'] = 'No messages match this filter.';
 $lang['sek_contact_messages_confirm_delete'] = 'Delete this message? This cannot be undone.';
 $lang['sek_contact_messages_page'] = 'Page';
+$lang['sek_areas_delivery_fee'] = 'Frais de livraison spéciaux (facultatif)';
+$lang['sek_areas_delivery_fee_placeholder'] = 'Vide = tarif général';
+$lang['sek_areas_delivery_fee_hint'] = 'Frais fixes si la destination est dans cette zone ; vide/0 utilise le tarif général par km de la configuration des frais de livraison.';
+$lang['sek_areas_delivery_fee_invalid'] = 'Les frais spéciaux doivent être un nombre positif.';

@@ -33,6 +33,15 @@ class Admin_ai extends Admin
     {
         return isset($this->current_user['tenant_id']) ? (int) $this->current_user['tenant_id'] : 0;
     }
+    private function numeric_post($key)
+    {
+        $raw = trim((string) $this->input->post($key, TRUE));
+        if ($raw === '') {
+            return NULL;
+        }
+        $raw = str_replace(',', '.', $raw);
+        return is_numeric($raw) ? (float) $raw : NULL;
+    }
 
     public function ai_index()
     {
@@ -85,8 +94,41 @@ class Admin_ai extends Admin
                 && (!is_array($existing) || empty($existing['api_key_enc']))) {
                 $errors[] = 'api_key_required';
             }
+            $delivery = array();
+            $numeric_fields = array(
+                'delivery_base_fee' => 5000.0,
+                'delivery_per_km' => 2500.0,
+                'delivery_step_km' => 0.5,
+                'delivery_min_fee' => 5000.0,
+                'delivery_max_fee' => 50000.0,
+                'delivery_round_to' => 500.0,
+                'delivery_rush_multiplier' => 1.0,
+            );
+            foreach ($numeric_fields as $key => $default) {
+                $value = $this->numeric_post($key);
+                if ($value === NULL) {
+                    $value = $default;
+                    if (!in_array('delivery_numbers_invalid', $errors, TRUE)) {
+                        $errors[] = 'delivery_numbers_invalid';
+                    }
+                }
+                if ($value < 0) {
+                    if (!in_array('delivery_numbers_invalid', $errors, TRUE)) {
+                        $errors[] = 'delivery_numbers_invalid';
+                    }
+                    $value = $default;
+                }
+                $delivery[$key] = round($value, 2);
+            }
+            if ($delivery['delivery_rush_multiplier'] < 1.0
+                || $delivery['delivery_rush_multiplier'] > 5.0) {
+                $errors[] = 'delivery_rush_invalid';
+            }
+            if ($delivery['delivery_min_fee'] > $delivery['delivery_max_fee']) {
+                $errors[] = 'delivery_range_invalid';
+            }
             if (!$errors) {
-                $saved = $this->sek_ai_model->save($tenant_id, array(
+                $saved = $this->sek_ai_model->save($tenant_id, array_merge(array(
                     'provider' => $provider,
                     'api_url' => $api_url,
                     'api_key' => $api_key,
@@ -96,7 +138,7 @@ class Admin_ai extends Admin
                     'place_provider' => $place_provider,
                     'place_api_key' => $place_api_key,
                     'route_url' => $route_url,
-                ), isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL);
+                ), $delivery), isset($this->current_user['user_id']) ? (int) $this->current_user['user_id'] : NULL);
                 $this->session->set_flashdata(
                     'admin_ai_status',
                     $saved ? 'saved' : 'save_failed'
@@ -112,7 +154,13 @@ class Admin_ai extends Admin
             ? (string) $config['provider'] : 'custom';
         $key_plain = is_array($config) ? $this->sek_ai_model->decrypt_secret($config['api_key_enc']) : NULL;
         $place_key_plain = is_array($config) ? $this->sek_ai_model->decrypt_secret($config['place_api_key_enc']) : NULL;
+        $delivery_config = array();
+        foreach (array('delivery_base_fee' => 5000.0, 'delivery_per_km' => 2500.0, 'delivery_step_km' => 0.5, 'delivery_min_fee' => 5000.0, 'delivery_max_fee' => 50000.0, 'delivery_round_to' => 500.0, 'delivery_rush_multiplier' => 1.0) as $key => $default) {
+            $delivery_config[$key] = is_array($config) && isset($config[$key])
+                ? (float) $config[$key] : $default;
+        }
         $this->render_admin('admin/ai/index', 'sek_ai_config_heading', '/admin/application/ai', array(
+            'ai_delivery_config' => $delivery_config,
             'ai_config' => is_array($config) ? $config : array(),
             'ai_key_plain' => $key_plain !== NULL ? $key_plain : '',
             'ai_place_provider' => is_array($config) && !empty($config['place_provider']) ? (string) $config['place_provider'] : 'osm',

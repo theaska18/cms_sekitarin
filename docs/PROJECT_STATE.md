@@ -973,17 +973,23 @@ kembalikan permission cache/log ke `www-data`.
   (`Sek_orders::expire_pending_orders`): status `cancelled`, event “Tidak
   dikonfirmasi dalam 3 menit.”, stok dikembalikan, dan notifikasi ke pemesan.
 
-- Order delivery menyimpan `delivery_fee` yang dihasilkan AI lewat
-  `Sek_orders::delivery_quote` (`Sek_ai_model->estimate_price` konteks kurir:
-  jarak/durasi OSRM, reverse-geo, cuaca, jam lokal; fallback formula
-  Rp5.000 + Rp2.500/km, maks Rp50.000) dan total order = subtotal + ongkir.
-  Checkout memanggil `POST /orders/delivery-estimate` untuk pratinjau ongkir
-  sebelum order dibuat. Warung memanggil kurir lewat `POST /orders/{id}/courier`
-  yang membuat `sek_broadcast_job` (kind `delivery`, `order_id`, harga = ongkir)
-  lalu fan-out WS/push ke driver; halaman Tawaran menampilkan ongkir itu sebagai
-  harga tawaran. Payload order menyertakan `courier` (status, driver, harga).
-  `Sek_route_model::estimate()`/`base_url()` dipulihkan (sebelumnya hilang dan
-  membuat estimasi rute/ongkir 500).
+- Order delivery memakai ongkir **sistem tanpa AI** lewat
+  `Sek_orders::delivery_quote`: tarif umum dari jarak rute OSRM
+  (`delivery_base_fee` + `delivery_per_km` × jarak dibulatkan per
+  `delivery_step_km`, min/maks, pembulatan, pengali jam sibuk) yang diatur di
+  CMS → Application → AI → "Ongkos kirim (sistem, tanpa AI)". **Zona khusus**
+  memakai field `sek_area.delivery_fee` (ongkir tetap bila titik tujuan berada
+  di poligon area aktif); area tanpa nilai memakai tarif umum. Total order =
+  subtotal + ongkir. Checkout memanggil `POST /orders/delivery-estimate` untuk
+  pratinjau ongkir (label "Tarif umum" atau "Zona: nama"). Warung memanggil
+  kurir lewat `POST /orders/{id}/courier` yang membuat `sek_broadcast_job`
+  (kind `delivery`, `order_id`, harga = ongkir) lalu fan-out WS/push ke driver;
+  halaman Tawaran menampilkan ongkir itu sebagai harga tawaran. Payload order
+  menyertakan `courier` (status, driver, harga). Migrasi:
+  `20261215040000_sekitar_delivery_fee_config.sql` (kolom ongkir di
+  `sek_ai_config` + `sek_area.delivery_fee`). `Sek_route_model::estimate()`/
+  `base_url()` dipulihkan (sebelumnya hilang dan membuat estimasi rute/ongkir
+  500).
 
 - Provider dapat menolak order `pending` lewat `POST /orders/{id}/reject`
   dengan `reason_code` (`out_of_stock`, `closed`, `busy`, `too_far`, `other`):

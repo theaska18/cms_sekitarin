@@ -599,3 +599,7 @@ $lang['sek_contact_messages_count'] = 'messages';
 $lang['sek_contact_messages_empty'] = 'No messages match this filter.';
 $lang['sek_contact_messages_confirm_delete'] = 'Delete this message? This cannot be undone.';
 $lang['sek_contact_messages_page'] = 'Page';
+$lang['sek_areas_delivery_fee'] = 'Special delivery fee (optional)';
+$lang['sek_areas_delivery_fee_placeholder'] = 'Empty = general tariff';
+$lang['sek_areas_delivery_fee_hint'] = 'Flat delivery fee when the destination is inside this area; empty/0 uses the general per-km tariff from Delivery fee configuration.';
+$lang['sek_areas_delivery_fee_invalid'] = 'The special delivery fee must be a positive number.';

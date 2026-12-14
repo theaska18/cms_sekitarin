@@ -560,3 +560,7 @@ $lang['sek_contact_messages_count'] = 'messages';
 $lang['sek_contact_messages_empty'] = 'No messages match this filter.';
 $lang['sek_contact_messages_confirm_delete'] = 'Delete this message? This cannot be undone.';
 $lang['sek_contact_messages_page'] = 'Page';
+$lang['sek_areas_delivery_fee'] = 'Tarifa de envío especial (opcional)';
+$lang['sek_areas_delivery_fee_placeholder'] = 'Vacío = tarifa general';
+$lang['sek_areas_delivery_fee_hint'] = 'Tarifa fija si el destino está dentro de esta área; vacío/0 usa la tarifa general por km de la configuración de Tarifa de envío.';
+$lang['sek_areas_delivery_fee_invalid'] = 'La tarifa especial debe ser un número positivo.';

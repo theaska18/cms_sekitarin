@@ -94,6 +94,21 @@ class Sek_ai_model extends CI_Model
             ->row_array();
     }
 
+    /** Delivery fee configuration; falls back to the first tenant row. */
+    public function delivery_config($tenant_id = NULL)
+    {
+        if ($tenant_id !== NULL && (int) $tenant_id > 0) {
+            $row = $this->config((int) $tenant_id);
+            if (is_array($row)) {
+                return $row;
+            }
+        }
+        return $this->db->order_by('config_id', 'ASC')
+            ->limit(1)
+            ->get('sek_ai_config')
+            ->row_array();
+    }
+
     /** First enabled configuration; Sekitarin runs a single tenant. */
     public function enabled_config()
     {
@@ -192,6 +207,27 @@ class Sek_ai_model extends CI_Model
             'price_enabled' => !empty($data['price_enabled']) ? 1 : 0,
             'place_provider' => $place_provider,
             'route_url' => mb_substr(trim((string) ($data['route_url'] ?? '')), 0, 255),
+            'delivery_base_fee' => isset($data['delivery_base_fee'])
+                ? round(max(0, (float) $data['delivery_base_fee']), 2)
+                : (is_array($existing) && isset($existing['delivery_base_fee']) ? (float) $existing['delivery_base_fee'] : 5000),
+            'delivery_per_km' => isset($data['delivery_per_km'])
+                ? round(max(0, (float) $data['delivery_per_km']), 2)
+                : (is_array($existing) && isset($existing['delivery_per_km']) ? (float) $existing['delivery_per_km'] : 2500),
+            'delivery_step_km' => isset($data['delivery_step_km'])
+                ? round(max(0, (float) $data['delivery_step_km']), 2)
+                : (is_array($existing) && isset($existing['delivery_step_km']) ? (float) $existing['delivery_step_km'] : 0.5),
+            'delivery_min_fee' => isset($data['delivery_min_fee'])
+                ? round(max(0, (float) $data['delivery_min_fee']), 2)
+                : (is_array($existing) && isset($existing['delivery_min_fee']) ? (float) $existing['delivery_min_fee'] : 5000),
+            'delivery_max_fee' => isset($data['delivery_max_fee'])
+                ? round(max(0, (float) $data['delivery_max_fee']), 2)
+                : (is_array($existing) && isset($existing['delivery_max_fee']) ? (float) $existing['delivery_max_fee'] : 50000),
+            'delivery_round_to' => isset($data['delivery_round_to'])
+                ? round(max(0, (float) $data['delivery_round_to']), 2)
+                : (is_array($existing) && isset($existing['delivery_round_to']) ? (float) $existing['delivery_round_to'] : 500),
+            'delivery_rush_multiplier' => isset($data['delivery_rush_multiplier'])
+                ? round(max(1, (float) $data['delivery_rush_multiplier']), 2)
+                : (is_array($existing) && isset($existing['delivery_rush_multiplier']) ? (float) $existing['delivery_rush_multiplier'] : 1),
             'updated_by' => $user_id !== NULL ? (int) $user_id : NULL,
             'created_at' => is_array($existing) ? (string) $existing['created_at'] : $now,
             'updated_at' => $now,

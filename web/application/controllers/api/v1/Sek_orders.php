@@ -67,7 +67,7 @@ class Sek_orders extends Sek_api_base
         ));
     }
 
-    /** POST /orders/delivery-estimate — AI delivery fee quote for a destination. */
+    /** POST /orders/delivery-estimate — system delivery fee quote for a destination. */
     public function delivery_estimate()
     {
         if (!$this->require_method('POST') || !$this->require_auth()) {
@@ -102,7 +102,7 @@ class Sek_orders extends Sek_api_base
         $this->api_response->ok(array('quote' => $quote));
     }
 
-    /** AI-generated delivery fee (falls back to the distance formula). */
+    /** System-generated delivery fee (general formula + special area zones). */
     private function delivery_quote($provider, $lat, $lng)
     {
         $provider_id = (int) $provider['account_id'];
@@ -125,28 +125,97 @@ class Sek_orders extends Sek_api_base
             $currency = 'IDR';
         }
         $km = $distance_m / 1000;
-        $fee = 5000 + (int) (ceil(($km * 2500) / 500) * 500);
-        $cap = $currency === 'IDR' ? 50000 : 1000000;
-        $fee = (float) min($cap, max(0, $fee));
-        $source = 'formula';
-        $model = NULL;
+
         $this->load->model('sek_ai_model');
-        $estimate = $this->sek_ai_model->estimate_price(array(
-            'start_lat' => (float) $shop['lat'],
-            'start_lng' => (float) $shop['lng'],
-            'end_lat' => $lat,
-            'end_lng' => $lng,
-            'distance_m' => $distance_m,
-            'duration_s' => $duration_s,
-            'vehicle' => 'kurir',
-            'currency' => $currency,
-        ));
-        if (is_array($estimate) && !empty($estimate['enabled'])
-            && isset($estimate['price']) && (float) $estimate['price'] > 0) {
-            $fee = (float) min($cap, max(0, (float) $estimate['price']));
-            $source = (string) ($estimate['source'] ?? 'ai');
-            $model = isset($estimate['model']) ? $estimate['model'] : NULL;
+        $tenant_id = isset($provider['tenant_id']) ? (int) $provider['tenant_id'] : NULL;
+        $config = $this->sek_ai_model->delivery_config($tenant_id);
+        $base = is_array($config) && isset($config['delivery_base_fee'])
+            ? max(0.0, (float) $config['delivery_base_fee']) : 5000.0;
+        $per_km = is_array($config) && isset($config['delivery_per_km'])
+            ? max(0.0, (float) $config['delivery_per_km']) : 2500.0;
+        $step = is_array($config) && isset($config['delivery_step_km'])
+            ? max(0.0, (float) $config['delivery_step_km']) : 0.5;
+        $min_fee = is_array($config) && isset($config['delivery_min_fee'])
+            ? max(0.0, (float) $config['delivery_min_fee']) : 5000.0;
+        $max_fee = is_array($config) && isset($config['delivery_max_fee'])
+            ? max($min_fee, (float) $config['delivery_max_fee']) : 50000.0;
+        $round_to = is_array($config) && isset($config['delivery_round_to'])
+            ? max(0.0, (float) $config['delivery_round_to']) : 500.0;
+        $rush = is_array($config) && isset($config['delivery_rush_multiplier'])
+            ? max(1.0, (float) $config['delivery_rush_multiplier']) : 1.0;
+
+        // A special zone is an admin-drawn area with its own flat delivery fee.
+        $zone_name = NULL;
+        $zone_fee = NULL;
+        $zone_id = NULL;
+        if ($this->db->table_exists('sek_area')
+            && $this->db->field_exists('delivery_fee', 'sek_area')) {
+            $zone = $this->db->query(
+                'SELECT area_id, name, delivery_fee FROM sek_area '
+                . 'WHERE status = \'active\' AND delivery_fee IS NOT NULL AND delivery_fee > 0 '
+                . 'AND ST_Intersects(polygon, ST_SRID(POINT(?, ?), 4326)) '
+                . 'ORDER BY ST_Area(polygon) ASC LIMIT 1',
+                array((float) $lng, (float) $lat)
+            )->row_array();
+            if (is_array($zone)) {
+                $zone_id = (int) $zone['area_id'];
+                $zone_name = (string) $zone['name'];
+                $zone_fee = max(0.0, (float) $zone['delivery_fee']);
+            }
         }
+
+        $rush_applied = FALSE;
+        if ($zone_fee !== NULL) {
+            $fee = $zone_fee;
+            $source = 'zone';
+            $breakdown = array(
+                'distance_km' => round($km, 2),
+                'zone_id' => $zone_id,
+                'zone_name' => $zone_name,
+                'zone_fee' => $zone_fee,
+            );
+        } else {
+            $billable_km = ($step > 0 && $km > 0)
+                ? ceil($km / $step) * $step
+                : $km;
+            $fee = $base + ($per_km * $billable_km);
+            if ($rush > 1.0) {
+                $timezone = !empty($provider['timezone'])
+                    ? (string) $provider['timezone'] : 'Asia/Jakarta';
+                try {
+                    $now = new DateTime('now', new DateTimeZone($timezone));
+                    $hour = (int) $now->format('G') + ((int) $now->format('i')) / 60.0;
+                    $is_rush = ($hour >= 6.0 && $hour < 9.0)
+                        || ($hour >= 16.0 && $hour < 19.5);
+                    if ($is_rush) {
+                        $fee *= $rush;
+                        $rush_applied = TRUE;
+                    }
+                } catch (Exception $e) {
+                    $rush_applied = FALSE;
+                }
+            }
+            $fee = max($min_fee, min($max_fee, $fee));
+            if ($round_to > 0) {
+                $fee = ceil($fee / $round_to) * $round_to;
+                $fee = max($min_fee, min($max_fee, $fee));
+            }
+            $source = 'formula';
+            $breakdown = array(
+                'distance_km' => round($km, 2),
+                'base_fee' => $base,
+                'per_km' => $per_km,
+                'billable_km' => round($billable_km, 2),
+                'step_km' => $step,
+                'min_fee' => $min_fee,
+                'max_fee' => $max_fee,
+                'round_to' => $round_to,
+                'rush_multiplier' => $rush,
+                'rush_applied' => $rush_applied,
+            );
+        }
+        $fee = round(max(0.0, $fee), 2);
+
         return array(
             'delivery_fee' => $fee,
             'distance_m' => $distance_m,
@@ -154,7 +223,9 @@ class Sek_orders extends Sek_api_base
             'eta_min' => $duration_s > 0 ? (int) ceil($duration_s / 60) : 0,
             'currency' => $currency,
             'source' => $source,
-            'model' => $model,
+            'zone' => $zone_id !== NULL ? $zone_id : NULL,
+            'zone_name' => $zone_name,
+            'breakdown' => $breakdown,
         );
     }
 

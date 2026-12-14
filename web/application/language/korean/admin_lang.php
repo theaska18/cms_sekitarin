@@ -560,3 +560,7 @@ $lang['sek_contact_messages_count'] = 'messages';
 $lang['sek_contact_messages_empty'] = 'No messages match this filter.';
 $lang['sek_contact_messages_confirm_delete'] = 'Delete this message? This cannot be undone.';
 $lang['sek_contact_messages_page'] = 'Page';
+$lang['sek_areas_delivery_fee'] = '특별 배송비 (선택)';
+$lang['sek_areas_delivery_fee_placeholder'] = '비우면 = 일반 요금';
+$lang['sek_areas_delivery_fee_hint'] = '목적지가 이 영역 안이면 고정 배송비. 비우거나 0이면 배송비 설정의 일반 km당 요금을 사용합니다.';
+$lang['sek_areas_delivery_fee_invalid'] = '특별 배송비는 양수여야 합니다.';
