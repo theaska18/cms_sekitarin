@@ -102,7 +102,7 @@ class Sek_orders extends Sek_api_base
         $this->api_response->ok(array('quote' => $quote));
     }
 
-    /** System-generated delivery fee (general formula + special area zones). */
+    /** System-generated delivery fee using country/province/city rules. */
     private function delivery_quote($provider, $lat, $lng)
     {
         $provider_id = (int) $provider['account_id'];
@@ -126,82 +126,134 @@ class Sek_orders extends Sek_api_base
         }
         $km = $distance_m / 1000;
 
-        $this->load->model('sek_ai_model');
-        $tenant_id = isset($provider['tenant_id']) ? (int) $provider['tenant_id'] : NULL;
-        $config = $this->sek_ai_model->delivery_config($tenant_id);
-        $base = is_array($config) && isset($config['delivery_base_fee'])
-            ? max(0.0, (float) $config['delivery_base_fee']) : 5000.0;
-        $per_km = is_array($config) && isset($config['delivery_per_km'])
-            ? max(0.0, (float) $config['delivery_per_km']) : 2500.0;
-        $step = is_array($config) && isset($config['delivery_step_km'])
-            ? max(0.0, (float) $config['delivery_step_km']) : 0.5;
-        $min_fee = is_array($config) && isset($config['delivery_min_fee'])
-            ? max(0.0, (float) $config['delivery_min_fee']) : 5000.0;
-        $max_fee = is_array($config) && isset($config['delivery_max_fee'])
-            ? max($min_fee, (float) $config['delivery_max_fee']) : 50000.0;
-        $round_to = is_array($config) && isset($config['delivery_round_to'])
-            ? max(0.0, (float) $config['delivery_round_to']) : 500.0;
-        $rush = is_array($config) && isset($config['delivery_rush_multiplier'])
-            ? max(1.0, (float) $config['delivery_rush_multiplier']) : 1.0;
-
-        // A special zone is an admin-drawn area with its own flat delivery fee.
-        $zone_name = NULL;
-        $zone_fee = NULL;
-        $zone_id = NULL;
-        if ($this->db->table_exists('sek_area')
-            && $this->db->field_exists('delivery_fee', 'sek_area')) {
-            $zone = $this->db->query(
-                'SELECT area_id, name, delivery_fee FROM sek_area '
-                . 'WHERE status = \'active\' AND delivery_fee IS NOT NULL AND delivery_fee > 0 '
-                . 'AND ST_Intersects(polygon, ST_SRID(POINT(?, ?), 4326)) '
-                . 'ORDER BY ST_Area(polygon) ASC LIMIT 1',
-                array((float) $lng, (float) $lat)
-            )->row_array();
-            if (is_array($zone)) {
-                $zone_id = (int) $zone['area_id'];
-                $zone_name = (string) $zone['name'];
-                $zone_fee = max(0.0, (float) $zone['delivery_fee']);
-            }
+        // Resolve the destination's country, province/state and city.
+        $this->load->model('sek_area_model');
+        $geo = $this->sek_area_model->reverse_geocode($lat, $lng);
+        $country = strtoupper(trim((string) ($geo['country_code'] ?? '')));
+        if ($country === '') {
+            $country = strtoupper(trim((string) ($provider['country_code'] ?? 'ID')));
+        }
+        if (!preg_match('/^[A-Z]{2}$/', $country)) {
+            $country = 'ID';
+        }
+        $region = mb_strtolower(trim((string) ($geo['region_name'] ?? '')));
+        $city = mb_strtolower(trim((string) ($geo['city_name'] ?? '')));
+        $country_name = trim((string) ($geo['country_name'] ?? ''));
+        if ($country_name === '') {
+            $country_name = $country;
         }
 
-        $rush_applied = FALSE;
-        if ($zone_fee !== NULL) {
-            $fee = $zone_fee;
-            $source = 'zone';
-            $breakdown = array(
-                'distance_km' => round($km, 2),
-                'zone_id' => $zone_id,
-                'zone_name' => $zone_name,
-                'zone_fee' => $zone_fee,
-            );
-        } else {
-            $billable_km = ($step > 0 && $km > 0)
-                ? ceil($km / $step) * $step
-                : $km;
-            $fee = $base + ($per_km * $billable_km);
-            if ($rush > 1.0) {
-                $timezone = !empty($provider['timezone'])
-                    ? (string) $provider['timezone'] : 'Asia/Jakarta';
-                try {
-                    $now = new DateTime('now', new DateTimeZone($timezone));
-                    $hour = (int) $now->format('G') + ((int) $now->format('i')) / 60.0;
-                    $is_rush = ($hour >= 6.0 && $hour < 9.0)
-                        || ($hour >= 16.0 && $hour < 19.5);
-                    if ($is_rush) {
-                        $fee *= $rush;
-                        $rush_applied = TRUE;
+        $defaults = array(
+            'zone_id' => NULL,
+            'country_code' => $country,
+            'region_name' => '',
+            'city_name' => '',
+            'base_fee' => 5000.0,
+            'per_km' => 2500.0,
+            'step_km' => 0.5,
+            'min_fee' => 5000.0,
+            'max_fee' => 50000.0,
+            'round_to' => 500.0,
+            'rush_multiplier' => 1.0,
+        );
+        $rule = NULL;
+        $best_score = 0;
+        if ($this->db->table_exists('sek_delivery_zone')) {
+            $rules = $this->db->where('is_active', 1)
+                ->where('country_code', $country)
+                ->order_by('zone_id', 'ASC')
+                ->get('sek_delivery_zone')
+                ->result_array();
+            foreach ((array) $rules as $candidate) {
+                $r_city = mb_strtolower(trim((string) ($candidate['city_name'] ?? '')));
+                $r_region = mb_strtolower(trim((string) ($candidate['region_name'] ?? '')));
+                if ($r_city !== '') {
+                    if ($city === '' || $r_city !== $city) {
+                        continue;
                     }
-                } catch (Exception $e) {
-                    $rush_applied = FALSE;
+                    if ($r_region !== '' && $r_region !== $region) {
+                        continue;
+                    }
+                    $score = 3;
+                } elseif ($r_region !== '') {
+                    if ($region === '' || $r_region !== $region) {
+                        continue;
+                    }
+                    $score = 2;
+                } else {
+                    $score = 1;
+                }
+                if ($score > $best_score) {
+                    $best_score = $score;
+                    $rule = $candidate;
                 }
             }
-            $fee = max($min_fee, min($max_fee, $fee));
-            if ($round_to > 0) {
-                $fee = ceil($fee / $round_to) * $round_to;
-                $fee = max($min_fee, min($max_fee, $fee));
+        }
+        $source = 'formula';
+        if (is_array($rule)) {
+            $rule = array_merge($defaults, $rule);
+            $source = 'zone';
+        } else {
+            $rule = $defaults;
+        }
+        $base = max(0.0, (float) $rule['base_fee']);
+        $per_km = max(0.0, (float) $rule['per_km']);
+        $step = max(0.0, (float) $rule['step_km']);
+        $min_fee = max(0.0, (float) $rule['min_fee']);
+        $max_fee = max($min_fee, (float) $rule['max_fee']);
+        $round_to = max(0.0, (float) $rule['round_to']);
+        $rush = max(1.0, (float) $rule['rush_multiplier']);
+
+        $billable_km = ($step > 0 && $km > 0)
+            ? ceil($km / $step) * $step
+            : $km;
+        $fee = $base + ($per_km * $billable_km);
+        $rush_applied = FALSE;
+        if ($rush > 1.0) {
+            $timezone = !empty($provider['timezone'])
+                ? (string) $provider['timezone'] : 'Asia/Jakarta';
+            try {
+                $now = new DateTime('now', new DateTimeZone($timezone));
+                $hour = (int) $now->format('G') + ((int) $now->format('i')) / 60.0;
+                $is_rush = ($hour >= 6.0 && $hour < 9.0)
+                    || ($hour >= 16.0 && $hour < 19.5);
+                if ($is_rush) {
+                    $fee *= $rush;
+                    $rush_applied = TRUE;
+                }
+            } catch (Exception $e) {
+                $rush_applied = FALSE;
             }
-            $source = 'formula';
-            $breakdown = array(
+        }
+        $fee = max($min_fee, min($max_fee, $fee));
+        if ($round_to > 0) {
+            $fee = ceil($fee / $round_to) * $round_to;
+            $fee = max($min_fee, min($max_fee, $fee));
+        }
+        $fee = round(max(0.0, $fee), 2);
+
+        $parts = array();
+        if (trim((string) $rule['city_name']) !== '') {
+            $parts[] = trim((string) $rule['city_name']);
+        }
+        if (trim((string) $rule['region_name']) !== '') {
+            $parts[] = trim((string) $rule['region_name']);
+        }
+        $zone_name = $parts ? implode(', ', array_unique($parts)) : $country_name;
+
+        return array(
+            'delivery_fee' => $fee,
+            'distance_m' => $distance_m,
+            'duration_s' => $duration_s,
+            'eta_min' => $duration_s > 0 ? (int) ceil($duration_s / 60) : 0,
+            'currency' => $currency,
+            'source' => $source,
+            'zone' => $rule['zone_id'] !== NULL ? (int) $rule['zone_id'] : NULL,
+            'zone_name' => $zone_name,
+            'country_code' => $country,
+            'region_name' => (string) ($geo['region_name'] ?? ''),
+            'city_name' => (string) ($geo['city_name'] ?? ''),
+            'breakdown' => array(
                 'distance_km' => round($km, 2),
                 'base_fee' => $base,
                 'per_km' => $per_km,
@@ -212,20 +264,7 @@ class Sek_orders extends Sek_api_base
                 'round_to' => $round_to,
                 'rush_multiplier' => $rush,
                 'rush_applied' => $rush_applied,
-            );
-        }
-        $fee = round(max(0.0, $fee), 2);
-
-        return array(
-            'delivery_fee' => $fee,
-            'distance_m' => $distance_m,
-            'duration_s' => $duration_s,
-            'eta_min' => $duration_s > 0 ? (int) ceil($duration_s / 60) : 0,
-            'currency' => $currency,
-            'source' => $source,
-            'zone' => $zone_id !== NULL ? $zone_id : NULL,
-            'zone_name' => $zone_name,
-            'breakdown' => $breakdown,
+            ),
         );
     }
 

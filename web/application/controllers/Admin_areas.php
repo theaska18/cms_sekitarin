@@ -84,18 +84,6 @@ class Admin_areas extends Admin
             && (!is_numeric($anchor_lat) || !is_numeric($anchor_lng))) {
             return array('error' => 'anchor');
         }
-        $delivery_raw = trim((string) $this->input->post('delivery_fee', TRUE));
-        $delivery_fee = NULL;
-        if ($delivery_raw !== '') {
-            $delivery_raw = str_replace(',', '.', $delivery_raw);
-            if (!is_numeric($delivery_raw) || (float) $delivery_raw < 0) {
-                return array('error' => 'delivery_fee');
-            }
-            $delivery_fee = round((float) $delivery_raw, 2);
-            if ($delivery_fee <= 0) {
-                $delivery_fee = NULL;
-            }
-        }
         return array(
             'name' => $name,
             'type' => $type,
@@ -104,7 +92,6 @@ class Admin_areas extends Admin
             'anchor_mode' => $anchor_mode,
             'anchor_lat' => $anchor_mode === 'manual' ? (float) $anchor_lat : NULL,
             'anchor_lng' => $anchor_mode === 'manual' ? (float) $anchor_lng : NULL,
-            'delivery_fee' => $delivery_fee,
         );
     }
 

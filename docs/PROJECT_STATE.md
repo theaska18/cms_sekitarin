@@ -980,26 +980,29 @@ kembalikan permission cache/log ke `www-data`.
   `/admin/application/delivery`, controller `Admin_delivery`, view
   `admin/delivery/index`) memisahkan konfigurasi tarif umum ongkir dari
   halaman AI; daftar zona khusus (Area dengan `delivery_fee`) tampil di
-  halaman itu. Menu perlu diberikan lewat System → Tenant/Role Menu Access
-  pada instalasi baru (di DB lokal sudah diberikan ke tenant/role).
+  halaman itu berisi CRUD aturan negara/provinsi/kota pada tabel
+  `sek_delivery_zone`. Menu perlu diberikan lewat System → Tenant/Role Menu
+  Access pada instalasi baru (di DB lokal sudah diberikan ke tenant/role).
 
 - Order delivery memakai ongkir **sistem tanpa AI** lewat
-  `Sek_orders::delivery_quote`: tarif umum dari jarak rute OSRM
-  (`delivery_base_fee` + `delivery_per_km` × jarak dibulatkan per
-  `delivery_step_km`, min/maks, pembulatan, pengali jam sibuk) yang diatur di
-  CMS → menu **Ongkos kirim** (`/admin/application/delivery`). **Zona khusus**
-  memakai field `sek_area.delivery_fee` (ongkir tetap bila titik tujuan berada
-  di poligon area aktif); area tanpa nilai memakai tarif umum. Total order =
-  subtotal + ongkir. Checkout memanggil `POST /orders/delivery-estimate` untuk
-  pratinjau ongkir (label "Tarif umum" atau "Zona: nama"). Warung memanggil
-  kurir lewat `POST /orders/{id}/courier` yang membuat `sek_broadcast_job`
-  (kind `delivery`, `order_id`, harga = ongkir) lalu fan-out WS/push ke driver;
-  halaman Tawaran menampilkan ongkir itu sebagai harga tawaran. Payload order
-  menyertakan `courier` (status, driver, harga). Migrasi:
-  `20261215040000_sekitar_delivery_fee_config.sql` (kolom ongkir di
-  `sek_ai_config` + `sek_area.delivery_fee`). `Sek_route_model::estimate()`/
-  `base_url()` dipulihkan (sebelumnya hilang dan membuat estimasi rute/ongkir
-  500).
+  `Sek_orders::delivery_quote`: tujuan di-reverse-geocode (Photon, cache 30
+  hari) untuk mendapat `country_code`, provinsi/state (`region_name`) dan kota
+  (`city_name`), lalu dicocokkan ke tabel **`sek_delivery_zone`** dengan
+  prioritas paling spesifik: **kota → provinsi → default negara**. Setiap rule
+  punya `base_fee`, `per_km`, `step_km`, `min_fee`, `max_fee`, `round_to`,
+  `rush_multiplier` (dihitung dari jarak rute OSRM). Jika negara tidak punya
+  rule, dipakai default sistem (Rp5.000 + Rp2.500/km). Rule dikelola lewat
+  menu CMS **Ongkos kirim** (`/admin/application/delivery`, controller
+  `Admin_delivery`, CRUD tambah/ubah/hapus); default negara **ID** di-seed
+  migrasi `20261215050000_sekitar_delivery_zones.sql`. Total order = subtotal +
+  ongkir. Checkout memanggil `POST /orders/delivery-estimate` untuk pratinjau
+  ongkir (label "Zona: Sumedang, Jawa Barat" / nama negara / "Tarif umum").
+  Warung memanggil kurir lewat `POST /orders/{id}/courier` yang membuat
+  `sek_broadcast_job` (kind `delivery`, `order_id`, harga = ongkir) lalu
+  fan-out WS/push ke driver; halaman Tawaran menampilkan ongkir itu sebagai
+  harga tawaran. Payload order menyertakan `courier` (status, driver, harga).
+  `Sek_route_model::estimate()`/`base_url()` dipulihkan (sebelumnya hilang dan
+  membuat estimasi rute/ongkir 500).
 
 - Provider dapat menolak order `pending` lewat `POST /orders/{id}/reject`
   dengan `reason_code` (`out_of_stock`, `closed`, `busy`, `too_far`, `other`):

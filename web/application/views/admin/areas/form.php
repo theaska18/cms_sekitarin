@@ -11,7 +11,6 @@ $status_messages = array(
     'points' => array('err', $t('sek_areas_points_missing', 'Draw the area on the map first.')),
     'name' => array('err', $t('sek_areas_name_invalid', 'Enter a name (maximum 120 characters).')),
     'anchor' => array('err', $t('sek_areas_anchor_invalid', 'The manual icon point is invalid.')),
-    'delivery_fee' => array('err', $t('sek_areas_delivery_fee_invalid', 'The special delivery fee must be a positive number.')),
     'error' => array('err', $t('sek_areas_status_error', 'The action failed.')),
 );
 $area_type = is_array($area) ? (string) $area['type'] : 'building';
@@ -19,8 +18,6 @@ $anchor_mode = is_array($area) ? (string) $area['anchor_mode'] : 'auto';
 $anchor_lat = is_array($area) && $area['anchor_lat'] !== NULL ? (float) $area['anchor_lat'] : NULL;
 $anchor_lng = is_array($area) && $area['anchor_lng'] !== NULL ? (float) $area['anchor_lng'] : NULL;
 $area_name = is_array($area) ? (string) $area['name'] : '';
-$area_delivery_fee = is_array($area) && isset($area['delivery_fee']) && $area['delivery_fee'] !== NULL
-    ? (string) (float) $area['delivery_fee'] : '';
 ?>
 <link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
 <style>
@@ -81,10 +78,6 @@ $area_delivery_fee = is_array($area) && isset($area['delivery_fee']) && $area['d
                     <option value="area" <?= $area_type === 'area' ? 'selected' : '' ?>><?= html_escape($t('sek_areas_type_area', 'Area / zone')) ?></option>
                 </select>
                 <span class="mt-1 block text-xs font-normal text-slate-500"><?= html_escape($t('sek_areas_type_hint', 'Buildings are blue, areas are green. Administrative regions are not allowed.')) ?></span>
-            </label>
-            <label class="block text-sm font-semibold text-slate-800"><?= html_escape($t('sek_areas_delivery_fee', 'Special delivery fee (optional)')) ?>
-                <input type="number" name="delivery_fee" min="0" step="0.01" value="<?= html_escape($area_delivery_fee) ?>" placeholder="<?= html_escape($t('sek_areas_delivery_fee_placeholder', 'Empty = general tariff')) ?>" class="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-normal">
-                <span class="mt-1 block text-xs font-normal text-slate-500"><?= html_escape($t('sek_areas_delivery_fee_hint', 'Flat delivery fee when the destination is inside this area; empty/0 uses the general per-km tariff from Delivery fee configuration.')) ?></span>
             </label>
             <?php
             $admin_parts = is_array($area) ? array_filter(array(

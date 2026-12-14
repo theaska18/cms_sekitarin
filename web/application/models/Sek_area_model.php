@@ -221,15 +221,12 @@ class Sek_area_model extends CI_Model
             ($bbox['min_lat'] + $bbox['max_lat']) / 2,
             ($bbox['min_lng'] + $bbox['max_lng']) / 2
         );
-        $has_delivery_fee = $this->db->field_exists('delivery_fee', 'sek_area');
         $this->db->query(
             'INSERT INTO sek_area (name, type, country_name, country_code, region_name, city_name, district_name, '
             . 'polygon, anchor, anchor_mode, min_lat, max_lat, min_lng, max_lng, '
-            . ($has_delivery_fee ? 'delivery_fee, ' : '')
             . 'status, created_by, created_at, updated_at) '
             . 'VALUES (?, ?, ?, ?, ?, ?, ?, ST_GeomFromText(?, 4326), '
             . ($manual ? 'ST_SRID(POINT(?, ?), 4326)' : 'NULL') . ', ?, ?, ?, ?, ?, '
-            . ($has_delivery_fee ? '?, ' : '')
             . '\'active\', ?, ?, ?)',
             array_merge(
                 array(
@@ -251,12 +248,6 @@ class Sek_area_model extends CI_Model
                     (float) $bbox['max_lat'],
                     (float) $bbox['min_lng'],
                     (float) $bbox['max_lng'],
-                ),
-                $has_delivery_fee
-                    ? array(isset($data['delivery_fee']) && $data['delivery_fee'] !== NULL
-                        ? (float) $data['delivery_fee'] : NULL)
-                    : array(),
-                array(
                     $admin_user_id !== NULL ? (int) $admin_user_id : NULL,
                     $now,
                     $now,
@@ -281,8 +272,6 @@ class Sek_area_model extends CI_Model
             ($bbox['min_lng'] + $bbox['max_lng']) / 2
         );
         $anchor_sql = $manual ? 'anchor = ST_SRID(POINT(?, ?), 4326), ' : '';
-        $has_delivery_fee = $this->db->field_exists('delivery_fee', 'sek_area');
-        $delivery_sql = $has_delivery_fee ? 'delivery_fee = ?, ' : '';
         $params = array();
         if ($manual) {
             $params[] = (float) $data['anchor_lng'];
@@ -302,20 +291,14 @@ class Sek_area_model extends CI_Model
             (float) $bbox['max_lat'],
             (float) $bbox['min_lng'],
             (float) $bbox['max_lng'],
+            gmdate('Y-m-d H:i:s'),
+            $area_id,
         ));
-        if ($has_delivery_fee) {
-            $params[] = isset($data['delivery_fee']) && $data['delivery_fee'] !== NULL
-                ? (float) $data['delivery_fee'] : NULL;
-        }
-        $params[] = gmdate('Y-m-d H:i:s');
-        $params[] = $area_id;
         $this->db->query(
             'UPDATE sek_area SET ' . $anchor_sql
             . 'name = ?, type = ?, country_name = ?, country_code = ?, region_name = ?, city_name = ?, district_name = ?, '
             . 'polygon = ST_GeomFromText(?, 4326), anchor_mode = ?, '
-            . 'min_lat = ?, max_lat = ?, min_lng = ?, max_lng = ?, '
-            . $delivery_sql
-            . 'updated_at = ? WHERE area_id = ?',
+            . 'min_lat = ?, max_lat = ?, min_lng = ?, max_lng = ?, updated_at = ? WHERE area_id = ?',
             $params
         );
         $this->ensure_anchor($area_id);
