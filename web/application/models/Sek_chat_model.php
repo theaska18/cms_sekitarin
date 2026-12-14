@@ -237,13 +237,41 @@ class Sek_chat_model extends CI_Model
             ));
     }
 
+    public function set_disappear_seconds($conversation_id, $seconds)
+    {
+        return $this->db->where('conversation_id', (int) $conversation_id)
+            ->update('sek_conversation', array(
+                'disappear_seconds' => $seconds === NULL || (int) $seconds <= 0 ? NULL : (int) $seconds,
+                'updated_at' => gmdate('Y-m-d H:i:s'),
+            ));
+    }
+
+    /** Oldest created_at still visible for a disappearing-message chat. */
+    public function disappear_cutoff($conversation_id)
+    {
+        $row = $this->db->select('disappear_seconds')
+            ->where('conversation_id', (int) $conversation_id)
+            ->get('sek_conversation')
+            ->row_array();
+        $seconds = is_array($row) && isset($row['disappear_seconds']) && $row['disappear_seconds'] !== NULL
+            ? (int) $row['disappear_seconds'] : 0;
+        if ($seconds <= 0) {
+            return NULL;
+        }
+        return gmdate('Y-m-d H:i:s', time() - $seconds);
+    }
+
     public function last_message($conversation_id, $after_message_id = 0, $viewer_user_id = 0)
     {
+        $cutoff = $this->disappear_cutoff($conversation_id);
         $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name')
             ->from('sek_message m')
             ->join('sek_user su', 'su.user_id = m.sender_user_id', 'left')
             ->join('sek_account sa', 'sa.account_id = m.sender_account_id', 'left')
             ->where('m.conversation_id', (int) $conversation_id);
+        if ($cutoff !== NULL) {
+            $this->db->where('m.created_at >=', $cutoff);
+        }
         if ((int) $after_message_id > 0) {
             $this->db->where('m.message_id >', (int) $after_message_id);
         }
@@ -299,6 +327,7 @@ class Sek_chat_model extends CI_Model
     public function messages($conversation_id, $limit = 50, $before_id = NULL, $after_id = NULL, $cleared_before_id = 0, $viewer_user_id = 0)
     {
         $limit = max(1, min(100, (int) $limit));
+        $cutoff = $this->disappear_cutoff($conversation_id);
         $hidden = (int) $viewer_user_id > 0
             ? 'NOT EXISTS (SELECT 1 FROM sek_message_hidden h WHERE h.message_id = m.message_id AND h.user_id = ' . (int) $viewer_user_id . ')'
             : NULL;
@@ -307,6 +336,9 @@ class Sek_chat_model extends CI_Model
             ->join('sek_user su', 'su.user_id = m.sender_user_id', 'left')
             ->join('sek_account sa', 'sa.account_id = m.sender_account_id', 'left')
             ->where('m.conversation_id', (int) $conversation_id);
+        if ($cutoff !== NULL) {
+            $this->db->where('m.created_at >=', $cutoff);
+        }
         if ($hidden !== NULL) {
             $this->db->where($hidden, NULL, FALSE);
         }

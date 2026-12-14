@@ -201,6 +201,35 @@ class Sek_conversations extends Sek_api_base
         $this->api_response->ok(array('pinned_message' => $pinned));
     }
 
+    public function disappear($conversation_id = 0)
+    {
+        if (!$this->require_method(array('POST'))) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $conversation = $this->conversation_for($conversation_id);
+        if ($conversation === NULL
+            || $this->sek_chat_model->membership($conversation_id, $user_id) === NULL) {
+            $this->api_response->error('not_found', 'Percakapan tidak ditemukan.', 404);
+            return;
+        }
+        $body = $this->body();
+        $seconds = isset($body['seconds']) ? (int) $body['seconds'] : 0;
+        if (!in_array($seconds, array(0, 3600, 86400, 604800), TRUE)) {
+            $this->api_response->error('validation_error', 'Nilai tidak valid.', 422);
+            return;
+        }
+        $this->sek_chat_model->set_disappear_seconds($conversation_id, $seconds);
+        $this->sek_realtime->publish((int) $conversation_id, 'conversation.disappear', array(
+            'conversation_id' => (int) $conversation_id,
+            'disappear_seconds' => $seconds,
+        ));
+        $this->api_response->ok(array('disappear_seconds' => $seconds));
+    }
+
     public function mute($conversation_id = 0)
     {
         if (!$this->require_method('POST')) {
@@ -790,6 +819,8 @@ class Sek_conversations extends Sek_api_base
                 ? $this->utc($live['mine_expires_at']) : NULL,
             'pinned' => $membership !== NULL && $membership['pinned_at'] !== NULL,
             'pinned_message' => $this->pinned_message_for($conversation, $user_id, $cleared_before),
+            'disappear_seconds' => isset($conversation['disappear_seconds']) && $conversation['disappear_seconds'] !== NULL
+                ? (int) $conversation['disappear_seconds'] : 0,
             'muted' => $membership !== NULL && $membership['muted_at'] !== NULL,
             'last_message_at' => $this->utc($conversation['last_message_at']),
             'created_at' => $this->utc($conversation['created_at']),
@@ -808,6 +839,10 @@ class Sek_conversations extends Sek_api_base
         if (!is_array($message)
             || !empty($message['deleted_at'])
             || (int) $message['conversation_id'] !== (int) $conversation['conversation_id']) {
+            return NULL;
+        }
+        $cutoff = $this->sek_chat_model->disappear_cutoff($conversation['conversation_id']);
+        if ($cutoff !== NULL && (string) $message['created_at'] < $cutoff) {
             return NULL;
         }
         return $this->message_payload(
