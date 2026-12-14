@@ -148,6 +148,8 @@ class Sek_orders extends Sek_api_base
             'country_code' => $country,
             'region_name' => '',
             'city_name' => '',
+            'country_name' => '',
+            'currency_code' => $currency,
             'base_fee' => 5000.0,
             'per_km' => 2500.0,
             'step_km' => 0.5,
@@ -239,7 +241,11 @@ class Sek_orders extends Sek_api_base
         if (trim((string) $rule['region_name']) !== '') {
             $parts[] = trim((string) $rule['region_name']);
         }
-        $zone_name = $parts ? implode(', ', array_unique($parts)) : $country_name;
+        $rule_country = trim((string) ($rule['country_name'] ?? ''));
+        if ($rule_country === '') {
+            $rule_country = $country_name;
+        }
+        $zone_name = $parts ? implode(', ', array_unique($parts)) : $rule_country;
 
         return array(
             'delivery_fee' => $fee,

@@ -993,8 +993,14 @@ kembalikan permission cache/log ke `www-data`.
   `rush_multiplier` (dihitung dari jarak rute OSRM). Jika negara tidak punya
   rule, dipakai default sistem (Rp5.000 + Rp2.500/km). Rule dikelola lewat
   menu CMS **Ongkos kirim** (`/admin/application/delivery`, controller
-  `Admin_delivery`, CRUD tambah/ubah/hapus); default negara **ID** di-seed
-  migrasi `20261215050000_sekitar_delivery_zones.sql`. Total order = subtotal +
+  `Admin_delivery`): halaman utama menampilkan **daftar negara + mata uang**
+  (30 negara besar di-seed migrasi `20261215060000_sekitar_delivery_countries.sql`
+  dengan nilai default masing-masing, termasuk ID/IDR Rp5.000 + Rp2.500/km);
+  klik negara membuka halaman negara (`/admin/application/delivery/country/XX`)
+  berisi ringkasan tarif default negara dan CRUD **zona khusus provinsi/kota**
+  di dalam negara itu. Tabel `sek_delivery_zone` dari migrasi
+  `20261215050000_sekitar_delivery_zones.sql` menyimpan `country_name` dan
+  `currency_code`. Total order = subtotal +
   ongkir. Checkout memanggil `POST /orders/delivery-estimate` untuk pratinjau
   ongkir (label "Zona: Sumedang, Jawa Barat" / nama negara / "Tarif umum").
   Warung memanggil kurir lewat `POST /orders/{id}/courier` yang membuat
