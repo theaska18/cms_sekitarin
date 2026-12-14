@@ -24,6 +24,16 @@ class Sek_route_model extends CI_Model
     const ROAD_FACTOR = 1.35;
     /** Assumed average speed (km/h) for the fallback duration. */
     const FALLBACK_KMH = 25.0;
+    /**
+     * OSRM's duration ignores traffic lights, junctions and congestion, so it
+     * is often unrealistically fast. The duration is clamped to a realistic
+     * cruising speed that depends on the trip length.
+     */
+    const SPEED_CAP_URBAN_KMH = 22.0;   // <= 3 km
+    const SPEED_CAP_CITY_KMH = 30.0;    // <= 10 km
+    const SPEED_CAP_MIXED_KMH = 38.0;   // <= 25 km
+    const SPEED_CAP_INTERCITY_KMH = 48.0; // > 25 km
+    const TRAFFIC_BUFFER = 1.08;
 
     public function base_url()
     {
@@ -58,12 +68,35 @@ class Sek_route_model extends CI_Model
         }
         $straight = $this->haversine_m($start_lat, $start_lng, $end_lat, $end_lng);
         $distance = (int) round($straight * self::ROAD_FACTOR);
-        $duration = (int) round(($distance / 1000) / self::FALLBACK_KMH * 3600);
+        $duration = $this->realistic_duration(
+            $distance,
+            ($distance / 1000) / self::FALLBACK_KMH * 3600
+        );
         return array(
             'distance_m' => max(0, $distance),
             'duration_s' => max(0, $duration),
             'source' => 'haversine',
         );
+    }
+
+    /**
+     * Clamp an optimistic router duration to a realistic cruising speed for
+     * the trip length (urban trips are slower than intercity ones).
+     */
+    private function realistic_duration($distance_m, $duration_s)
+    {
+        $km = max(0.0, (float) $distance_m) / 1000.0;
+        if ($km <= 3.0) {
+            $cap = self::SPEED_CAP_URBAN_KMH;
+        } elseif ($km <= 10.0) {
+            $cap = self::SPEED_CAP_CITY_KMH;
+        } elseif ($km <= 25.0) {
+            $cap = self::SPEED_CAP_MIXED_KMH;
+        } else {
+            $cap = self::SPEED_CAP_INTERCITY_KMH;
+        }
+        $minimum = $km / $cap * 3600.0 * self::TRAFFIC_BUFFER;
+        return (int) round(max((float) $duration_s, $minimum));
     }
 
     private function osrm($base, $start_lat, $start_lng, $end_lat, $end_lng)
@@ -96,7 +129,7 @@ class Sek_route_model extends CI_Model
         }
         return array(
             'distance_m' => (int) round($distance),
-            'duration_s' => (int) round($duration),
+            'duration_s' => $this->realistic_duration($distance, $duration),
             'source' => 'osrm',
         );
     }
