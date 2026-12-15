@@ -973,6 +973,20 @@ kembalikan permission cache/log ke `www-data`.
   (`Sek_orders::expire_pending_orders`): status `cancelled`, event “Tidak
   dikonfirmasi dalam 3 menit.”, stok dikembalikan, dan notifikasi ke pemesan.
 
+- **Live shopping MVP** (tanpa Jitsi): `Sek_live` (`/api/v1/live`,
+  `/live/{id}`, `/live/{id}/comment|pin|end`) + tabel `sek_live`,
+  `sek_live_product`, `sek_live_comment`, `sek_live_viewer` (migrasi
+  `20261215070000_sekitar_live_shopping.sql`) dan kolom `sek_order.live_id`
+  untuk atribusi order dari live. Host akun bisnis mempublikasikan RTMP ke
+  server `webcasting_rtmp` (`rtmp://live.ckamal.com:1935/stream/<stream_key>`;
+  URL dapat diatur lewat env `SEK_LIVE_RTMP_URL`), penonton memutar HLS
+  `https://live.ckamal.com/live/<stream_key>.m3u8` (env `SEK_LIVE_HLS_URL`).
+  Server RTMP/HLS di `project/webcasting` diperbaiki: HLS langsung ditulis ke
+  `/mnt/hls` dari application `stream` (tanpa transcode ffmpeg yang gagal
+  karena `libfdk_aac`), folder dibuat writable di compose; `/live/<key>.m3u8`
+  dan `/hls/<key>.m3u8` tersedia. Port TCP 1935 perlu dibuka/di-tunnel agar
+  aplikasi host bisa publish dari luar.
+
 - Modul CMS produksi: `Admin_property`, `Admin_user`, `Admin_tenant`,
   `Admin_role`, `Admin_parameter`, dan `Admin_employee` tidak lagi dibatasi
   `ENVIRONMENT === 'development'`; data dan form tersedia di produksi selama

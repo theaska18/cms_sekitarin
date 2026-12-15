@@ -885,6 +885,16 @@ class Sek_orders extends Sek_api_base
             );
             $data['delivery_fee'] = $quote !== NULL ? (float) $quote['delivery_fee'] : 0;
         }
+        if (isset($body['live_id']) && (int) $body['live_id'] > 0) {
+            $live_id = (int) $body['live_id'];
+            if ($this->db->table_exists('sek_live')) {
+                $live = $this->db->where('live_id', $live_id)
+                    ->where('status', 'live')->limit(1)->get('sek_live')->row_array();
+                if (is_array($live) && (int) $live['host_account_id'] === $provider_id) {
+                    $data['live_id'] = $live_id;
+                }
+            }
+        }
         if (isset($body['scheduled_at']) && trim((string) $body['scheduled_at']) !== '') {
             $scheduled = $this->parse_utc((string) $body['scheduled_at']);
             if ($scheduled === NULL) {
@@ -1159,6 +1169,8 @@ class Sek_orders extends Sek_api_base
                 'address' => $order['dropoff_address'],
             ) : NULL,
             'scheduled_at' => $this->utc($order['scheduled_at']),
+            'live_id' => isset($order['live_id']) && $order['live_id'] !== NULL
+                ? (int) $order['live_id'] : NULL,
             'cancel_reason' => $order['cancel_reason'],
             'created_at' => $this->utc($order['created_at']),
             'updated_at' => $this->utc($order['updated_at']),

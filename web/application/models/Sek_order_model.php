@@ -172,6 +172,7 @@ class Sek_order_model extends CI_Model
             'dropoff_lat' => isset($data['dropoff_lat']) ? $data['dropoff_lat'] : NULL,
             'dropoff_lng' => isset($data['dropoff_lng']) ? $data['dropoff_lng'] : NULL,
             'scheduled_at' => isset($data['scheduled_at']) ? $data['scheduled_at'] : NULL,
+            'live_id' => isset($data['live_id']) ? (int) $data['live_id'] : NULL,
             'created_at' => $now,
             'updated_at' => $now,
         ));
