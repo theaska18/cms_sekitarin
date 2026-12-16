@@ -189,6 +189,8 @@ class Sek_order_model extends CI_Model
                 'service_id' => isset($item['service_id']) ? (int) $item['service_id'] : NULL,
                 'name' => (string) $item['name'],
                 'price' => round((float) $item['price'], 2),
+                'original_price' => isset($item['original_price'])
+                    ? round((float) $item['original_price'], 2) : NULL,
                 'quantity' => (int) $item['quantity'],
                 'subtotal' => round((float) $item['subtotal'], 2),
                 'options_text' => isset($item['options_text']) ? $item['options_text'] : NULL,

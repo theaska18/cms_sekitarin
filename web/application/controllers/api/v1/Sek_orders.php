@@ -503,6 +503,7 @@ class Sek_orders extends Sek_api_base
             }
             if ($new_qty > 0) {
                 $price = round((float) $service['price'], 2);
+                $original_price = $price;
                 $discount = $service['discount_price'] !== NULL ? round((float) $service['discount_price'], 2) : NULL;
                 if ($discount !== NULL && $discount > 0 && $discount < $price) {
                     $price = $discount;
@@ -511,6 +512,7 @@ class Sek_orders extends Sek_api_base
                     'service_id' => (int) $sid,
                     'name' => (string) $service['name'],
                     'price' => $price,
+                    'original_price' => max($original_price, $price),
                     'quantity' => $new_qty,
                     'subtotal' => round($price * $new_qty, 2),
                 );
@@ -530,6 +532,7 @@ class Sek_orders extends Sek_api_base
                 'service_id' => $item['service_id'],
                 'name' => $item['name'],
                 'price' => $item['price'],
+                'original_price' => isset($item['original_price']) ? $item['original_price'] : NULL,
                 'quantity' => $item['quantity'],
                 'subtotal' => $item['subtotal'],
             ));
@@ -842,6 +845,7 @@ class Sek_orders extends Sek_api_base
                 return;
             }
             $price = round((float) $service['price'], 2);
+            $original_price = $price;
             $discount = isset($service['discount_price']) && $service['discount_price'] !== NULL
                 ? round((float) $service['discount_price'], 2) : NULL;
             if ($discount !== NULL && $discount > 0 && $discount < $price) {
@@ -899,6 +903,7 @@ class Sek_orders extends Sek_api_base
                 }
                 $group_seen[$group] = TRUE;
                 $price = round($price + (float) $option['price_delta'], 2);
+                $original_price = round($original_price + (float) $option['price_delta'], 2);
                 $option_names[] = $group !== 'default'
                     ? $group . ': ' . (string) $option['name']
                     : (string) $option['name'];
@@ -906,10 +911,14 @@ class Sek_orders extends Sek_api_base
             if ($price < 0) {
                 $price = 0;
             }
+            if ($original_price < $price) {
+                $original_price = $price;
+            }
             $items[] = array(
                 'service_id' => $service_id,
                 'name' => (string) $service['name'],
                 'price' => $price,
+                'original_price' => $original_price,
                 'quantity' => $quantity,
                 'subtotal' => round($price * $quantity, 2),
                 'options_text' => $option_names
@@ -1319,6 +1328,8 @@ class Sek_orders extends Sek_api_base
                     'service_id' => $item['service_id'] !== NULL ? (int) $item['service_id'] : NULL,
                     'name' => (string) $item['name'],
                     'price' => (float) $item['price'],
+                    'original_price' => isset($item['original_price']) && $item['original_price'] !== NULL
+                        ? (float) $item['original_price'] : (float) $item['price'],
                     'quantity' => (int) $item['quantity'],
                     'subtotal' => (float) $item['subtotal'],
                     'options_text' => isset($item['options_text']) && $item['options_text'] !== NULL
