@@ -1025,7 +1025,7 @@ class Sek_chat_orders extends Sek_api_base
 
     private function find($order_id)
     {
-        return $this->db->select('o.*, a.vehicle_plate AS driver_vehicle_plate, a.location_block_until AS driver_location_block_until, '
+        return $this->db->select('o.*, a.vehicle_plate AS driver_vehicle_plate, a.type_code AS driver_type, a.location_block_until AS driver_location_block_until, '
                 . '(SELECT sp.channel FROM sek_payment sp WHERE sp.order_id = o.order_id ORDER BY sp.payment_id DESC LIMIT 1) AS payment_channel, '
                 . '(SELECT sp.status FROM sek_payment sp WHERE sp.order_id = o.order_id ORDER BY sp.payment_id DESC LIMIT 1) AS payment_record_status')
             ->from('sek_chat_order o')
@@ -1104,6 +1104,8 @@ class Sek_chat_orders extends Sek_api_base
                 ? (string) $order['trip_phase'] : NULL,
             'requester_account_id' => (int) $order['requester_account_id'],
             'driver_account_id' => (int) $order['driver_account_id'],
+            'driver_type' => isset($order['driver_type']) && $order['driver_type'] !== NULL
+                ? (string) $order['driver_type'] : NULL,
             'start' => array(
                 'lat' => (float) $order['start_lat'],
                 'lng' => (float) $order['start_lng'],
