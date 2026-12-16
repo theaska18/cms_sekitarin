@@ -67,6 +67,44 @@ class Sek_live extends Sek_api_base
         return in_array($role, array('owner', 'manager'), TRUE);
     }
 
+    private function is_contact_between($viewer_user_id, $host_user_id)
+    {
+        $viewer_accounts = array();
+        foreach ((array) $this->db->select('account_id')->where('user_id', (int) $viewer_user_id)
+            ->get('sek_account')->result_array() as $row) {
+            $viewer_accounts[] = (int) $row['account_id'];
+        }
+        $host_accounts = array();
+        foreach ((array) $this->db->select('account_id')->where('user_id', (int) $host_user_id)
+            ->get('sek_account')->result_array() as $row) {
+            $host_accounts[] = (int) $row['account_id'];
+        }
+        if (!$viewer_accounts || !$host_accounts) {
+            return FALSE;
+        }
+        $this->db->where('owner_user_id', (int) $viewer_user_id)
+            ->where_in('account_id', $host_accounts);
+        if ((int) $this->db->count_all_results('sek_contact') > 0) {
+            return TRUE;
+        }
+        $this->db->where('owner_user_id', (int) $host_user_id)
+            ->where_in('account_id', $viewer_accounts);
+        return (int) $this->db->count_all_results('sek_contact') > 0;
+    }
+
+    private function live_visible($live)
+    {
+        $visibility = isset($live['visibility']) ? (string) $live['visibility'] : 'public';
+        if ($visibility !== 'contacts') {
+            return TRUE;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        if ($user_id === (int) $live['host_user_id']) {
+            return TRUE;
+        }
+        return $this->is_contact_between($user_id, (int) $live['host_user_id']);
+    }
+
     private function host_payload($account_id)
     {
         $account = $this->sek_account_model->find((int) $account_id);
@@ -330,6 +368,9 @@ class Sek_live extends Sek_api_base
             'scheduled_at' => !empty($live['scheduled_at']) ? $this->utc($live['scheduled_at']) : NULL,
             'is_reminded' => $is_reminded,
             'reminder_count' => $reminder_count,
+            'cover_media_id' => !empty($live['cover_media_id']) ? (int) $live['cover_media_id'] : NULL,
+            'comments_enabled' => !isset($live['comments_enabled']) || (int) $live['comments_enabled'] === 1,
+            'visibility' => isset($live['visibility']) ? (string) $live['visibility'] : 'public',
             'hls_url' => $hls_url,
             'viewer_count' => $viewer_count,
             'peak_viewer_count' => max((int) ($live['peak_viewer_count'] ?? 0), $viewer_count),
@@ -392,6 +433,9 @@ class Sek_live extends Sek_api_base
             ->get('sek_live')->result_array();
         $data = array();
         foreach ((array) $rows as $row) {
+            if (!$this->live_visible($row)) {
+                continue;
+            }
             $data[] = $this->payload($row, FALSE, 0);
         }
         $upcoming_rows = $this->db->where('status', 'scheduled')
@@ -399,6 +443,9 @@ class Sek_live extends Sek_api_base
             ->get('sek_live')->result_array();
         $upcoming = array();
         foreach ((array) $upcoming_rows as $row) {
+            if (!$this->live_visible($row)) {
+                continue;
+            }
             $upcoming[] = $this->payload($row, FALSE, 0);
         }
         $this->api_response->ok(array('data' => $data, 'upcoming' => $upcoming));
@@ -469,6 +516,18 @@ class Sek_live extends Sek_api_base
             $this->api_response->error('validation_error', 'Katalog produk masih kosong.', 422);
             return;
         }
+        $cover_media_id = NULL;
+        if (isset($body['cover_media_id']) && (int) $body['cover_media_id'] > 0) {
+            $cover_media_id = (int) $body['cover_media_id'];
+        }
+        $comments_enabled = 1;
+        if (array_key_exists('comments_enabled', $body)) {
+            $comments_enabled = !empty($body['comments_enabled']) ? 1 : 0;
+        }
+        $visibility = isset($body['visibility']) ? strtolower(trim((string) $body['visibility'])) : 'public';
+        if (!in_array($visibility, array('public', 'contacts'), TRUE)) {
+            $visibility = 'public';
+        }
         $stream_key = bin2hex(random_bytes(16));
         $now = gmdate('Y-m-d H:i:s');
         if ($scheduled_at === NULL) {
@@ -486,6 +545,9 @@ class Sek_live extends Sek_api_base
             'viewer_count' => 0,
             'started_at' => $scheduled_at !== NULL ? $scheduled_at : $now,
             'scheduled_at' => $scheduled_at,
+            'cover_media_id' => $cover_media_id,
+            'comments_enabled' => $comments_enabled,
+            'visibility' => $visibility,
             'created_at' => $now,
             'updated_at' => $now,
         ));
@@ -514,6 +576,10 @@ class Sek_live extends Sek_api_base
         $live = $this->find_live((int) $live_id);
         if ($live === NULL) {
             $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->live_visible($live)) {
+            $this->api_response->error('forbidden', 'Live hanya untuk kontak host.', 403);
             return;
         }
         $user_id = (int) $this->api_auth->user_id();
@@ -545,6 +611,10 @@ class Sek_live extends Sek_api_base
         $live = $this->find_live((int) $live_id);
         if ($live === NULL) {
             $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->live_visible($live)) {
+            $this->api_response->error('forbidden', 'Live hanya untuk kontak host.', 403);
             return;
         }
         if ((string) $live['status'] !== 'live') {
@@ -586,6 +656,137 @@ class Sek_live extends Sek_api_base
         $this->output->set_header('Content-Type: application/sdp');
         $this->output->set_header('Cache-Control: no-store');
         $this->output->set_output((string) $answer);
+    }
+
+    /** POST /live/{id}/update — host edits a scheduled live. */
+    public function update_live($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat mengubah jadwal live.', 403);
+            return;
+        }
+        if ((string) $live['status'] !== 'scheduled') {
+            $this->api_response->error('unprocessable', 'Hanya live terjadwal yang bisa diubah.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $title = trim((string) ($body['title'] ?? ''));
+        if ($title === '' || mb_strlen($title) > 150) {
+            $this->api_response->error('validation_error', 'Judul live wajib diisi (maksimal 150 karakter).', 422);
+            return;
+        }
+        $description = trim((string) ($body['description'] ?? ''));
+        if (mb_strlen($description) > 500) {
+            $description = mb_substr($description, 0, 500);
+        }
+        $scheduled_at = isset($live['scheduled_at']) ? (string) $live['scheduled_at'] : NULL;
+        if (isset($body['scheduled_at']) && trim((string) $body['scheduled_at']) !== '') {
+            $parsed = $this->parse_utc((string) $body['scheduled_at']);
+            if ($parsed === NULL) {
+                $this->api_response->error('validation_error', 'Jadwal live tidak valid.', 422);
+                return;
+            }
+            if (strtotime($parsed . ' UTC') <= time() + 20) {
+                $this->api_response->error('validation_error', 'Jadwal live harus di masa depan.', 422);
+                return;
+            }
+            $scheduled_at = $parsed;
+        }
+        $cover_media_id = NULL;
+        if (isset($body['cover_media_id']) && (int) $body['cover_media_id'] > 0) {
+            $cover_media_id = (int) $body['cover_media_id'];
+        }
+        $comments_enabled = array_key_exists('comments_enabled', $body)
+            ? (!empty($body['comments_enabled']) ? 1 : 0)
+            : (isset($live['comments_enabled']) ? (int) $live['comments_enabled'] : 1);
+        $visibility = isset($body['visibility'])
+            ? strtolower(trim((string) $body['visibility']))
+            : (isset($live['visibility']) ? (string) $live['visibility'] : 'public');
+        if (!in_array($visibility, array('public', 'contacts'), TRUE)) {
+            $visibility = 'public';
+        }
+        $selected = array();
+        if (isset($body['service_ids']) && is_array($body['service_ids'])) {
+            $account_id = (int) $live['host_account_id'];
+            $by_id = array();
+            foreach ((array) $this->sek_order_model->services($account_id, TRUE) as $service) {
+                if ((string) $service['kind'] !== 'ride') {
+                    $by_id[(int) $service['service_id']] = $service;
+                }
+            }
+            foreach (array_unique(array_map('intval', $body['service_ids'])) as $sid) {
+                if (isset($by_id[$sid])) {
+                    $selected[] = $sid;
+                }
+            }
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('live_id', (int) $live['live_id'])->update('sek_live', array(
+            'title' => $title,
+            'description' => $description !== '' ? $description : NULL,
+            'scheduled_at' => $scheduled_at,
+            'started_at' => $scheduled_at !== NULL ? $scheduled_at : $live['started_at'],
+            'cover_media_id' => $cover_media_id,
+            'comments_enabled' => $comments_enabled,
+            'visibility' => $visibility,
+            'updated_at' => $now,
+        ));
+        if ($selected) {
+            $this->db->where('live_id', (int) $live['live_id'])->delete('sek_live_product');
+            $index = 0;
+            foreach ($selected as $sid) {
+                $this->db->insert('sek_live_product', array(
+                    'live_id' => (int) $live['live_id'],
+                    'service_id' => $sid,
+                    'pinned' => $index === 0 ? 1 : 0,
+                    'sort_order' => $index,
+                    'created_at' => $now,
+                ));
+                $index++;
+            }
+        }
+        $fresh = $this->find_live((int) $live['live_id']);
+        $this->api_response->ok(array('live' => $this->payload($fresh, FALSE, 0)));
+    }
+
+    /** POST /live/{id}/cancel — host cancels a scheduled live. */
+    public function cancel_live($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat membatalkan jadwal live.', 403);
+            return;
+        }
+        if ((string) $live['status'] !== 'scheduled') {
+            $this->api_response->error('unprocessable', 'Hanya live terjadwal yang bisa dibatalkan.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('live_id', (int) $live['live_id'])->update('sek_live', array(
+            'status' => 'ended',
+            'ended_at' => $now,
+            'updated_at' => $now,
+        ));
+        $this->db->where('live_id', (int) $live['live_id'])->delete('sek_live_reminder');
+        $this->api_response->ok(array('cancelled' => TRUE));
     }
 
     /** POST /live/{id}/start — host starts a scheduled live now. */
@@ -971,6 +1172,10 @@ class Sek_live extends Sek_api_base
         }
         if ((string) $live['status'] !== 'live') {
             $this->api_response->error('unprocessable', 'Live sudah berakhir.', 422);
+            return;
+        }
+        if (isset($live['comments_enabled']) && (int) $live['comments_enabled'] !== 1) {
+            $this->api_response->error('unprocessable', 'Komentar dimatikan oleh host.', 422);
             return;
         }
         if (!$this->api_auth->rate_limit('live_comment|' . $this->api_auth->user_id(), 60, 60, 20)) {

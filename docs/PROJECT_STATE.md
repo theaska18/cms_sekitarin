@@ -1021,6 +1021,15 @@ kembalikan permission cache/log ke `www-data`.
   diklaim (validasi kuota, min. belanja, sekali pakai), mencatat
   `discount_total`/`voucher_code` dan menambah `flash_sale.sold_count`.
 
+- **Opsi setup live**: migrasi
+  `20261216040000_sekitar_live_setup_options.sql` menambah
+  `sek_live.cover_media_id`, `comments_enabled`, dan `visibility`
+  (`public`/`contacts`). `POST /live` & `POST /live/{id}/update` menerima
+  opsi tersebut; `POST /live/{id}/cancel` membatalkan live terjadwal.
+  Komentar ditolak (`422`) saat `comments_enabled=0`; daftar live
+  menyembunyikan live `contacts` dari non-kontak (relasi `sek_contact`
+  dua arah) dan `GET /live/{id}`/`whep` mengembalikan 403 untuk non-kontak.
+
 - Modul CMS produksi: `Admin_property`, `Admin_user`, `Admin_tenant`,
   `Admin_role`, `Admin_parameter`, dan `Admin_employee` tidak lagi dibatasi
   `ENVIRONMENT === 'development'`; data dan form tersedia di produksi selama
