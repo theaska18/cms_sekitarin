@@ -19,6 +19,7 @@ $route['product-policy'] = 'pages/product_policy';
 $route['verify-email'] = 'pages/verify_email';
 $route['sitemap.xml'] = 'pages/sitemap';
 $route['reset-password'] = 'pages/reset_password';
+$route['live/(:num)'] = 'pages/live/$1';
 $route['login'] = 'auth/index';
 $route['logout'] = 'auth/logout';
 $route['api/update/check'] = 'update_api/check';

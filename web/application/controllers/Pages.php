@@ -366,6 +366,35 @@ class Pages extends CI_Controller
         ));
     }
 
+    /** Public landing page for a shared live stream link (/live/{id}). */
+    public function live($live_id = 0)
+    {
+        $row = $this->db->select('l.live_id, l.title, l.status, l.description, l.scheduled_at, '
+                . 'a.display_name, a.handle, a.avatar_media_id')
+            ->from('sek_live l')
+            ->join('sek_account a', 'a.account_id = l.host_account_id', 'left')
+            ->where('l.live_id', (int) $live_id)
+            ->limit(1)
+            ->get()
+            ->row_array();
+        $live = is_array($row) ? array(
+            'live_id' => (int) $row['live_id'],
+            'title' => (string) ($row['title'] ?? ''),
+            'status' => (string) ($row['status'] ?? ''),
+            'description' => (string) ($row['description'] ?? ''),
+            'host_name' => (string) ($row['display_name'] ?? ''),
+            'host_handle' => (string) ($row['handle'] ?? ''),
+            'host_avatar_media_id' => !empty($row['avatar_media_id'])
+                ? (int) $row['avatar_media_id'] : NULL,
+        ) : NULL;
+        $lang = $this->page_language();
+        $this->output->set_header('X-Robots-Tag: noindex, nofollow');
+        $this->render_page('live', $live !== NULL ? $live['title'] : ($lang === 'id' ? 'Live tidak ditemukan' : 'Live not found'), array(
+            'live' => $live,
+            'lang' => $lang,
+        ));
+    }
+
     public function privacy()
     {
         $this->render_page('privacy', 'Privacy Policy');
