@@ -451,13 +451,15 @@ class Sek_calls extends Sek_api_base
             return;
         }
         $this->sek_call_model->leave_participant((int) $call_id, $this->api_auth->user_id());
-        if ($this->sek_call_model->active_participant_count((int) $call_id) === 0
-            && (string) $call['status'] === 'active') {
-            $this->sek_call_model->update((int) $call_id, array(
-                'status' => 'ended',
-                'ended_at' => gmdate('Y-m-d H:i:s'),
-            ));
-            $call = $this->sek_call_model->find((int) $call_id);
+        $remaining = $this->sek_call_model->active_participant_count((int) $call_id);
+        if ((string) $call['status'] !== 'active' || $remaining === 0) {
+            if ((string) $call['status'] === 'active') {
+                $this->sek_call_model->update((int) $call_id, array(
+                    'status' => 'ended',
+                    'ended_at' => gmdate('Y-m-d H:i:s'),
+                ));
+                $call = $this->sek_call_model->find((int) $call_id);
+            }
             $this->sek_realtime->publish(
                 (int) $call['conversation_id'],
                 'call.ended',
