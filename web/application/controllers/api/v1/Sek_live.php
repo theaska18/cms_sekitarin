@@ -8,6 +8,8 @@ class Sek_live extends Sek_api_base
 {
     const VIEWER_WINDOW_SECONDS = 20;
 
+    private $viewer_following_ids = NULL;
+
     private function rtmp_base()
     {
         $value = trim((string) getenv('SEK_LIVE_RTMP_URL'));
@@ -92,6 +94,24 @@ class Sek_live extends Sek_api_base
         return (int) $this->db->count_all_results('sek_contact') > 0;
     }
 
+    private function viewer_following_ids()
+    {
+        if ($this->viewer_following_ids === NULL) {
+            $user_id = (int) $this->api_auth->user_id();
+            $ids = $user_id > 0
+                ? $this->sek_account_model->following_account_ids_for_user($user_id)
+                : array();
+            $this->viewer_following_ids = array_fill_keys(array_map('intval', $ids), TRUE);
+        }
+        return $this->viewer_following_ids;
+    }
+
+    private function is_following_host($host_account_id)
+    {
+        $ids = $this->viewer_following_ids();
+        return isset($ids[(int) $host_account_id]);
+    }
+
     private function live_visible($live)
     {
         $visibility = isset($live['visibility']) ? (string) $live['visibility'] : 'public';
@@ -100,6 +120,9 @@ class Sek_live extends Sek_api_base
         }
         $user_id = (int) $this->api_auth->user_id();
         if ($user_id === (int) $live['host_user_id']) {
+            return TRUE;
+        }
+        if ($this->is_following_host((int) $live['host_account_id'])) {
             return TRUE;
         }
         return $this->is_contact_between($user_id, (int) $live['host_user_id']);
@@ -371,6 +394,9 @@ class Sek_live extends Sek_api_base
             'cover_media_id' => !empty($live['cover_media_id']) ? (int) $live['cover_media_id'] : NULL,
             'comments_enabled' => !isset($live['comments_enabled']) || (int) $live['comments_enabled'] === 1,
             'visibility' => isset($live['visibility']) ? (string) $live['visibility'] : 'public',
+            'distance_m' => isset($live['_distance_m']) && $live['_distance_m'] !== NULL
+                ? (int) $live['_distance_m'] : NULL,
+            'is_following' => !$is_host && $this->is_following_host((int) $live['host_account_id']),
             'hls_url' => $hls_url,
             'viewer_count' => $viewer_count,
             'peak_viewer_count' => max((int) ($live['peak_viewer_count'] ?? 0), $viewer_count),
@@ -428,6 +454,16 @@ class Sek_live extends Sek_api_base
             $this->create_live();
             return;
         }
+        $lat = $this->input->get('lat', TRUE);
+        $lng = $this->input->get('lng', TRUE);
+        $distances = array();
+        if (($lat !== NULL && $lat !== '') || ($lng !== NULL && $lng !== '')) {
+            if (!$this->valid_lat($lat) || !$this->valid_lng($lng)) {
+                $this->api_response->error('validation_error', 'lat/lng tidak valid.', 422);
+                return;
+            }
+            $distances = $this->sek_account_model->nearby_account_distances($lat, $lng, 2000, 500);
+        }
         $rows = $this->db->where('status', 'live')
             ->order_by('started_at', 'DESC')->limit(30)
             ->get('sek_live')->result_array();
@@ -436,6 +472,9 @@ class Sek_live extends Sek_api_base
             if (!$this->live_visible($row)) {
                 continue;
             }
+            $host_id = (int) $row['host_account_id'];
+            $row['_distance_m'] = isset($distances[$host_id])
+                ? max(1, (int) round($distances[$host_id])) : NULL;
             $data[] = $this->payload($row, FALSE, 0);
         }
         $upcoming_rows = $this->db->where('status', 'scheduled')
@@ -446,6 +485,9 @@ class Sek_live extends Sek_api_base
             if (!$this->live_visible($row)) {
                 continue;
             }
+            $host_id = (int) $row['host_account_id'];
+            $row['_distance_m'] = isset($distances[$host_id])
+                ? max(1, (int) round($distances[$host_id])) : NULL;
             $upcoming[] = $this->payload($row, FALSE, 0);
         }
         $this->api_response->ok(array('data' => $data, 'upcoming' => $upcoming));

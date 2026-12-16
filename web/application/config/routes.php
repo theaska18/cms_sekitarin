@@ -190,6 +190,7 @@ $route['api/v1/accounts/(:num)/hours'] = 'api/v1/sek_accounts/hours/$1';
 $route['api/v1/accounts/(:num)/members'] = 'api/v1/sek_members/index/$1';
 $route['api/v1/accounts/(:num)/members/(:num)'] = 'api/v1/sek_members/show/$1/$2';
 $route['api/v1/accounts/(:num)/activate'] = 'api/v1/sek_accounts/activate/$1';
+$route['api/v1/accounts/(:num)/follow'] = 'api/v1/sek_accounts/follow/$1';
 $route['api/v1/accounts/(:num)'] = 'api/v1/sek_accounts/show/$1';
 $route['api/v1/accounts'] = 'api/v1/sek_accounts/index';
 $route['admin'] = 'admin/index';

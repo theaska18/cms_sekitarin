@@ -1088,3 +1088,17 @@ kembalikan permission cache/log ke `www-data`.
   partial index; tawaran diurutkan jarak dan dikirim ke driver dalam 15 km
   (fallback semua bila kosong). Pemesan melihat status lewat
   `GET /broadcast/requester`.
+
+- **Follow akun & feed/radius**: migrasi
+  `20261216050000_sekitar_follows.sql` (MySQL + Postgres) membuat tabel
+  `sek_follow` (`follower_account_id`, `following_account_id`, unik per
+  pasangan). Endpoint `POST/DELETE /api/v1/accounts/{id}/follow` memakai akun
+  aktif (`X-Account-Id`; akun personal maupun bisnis) dan menolak mengikuti
+  akun sendiri/terblokir; respons berisi `is_following`, `followers_count`,
+  `following_count`. Payload akun di `GET /me`, `GET /accounts`,
+  `GET /accounts/{id}`, dan `activate` menyertakan `followers_count`,
+  `following_count`, `is_following`, `is_self`. Feed `GET /feed` memasukkan
+  akun yang diikuti pengguna (`feed_source='following'`, visibilitas
+  `public`/`nearby`) di samping kontak dan radius 2 km. `GET /live` menerima
+  `lat`/`lng` untuk menghitung `distance_m` (radius 2 km) dan payload live
+  menyertakan `is_following`; live `contacts` juga terlihat oleh pengikut host.

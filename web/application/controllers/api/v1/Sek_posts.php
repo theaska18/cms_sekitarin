@@ -639,6 +639,13 @@ class Sek_posts extends Sek_api_base
                 }
             }
         }
+        foreach ($this->sek_account_model->following_account_ids_for_user($this->api_auth->user_id()) as $account_id) {
+            $account_id = (int) $account_id;
+            $ids[] = $account_id;
+            if (!isset($meta[$account_id])) {
+                $meta[$account_id] = array('feed_source' => 'following', 'distance_m' => NULL);
+            }
+        }
         foreach ($this->sek_post_model->public_account_ids() as $account_id) {
             if (!isset($meta[$account_id])) {
                 $ids[] = $account_id;
@@ -667,6 +674,9 @@ class Sek_posts extends Sek_api_base
                 return in_array($visibility, array('public', 'nearby', 'contacts'), TRUE);
             }
             if ($source === 'nearby') {
+                return in_array($visibility, array('public', 'nearby'), TRUE);
+            }
+            if ($source === 'following') {
                 return in_array($visibility, array('public', 'nearby'), TRUE);
             }
             if ($source === 'public') {

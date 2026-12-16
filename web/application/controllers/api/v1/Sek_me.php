@@ -22,7 +22,16 @@ class Sek_me extends Sek_api_base
 
         $user = $this->sek_user_model->find($this->api_auth->user_id());
         $accounts = array();
-        foreach ($this->sek_account_model->list_for_user($this->api_auth->user_id()) as $account) {
+        $user_id = (int) $this->api_auth->user_id();
+        $viewer_account = $this->viewer_account_id();
+        $account_rows = $this->sek_account_model->list_for_user($user_id);
+        $account_ids = array();
+        foreach ((array) $account_rows as $row) {
+            $account_ids[] = (int) $row['account_id'];
+        }
+        $follow_stats = $this->sek_account_model->follow_stats($account_ids);
+        foreach ($account_rows as $account) {
+            $this->attach_follow_info($account, $user_id, $viewer_account, $follow_stats);
             $accounts[] = $this->account_payload($account, TRUE);
         }
         $this->api_response->ok(array(

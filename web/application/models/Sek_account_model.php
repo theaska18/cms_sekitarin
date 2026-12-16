@@ -730,4 +730,98 @@ class Sek_account_model extends CI_Model
             ->where('owner_user_id', (int) $user_id)
             ->count_all_results('sek_media') > 0;
     }
+
+    public function follow_stats($account_ids)
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $account_ids))));
+        $result = array();
+        foreach ($ids as $id) {
+            $result[$id] = array('followers_count' => 0, 'following_count' => 0);
+        }
+        if (!$ids) {
+            return $result;
+        }
+        $rows = $this->db->select('following_account_id, COUNT(*) AS total')
+            ->where_in('following_account_id', $ids)
+            ->group_by('following_account_id')
+            ->get('sek_follow')->result_array();
+        foreach ($rows as $row) {
+            $id = (int) $row['following_account_id'];
+            if (isset($result[$id])) {
+                $result[$id]['followers_count'] = (int) $row['total'];
+            }
+        }
+        $rows = $this->db->select('follower_account_id, COUNT(*) AS total')
+            ->where_in('follower_account_id', $ids)
+            ->group_by('follower_account_id')
+            ->get('sek_follow')->result_array();
+        foreach ($rows as $row) {
+            $id = (int) $row['follower_account_id'];
+            if (isset($result[$id])) {
+                $result[$id]['following_count'] = (int) $row['total'];
+            }
+        }
+        return $result;
+    }
+
+    public function is_following($follower_account_id, $following_account_id)
+    {
+        if ((int) $follower_account_id <= 0 || (int) $following_account_id <= 0) {
+            return FALSE;
+        }
+        return $this->db->where('follower_account_id', (int) $follower_account_id)
+            ->where('following_account_id', (int) $following_account_id)
+            ->count_all_results('sek_follow') > 0;
+    }
+
+    public function follow($follower_account_id, $following_account_id)
+    {
+        if ($this->is_following($follower_account_id, $following_account_id)) {
+            return TRUE;
+        }
+        return $this->db->insert('sek_follow', array(
+            'follower_account_id' => (int) $follower_account_id,
+            'following_account_id' => (int) $following_account_id,
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ));
+    }
+
+    public function unfollow($follower_account_id, $following_account_id)
+    {
+        return $this->db->where('follower_account_id', (int) $follower_account_id)
+            ->where('following_account_id', (int) $following_account_id)
+            ->delete('sek_follow');
+    }
+
+    public function following_account_ids_for_user($user_id)
+    {
+        if ((int) $user_id <= 0) {
+            return array();
+        }
+        $rows = $this->db->select('f.following_account_id')
+            ->distinct()
+            ->from('sek_follow f')
+            ->join('sek_account a', 'a.account_id = f.follower_account_id', 'inner')
+            ->where('a.user_id', (int) $user_id)
+            ->where('a.status', 'active')
+            ->get()->result_array();
+        $ids = array();
+        foreach ($rows as $row) {
+            $ids[] = (int) $row['following_account_id'];
+        }
+        return $ids;
+    }
+
+    public function follows_any_account_of_user($user_id, $following_account_id)
+    {
+        if ((int) $user_id <= 0 || (int) $following_account_id <= 0) {
+            return FALSE;
+        }
+        return $this->db->from('sek_follow f')
+            ->join('sek_account a', 'a.account_id = f.follower_account_id', 'inner')
+            ->where('a.user_id', (int) $user_id)
+            ->where('a.status', 'active')
+            ->where('f.following_account_id', (int) $following_account_id)
+            ->count_all_results() > 0;
+    }
 }

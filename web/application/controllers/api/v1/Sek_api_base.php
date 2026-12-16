@@ -231,6 +231,16 @@ class Sek_api_base extends CI_Controller
         if (isset($account['label_id'])) {
             $payload['type_label'] = (string) $account['label_id'];
         }
+        foreach (array('followers_count', 'following_count') as $follow_key) {
+            if (array_key_exists($follow_key, $account)) {
+                $payload[$follow_key] = (int) $account[$follow_key];
+            }
+        }
+        foreach (array('is_following', 'is_self') as $follow_key) {
+            if (array_key_exists($follow_key, $account)) {
+                $payload[$follow_key] = !empty($account[$follow_key]);
+            }
+        }
         if (array_key_exists('allows_presence', $account)) {
             $payload['allows_presence'] = (int) $account['allows_presence'] === 1;
         }
@@ -397,5 +407,30 @@ class Sek_api_base extends CI_Controller
     protected function valid_lng($value)
     {
         return is_numeric($value) && (float) $value >= -180 && (float) $value <= 180;
+    }
+
+    /**
+     * Adds follower/following counts and the active account's follow state to
+     * an account row before it is turned into an account payload.
+     */
+    protected function attach_follow_info(&$account, $viewer_user_id = NULL, $viewer_account_id = NULL, $stats = NULL)
+    {
+        $account_id = (int) $account['account_id'];
+        if ($stats === NULL || !isset($stats[$account_id])) {
+            $stats = $this->sek_account_model->follow_stats(array($account_id));
+        }
+        $counts = isset($stats[$account_id]) ? $stats[$account_id] : array(
+            'followers_count' => 0,
+            'following_count' => 0,
+        );
+        $is_self = $viewer_user_id !== NULL
+            && isset($account['user_id'])
+            && (int) $account['user_id'] === (int) $viewer_user_id;
+        $account['followers_count'] = (int) $counts['followers_count'];
+        $account['following_count'] = (int) $counts['following_count'];
+        $account['is_self'] = $is_self;
+        $account['is_following'] = (!$is_self && $viewer_account_id !== NULL)
+            ? $this->sek_account_model->is_following((int) $viewer_account_id, $account_id)
+            : FALSE;
     }
 }

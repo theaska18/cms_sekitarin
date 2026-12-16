@@ -19,7 +19,16 @@ class Sek_accounts extends Sek_api_base
             return;
         }
         $data = array();
-        foreach ($this->sek_account_model->list_for_user($this->api_auth->user_id()) as $account) {
+        $user_id = (int) $this->api_auth->user_id();
+        $viewer_account = $this->viewer_account_id();
+        $account_rows = $this->sek_account_model->list_for_user($user_id);
+        $account_ids = array();
+        foreach ((array) $account_rows as $row) {
+            $account_ids[] = (int) $row['account_id'];
+        }
+        $follow_stats = $this->sek_account_model->follow_stats($account_ids);
+        foreach ($account_rows as $account) {
+            $this->attach_follow_info($account, $user_id, $viewer_account, $follow_stats);
             $data[] = $this->account_payload($account, TRUE);
         }
         $this->api_response->ok(array(
@@ -67,10 +76,58 @@ class Sek_accounts extends Sek_api_base
         $device = $this->api_auth->device();
         $this->db->where('device_id', (int) $device['device_id'])
             ->update('sek_device', array('active_account_id' => (int) $account['account_id']));
+        $this->attach_follow_info($account, $this->api_auth->user_id(), $this->viewer_account_id());
         $this->api_response->ok(array(
             'status' => 'activated',
             'active_account_id' => (int) $account['account_id'],
             'account' => $this->account_payload($account, TRUE),
+        ));
+    }
+
+    public function follow($account_id = 0)
+    {
+        if (!$this->require_method(array('POST', 'DELETE'))) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $target = $this->sek_account_model->find((int) $account_id);
+        if (!is_array($target) || (string) $target['status'] !== 'active') {
+            $this->api_response->error('not_found', 'Akun tidak ditemukan.', 404);
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $follower_id = $this->viewer_account_id();
+        if ($follower_id === NULL) {
+            $this->api_response->error('account_required', 'Pilih akun terlebih dahulu.', 422);
+            return;
+        }
+        if ((int) $target['user_id'] === $user_id || (int) $follower_id === (int) $target['account_id']) {
+            $this->api_response->error('unprocessable', 'Tidak dapat mengikuti akun sendiri.', 422);
+            return;
+        }
+        if ($this->sek_account_model->blocked_between((int) $follower_id, (int) $account_id)) {
+            $this->api_response->error('forbidden', 'Akun ini diblokir.', 403);
+            return;
+        }
+        $unfollow = strtoupper((string) $this->input->method(TRUE)) === 'DELETE';
+        if ($unfollow) {
+            $this->sek_account_model->unfollow((int) $follower_id, (int) $account_id);
+        } else {
+            $this->sek_account_model->follow((int) $follower_id, (int) $account_id);
+        }
+        $stats = $this->sek_account_model->follow_stats(array((int) $account_id));
+        $counts = isset($stats[(int) $account_id]) ? $stats[(int) $account_id] : array(
+            'followers_count' => 0,
+            'following_count' => 0,
+        );
+        $this->api_response->ok(array(
+            'status' => $unfollow ? 'not_following' : 'following',
+            'account_id' => (int) $account_id,
+            'is_following' => !$unfollow,
+            'followers_count' => (int) $counts['followers_count'],
+            'following_count' => (int) $counts['following_count'],
         ));
     }
 
@@ -282,6 +339,9 @@ class Sek_accounts extends Sek_api_base
                 return;
             }
         }
+        $viewer_user_id = is_array($viewer) ? (int) $viewer['user_id'] : NULL;
+        $viewer_account_id = is_array($viewer) ? $this->viewer_account_id() : NULL;
+        $this->attach_follow_info($account, $viewer_user_id, $viewer_account_id);
         $payload = $this->account_payload($account, $private);
         $busy = $this->sek_account_model->busy_order_account_ids(array((int) $account_id));
         $payload['order_busy'] = isset($busy[(int) $account_id]);
