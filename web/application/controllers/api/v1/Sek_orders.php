@@ -313,6 +313,10 @@ class Sek_orders extends Sek_api_base
         if ($order === NULL) {
             return;
         }
+        if (!in_array((string) $order['status'], array('pending'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Status order tidak mengizinkan aksi ini.', 422);
+            return;
+        }
         if ($order['delivery_lat'] !== NULL
             && (string) $order['payment_status'] !== 'paid') {
             $this->api_response->error(
@@ -322,7 +326,24 @@ class Sek_orders extends Sek_api_base
             );
             return;
         }
-        $this->transition($order, 'accepted', array('pending'), 'Order diterima.');
+        $this->sek_order_model->transition((int) $order['order_id'], 'accepted', $this->api_auth->user_id(), 'Order diterima.');
+        $fresh = $this->sek_order_model->find_order((int) $order['order_id']);
+        if ($fresh['delivery_lat'] !== NULL && $fresh['delivery_lng'] !== NULL) {
+            $this->load->model('sek_broadcast_model');
+            if ($this->sek_broadcast_model->active_order_courier_count((int) $fresh['order_id']) === 0) {
+                $created = $this->sek_broadcast_model->create_order_courier($fresh, (int) $this->api_auth->user_id());
+                if (!isset($created['error'])) {
+                    $job = $this->db->where('job_id', (int) $created['job_id'])->limit(1)
+                        ->get('sek_broadcast_job')->row_array();
+                    if (is_array($job)) {
+                        $this->sek_broadcast_model->fan_out($job);
+                    }
+                }
+            }
+        }
+        $this->notify_order($fresh, 'Update order', 'Order ' . $fresh['code'] . ' sekarang accepted.', 'order_status');
+        $this->publish_order($fresh);
+        $this->api_response->ok(array('order' => $this->order_payload($fresh)));
     }
 
     public function progress($order_id = 0)
@@ -977,6 +998,31 @@ class Sek_orders extends Sek_api_base
             $this->api_response->error('validation_error', 'Order ride memerlukan pickup dan dropoff.', 422);
             return;
         }
+        if (isset($data['delivery_lat'], $data['delivery_lng'])) {
+            $delivery_mode = strtolower(trim((string) ($body['delivery_mode'] ?? '')));
+            $allow_external = !isset($provider['fulfill_delivery']) || (int) $provider['fulfill_delivery'] === 1;
+            $allow_internal = isset($provider['fulfill_internal']) && (int) $provider['fulfill_internal'] === 1;
+            if (!in_array($delivery_mode, array('external', 'internal'), TRUE)) {
+                $delivery_mode = $allow_external ? 'external' : ($allow_internal ? 'internal' : '');
+            }
+            if ($delivery_mode === 'internal' && !$allow_internal) {
+                $this->api_response->error('unprocessable', 'Kirim internal tidak tersedia untuk usaha ini.', 422);
+                return;
+            }
+            if ($delivery_mode === 'external' && !$allow_external) {
+                $this->api_response->error('unprocessable', 'Diantar tidak tersedia untuk usaha ini.', 422);
+                return;
+            }
+            if (!in_array($delivery_mode, array('external', 'internal'), TRUE)) {
+                $this->api_response->error('unprocessable', 'Pilih metode pemenuhan yang tersedia.', 422);
+                return;
+            }
+            $data['delivery_mode'] = $delivery_mode;
+        } elseif ($type === 'food'
+            && isset($provider['fulfill_pickup']) && (int) $provider['fulfill_pickup'] !== 1) {
+            $this->api_response->error('unprocessable', 'Ambil di tempat tidak tersedia untuk usaha ini.', 422);
+            return;
+        }
         if (isset($data['delivery_lat'], $data['delivery_lng'])
             && $data['payment_method'] !== 'transfer') {
             $this->api_response->error(
@@ -1253,6 +1299,9 @@ class Sek_orders extends Sek_api_base
             'voucher_code' => isset($order['voucher_code']) && $order['voucher_code'] !== NULL
                 ? (string) $order['voucher_code'] : NULL,
             'delivery_fee' => isset($order['delivery_fee']) ? (float) $order['delivery_fee'] : 0.0,
+            'delivery_mode' => isset($order['delivery_mode']) && $order['delivery_mode'] !== NULL
+                ? (string) $order['delivery_mode']
+                : ($order['delivery_lat'] !== NULL ? 'external' : NULL),
             'total' => (float) $order['total'],
             'currency' => (string) $order['currency'],
             'notes' => $order['notes'],

@@ -31,9 +31,15 @@ class Sek_broadcast extends Sek_api_base
         $now = gmdate('Y-m-d H:i:s');
         $this->release_expired_holds($now);
         $this->expire_stale_jobs($now);
+        $user_id = (int) $user_id;
         $this->db->where('status', 'mencari')
             ->where('expires_at >', $now)
-            ->where('requester_user_id !=', $user_id)
+            ->where(
+                "((internal_user_id IS NULL AND requester_user_id <> $user_id)"
+                . " OR internal_user_id = $user_id)",
+                NULL,
+                FALSE
+            )
             ->order_by('created_at', 'DESC')
             ->limit(50);
         $jobs = $this->db->get('sek_broadcast_job')->result_array();
@@ -237,47 +243,21 @@ class Sek_broadcast extends Sek_api_base
             $this->api_response->error('unprocessable', 'Order ini tidak memakai pengantaran.', 422);
             return;
         }
-        $existing = $this->db->where('order_id', (int) $order_id)
-            ->where_in('status', array('mencari', 'ditahan', 'ditugaskan', 'menuju_pickup', 'diambil', 'mengantar'))
-            ->count_all_results('sek_broadcast_job');
-        if ($existing > 0) {
+        $this->load->model('sek_broadcast_model');
+        if ($this->sek_broadcast_model->active_order_courier_count((int) $order_id) > 0) {
             $this->api_response->error('duplicate', 'Kurir sudah diminta untuk order ini.', 409);
             return;
         }
-        $shop = $this->sek_account_model->location((int) $order['provider_account_id']);
-        if (!is_array($shop) || $shop['lat'] === NULL || $shop['lng'] === NULL) {
-            $this->api_response->error('unprocessable', 'Lokasi warung belum diatur.', 422);
+        $created = $this->sek_broadcast_model->create_order_courier($order, (int) $this->api_auth->user_id());
+        if (isset($created['error'])) {
+            if ($created['error'] === 'shop_location') {
+                $this->api_response->error('unprocessable', 'Lokasi warung belum diatur.', 422);
+            } else {
+                $this->api_response->error('server_error', 'Permintaan kurir gagal dibuat.', 500);
+            }
             return;
         }
-        $this->load->model('sek_route_model');
-        $route = $this->sek_route_model->estimate(
-            (float) $shop['lat'],
-            (float) $shop['lng'],
-            (float) $order['delivery_lat'],
-            (float) $order['delivery_lng']
-        );
-        $now = gmdate('Y-m-d H:i:s');
-        $this->db->insert('sek_broadcast_job', array(
-            'kind' => 'delivery',
-            'order_id' => (int) $order_id,
-            'requester_user_id' => (int) $this->api_auth->user_id(),
-            'requester_account_id' => (int) $order['provider_account_id'],
-            'pickup_label' => (string) $order['provider_name'],
-            'pickup_lat' => (float) $shop['lat'],
-            'pickup_lng' => (float) $shop['lng'],
-            'drop_label' => $this->label($order['delivery_address'] ?? NULL),
-            'drop_lat' => (float) $order['delivery_lat'],
-            'drop_lng' => (float) $order['delivery_lng'],
-            'distance_m' => (int) $route['distance_m'],
-            'duration_s' => (int) $route['duration_s'],
-            'price' => (float) ($order['delivery_fee'] ?? 0),
-            'currency_code' => (string) ($order['currency'] ?? 'IDR'),
-            'status' => 'mencari',
-            'expires_at' => gmdate('Y-m-d H:i:s', time() + 600),
-            'created_at' => $now,
-            'updated_at' => $now,
-        ));
-        $job = $this->job((int) $this->db->insert_id());
+        $job = $this->job((int) $created['job_id']);
         if ($job === NULL) {
             $this->api_response->error('server_error', 'Permintaan kurir gagal dibuat.', 500);
             return;
@@ -629,50 +609,11 @@ class Sek_broadcast extends Sek_api_base
         $this->api_response->ok(array('job' => $this->payload($fresh)));
     }
 
-    /** Candidate drivers get a WS event and a push for a new broadcast. */
+    /** Candidate drivers get a WS event for a new broadcast (shared model). */
     private function fan_out($job)
     {
-        $fan_types = $this->types_for_job($job);
-        $type_ph = implode(',', array_fill(0, count($fan_types), '?'));
-        $fan_params = array_merge(
-            array((float) $job['pickup_lng'], (float) $job['pickup_lat']),
-            $fan_types,
-            array('active', (int) $job['requester_user_id'],
-                (float) $job['pickup_lng'], (float) $job['pickup_lat'])
-        );
-        $rows = $this->db->query(
-            'SELECT DISTINCT a.user_id,
-                    ST_Distance_Sphere(l.location, ST_SRID(POINT(?, ?), 4326)) AS distance_m
-             FROM sek_account a
-             INNER JOIN sek_account_location l ON l.account_id = a.account_id
-             WHERE a.type_code IN (' . $type_ph . ')
-               AND a.status = ?
-               AND a.is_active = 1
-               AND a.user_id <> ?
-               AND ST_Distance_Sphere(l.location, ST_SRID(POINT(?, ?), 4326)) <= 15000
-             ORDER BY distance_m ASC
-             LIMIT 80',
-            $fan_params
-        )->result_array();
-        if (!$rows) {
-            $rows = $this->db->select('DISTINCT a.user_id', FALSE)
-                ->from('sek_account a')
-                ->where_in('a.type_code', $fan_types)
-                ->where('a.status', 'active')
-                ->where('a.is_active', 1)
-                ->where('a.user_id !=', (int) $job['requester_user_id'])
-                ->limit(80)
-                ->get()
-                ->result_array();
-        }
-        $payload = $this->payload($job);
-        $this->load->library('sek_realtime');
-        // No push/notification for new offers: drivers open the Offers tab and
-        // pick jobs themselves. Only a silent WS event keeps an open list fresh.
-        foreach ($rows as $row) {
-            $uid = (int) $row['user_id'];
-            $this->sek_realtime->publish_user($uid, 'broadcast.created', $payload);
-        }
+        $this->load->model('sek_broadcast_model');
+        $this->sek_broadcast_model->fan_out($job);
     }
 
     /**
@@ -840,18 +781,8 @@ class Sek_broadcast extends Sek_api_base
     /** Account types allowed to take a job (vehicle must match). */
     private function types_for_job($job)
     {
-        $kind = (string) ($job['kind'] ?? 'ride');
-        $vehicle = strtolower((string) ($job['vehicle'] ?? 'motor'));
-        if ($kind === 'delivery') {
-            return array('kurir_makanan', 'driver_motor');
-        }
-        if ($vehicle === 'mobil') {
-            return array('driver_mobil');
-        }
-        if ($vehicle === 'kurir') {
-            return array('kurir_makanan');
-        }
-        return array('driver_motor');
+        $this->load->model('sek_broadcast_model');
+        return $this->sek_broadcast_model->types_for_job($job);
     }
 
     private function haversine_m($lat1, $lng1, $lat2, $lng2)
@@ -1005,6 +936,7 @@ class Sek_broadcast extends Sek_api_base
             'order_id' => $job['order_id'] !== NULL ? (int) $job['order_id'] : NULL,
             'status' => (string) $job['status'],
             'requester_user_id' => (int) $job['requester_user_id'],
+            'internal' => !empty($job['internal_user_id']),
             'requester' => $requester,
             'pickup_label' => $job['pickup_label'],
             'pickup_lat' => (float) $job['pickup_lat'],

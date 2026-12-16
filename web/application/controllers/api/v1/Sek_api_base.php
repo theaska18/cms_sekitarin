@@ -214,6 +214,9 @@ class Sek_api_base extends CI_Controller
             'address' => isset($account['address']) && $account['address'] !== NULL ? (string) $account['address'] : NULL,
             'service_radius_m' => isset($account['service_radius_m']) ? (int) $account['service_radius_m'] : 0,
             'location_mode' => isset($account['location_mode']) ? (string) $account['location_mode'] : 'fixed',
+            'fulfill_pickup' => !isset($account['fulfill_pickup']) || (int) $account['fulfill_pickup'] === 1,
+            'fulfill_delivery' => !isset($account['fulfill_delivery']) || (int) $account['fulfill_delivery'] === 1,
+            'fulfill_internal' => isset($account['fulfill_internal']) && (int) $account['fulfill_internal'] === 1,
             'timezone' => isset($account['timezone']) && $account['timezone'] !== NULL
                 ? (string) $account['timezone'] : 'Asia/Jakarta',
             'is_online' => $this->account_is_online($account),

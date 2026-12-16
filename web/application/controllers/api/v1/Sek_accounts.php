@@ -677,8 +677,9 @@ class Sek_accounts extends Sek_api_base
         }
 
         $fields = array();
-        $is_driver = strpos((string) $account['type_code'], 'driver_') === 0
-            || (string) $account['type_code'] === 'courier';
+        $type_code_account = (string) $account['type_code'];
+        $is_driver = strpos($type_code_account, 'driver_') === 0
+            || in_array($type_code_account, array('courier', 'kurir_makanan', 'kurir'), TRUE);
         if ($is_driver && array_key_exists('vehicle_plate', $body)) {
             $plate = strtoupper(preg_replace('/[^A-Za-z0-9 ]+/', '', trim((string) $body['vehicle_plate'])));
             if ($plate !== '' && (mb_strlen($plate) < 3 || mb_strlen($plate) > 20)) {
@@ -743,6 +744,40 @@ class Sek_accounts extends Sek_api_base
                 return;
             }
             $fields['location_mode'] = $mode;
+        }
+
+        if (!$is_driver) {
+            $fulfill_keys = array('fulfill_pickup', 'fulfill_delivery', 'fulfill_internal');
+            $fulfill_given = array();
+            foreach ($fulfill_keys as $key) {
+                if (array_key_exists($key, $body)) {
+                    $fulfill_given[$key] = $this->api_validation->bool_value($body[$key]) ? 1 : 0;
+                }
+            }
+            if ($fulfill_given) {
+                $merged = array(
+                    'fulfill_pickup' => array_key_exists('fulfill_pickup', $fulfill_given)
+                        ? $fulfill_given['fulfill_pickup']
+                        : (int) ($account['fulfill_pickup'] ?? 1),
+                    'fulfill_delivery' => array_key_exists('fulfill_delivery', $fulfill_given)
+                        ? $fulfill_given['fulfill_delivery']
+                        : (int) ($account['fulfill_delivery'] ?? 1),
+                    'fulfill_internal' => array_key_exists('fulfill_internal', $fulfill_given)
+                        ? $fulfill_given['fulfill_internal']
+                        : (int) ($account['fulfill_internal'] ?? 0),
+                );
+                if (!$merged['fulfill_pickup'] && !$merged['fulfill_delivery'] && !$merged['fulfill_internal']) {
+                    $this->api_response->error(
+                        'validation_error',
+                        'Pilih minimal satu metode pemenuhan.',
+                        422
+                    );
+                    return;
+                }
+                foreach ($fulfill_given as $key => $value) {
+                    $fields[$key] = $value;
+                }
+            }
         }
 
         if (array_key_exists('is_active', $body)) {

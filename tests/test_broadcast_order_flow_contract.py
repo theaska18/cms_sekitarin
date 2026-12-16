@@ -7,6 +7,7 @@ ROUTES = (APP / "config/routes.php").read_text()
 BROADCAST = (APP / "controllers/api/v1/Sek_broadcast.php").read_text()
 ORDERS = (APP / "controllers/api/v1/Sek_orders.php").read_text()
 MODEL = (APP / "models/Sek_order_model.php").read_text()
+BROADCAST_MODEL = (APP / "models/Sek_broadcast_model.php").read_text()
 
 
 class BroadcastContractTests(unittest.TestCase):
@@ -45,8 +46,9 @@ class BroadcastContractTests(unittest.TestCase):
 
     def test_warung_can_request_courier_for_delivery_order(self):
         self.assertIn("function order_courier", BROADCAST)
-        self.assertIn("'kind' => 'delivery'", BROADCAST)
-        self.assertIn("'order_id' => (int) $order_id", BROADCAST)
+        self.assertIn("create_order_courier", BROADCAST)
+        self.assertIn("'kind' => 'delivery'", BROADCAST_MODEL)
+        self.assertIn("'order_id' => (int) $order_id", BROADCAST_MODEL)
         self.assertIn("orders/(:num)/courier", ROUTES)
 
 
@@ -67,9 +69,11 @@ class OrderFlowContractTests(unittest.TestCase):
         self.assertIn("reverse_geocode", ORDERS)
         self.assertIn("source = 'zone'", ORDERS)
         self.assertIn("2500", ORDERS)
-        self.assertIn("'delivery_fee' => isset($data['delivery_fee'])", MODEL)
+        self.assertIn("$delivery_fee = isset($data['delivery_fee'])", MODEL)
+        self.assertIn("'delivery_fee' => $delivery_fee,", MODEL)
         self.assertIn(
-            "round($subtotal + (isset($data['delivery_fee'])", MODEL
+            "'total' => round(max(0.0, $subtotal - $discount_total + $delivery_fee), 2)",
+            MODEL,
         )
 
     def test_provider_rejection_uses_reason_codes(self):

@@ -170,6 +170,7 @@ class Sek_order_model extends CI_Model
             'delivery_address' => isset($data['delivery_address']) ? $data['delivery_address'] : NULL,
             'delivery_lat' => isset($data['delivery_lat']) ? $data['delivery_lat'] : NULL,
             'delivery_lng' => isset($data['delivery_lng']) ? $data['delivery_lng'] : NULL,
+            'delivery_mode' => isset($data['delivery_mode']) ? $data['delivery_mode'] : NULL,
             'pickup_address' => isset($data['pickup_address']) ? $data['pickup_address'] : NULL,
             'pickup_lat' => isset($data['pickup_lat']) ? $data['pickup_lat'] : NULL,
             'pickup_lng' => isset($data['pickup_lng']) ? $data['pickup_lng'] : NULL,
