@@ -7,8 +7,8 @@ logLevel: info
 logDestinations: [stdout]
 logStructured: false
 
-readTimeout: 10s
-writeTimeout: 10s
+readTimeout: 60s
+writeTimeout: 30s
 
 # RTMP ingest, local RTSP transcode bridge (AAC -> Opus) and WebRTC playback.
 # RTSP is only reachable inside the container network.
