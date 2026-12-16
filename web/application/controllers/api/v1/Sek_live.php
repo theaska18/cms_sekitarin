@@ -266,6 +266,8 @@ class Sek_live extends Sek_api_base
             $identity = 'host_' . $live_id . '_' . (int) $user_id;
             $host = $this->host_payload((int) $live['host_account_id']);
             $name = is_array($host) ? (string) $host['display_name'] : 'Host';
+            $can_publish = TRUE;
+            $hidden = FALSE;
         } else {
             $identity = 'viewer_' . $live_id . '_' . (int) $user_id;
             $name = $this->guest_display_name(NULL, $user_id);
