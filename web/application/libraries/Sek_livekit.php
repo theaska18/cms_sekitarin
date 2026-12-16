@@ -40,7 +40,7 @@ class Sek_livekit
         return $this->url;
     }
 
-    public function token($room, $identity, $name, $can_publish, $hidden = TRUE, $ttl = 3600)
+    public function token($room, $identity, $name, $can_publish, $hidden = TRUE, $ttl = 3600, $can_publish_data = FALSE)
     {
         if (!$this->configured()) {
             return NULL;
@@ -57,7 +57,7 @@ class Sek_livekit
                 'roomJoin' => TRUE,
                 'canPublish' => !empty($can_publish),
                 'canSubscribe' => TRUE,
-                'canPublishData' => FALSE,
+                'canPublishData' => !empty($can_publish_data),
                 'hidden' => !empty($hidden),
             ),
         );

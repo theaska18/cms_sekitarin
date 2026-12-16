@@ -15,7 +15,7 @@ class Sek_calls extends Sek_api_base
     public function __construct()
     {
         parent::__construct();
-        $this->load->library('sek_jitsi');
+        $this->load->library('sek_livekit');
         $this->load->model('sek_call_model');
     }
 
@@ -376,7 +376,7 @@ class Sek_calls extends Sek_api_base
                 'caller_user_id' => $this->api_auth->user_id(),
                 'caller_account_id' => $this->viewer_account_id(),
                 'conversation_id' => (int) $conversation_id,
-                'room' => $this->sek_jitsi->room_name(),
+                'room' => $this->livekit_room_name(),
                 'kind' => $kind,
                 'status' => 'active',
             ));
@@ -511,7 +511,7 @@ class Sek_calls extends Sek_api_base
 
     private function start_direct()
     {
-        if (!$this->sek_jitsi->configured()) {
+        if (!$this->sek_livekit->configured()) {
             $this->api_response->error(
                 'calls_unavailable',
                 'Layanan panggilan belum dikonfigurasi.',
@@ -601,7 +601,7 @@ class Sek_calls extends Sek_api_base
             'callee_user_id' => (int) $callee['user_id'],
             'callee_account_id' => $callee_account_id,
             'conversation_id' => $conversation_id > 0 ? $conversation_id : NULL,
-            'room' => $this->sek_jitsi->room_name(),
+            'room' => $this->livekit_room_name(),
             'ring_token' => bin2hex(random_bytes(16)),
             'kind' => $kind,
         ));
@@ -613,7 +613,7 @@ class Sek_calls extends Sek_api_base
             'call.incoming',
             $this->call_payload($call, (int) $callee['user_id'])
         );
-        $callee_token = $this->sek_jitsi->token($call['room'], $this->jitsi_user($callee, $call));
+        $callee_token = $this->livekit_token_for_call($call, $callee);
         $this->sek_notifier->push_users(
             array((int) $callee['user_id']),
             $kind === 'video' ? 'Panggilan video masuk' : 'Panggilan suara masuk',
@@ -624,7 +624,7 @@ class Sek_calls extends Sek_api_base
                 'conversation_id' => $conversation_id,
                 'kind' => $kind,
                 'room' => (string) $call['room'],
-                'server_url' => $this->sek_jitsi->server_url(),
+                'server_url' => $this->sek_livekit->url(),
                 'token' => (string) $callee_token,
                 'caller_user_id' => $user_id,
                 'caller_account_id' => (int) $caller_account['account_id'],
@@ -690,6 +690,33 @@ class Sek_calls extends Sek_api_base
         );
     }
 
+    private function livekit_room_name()
+    {
+        return 'sekitarin-' . bin2hex(random_bytes(12));
+    }
+
+    private function livekit_token_for_call($call, $account)
+    {
+        if (!is_array($account)) {
+            return NULL;
+        }
+        $user_id = isset($account['user_id']) ? (int) $account['user_id'] : 0;
+        $name = trim((string) ($account['display_name'] ?? 'Pengguna'));
+        if ($name === '') {
+            $name = 'Pengguna';
+        }
+        $identity = 'call_' . (int) $call['call_id'] . '_' . $user_id;
+        return $this->sek_livekit->token(
+            (string) $call['room'],
+            $identity,
+            $name,
+            TRUE,
+            FALSE,
+            7200,
+            TRUE
+        );
+    }
+
     private function jitsi_payload($call, $user_id)
     {
         if ((string) $call['scope'] === 'group') {
@@ -703,10 +730,11 @@ class Sek_calls extends Sek_api_base
             $account = $this->sek_account_model->find($this->viewer_account_id());
         }
         return array(
-            'server_url' => $this->sek_jitsi->server_url(),
+            'server_url' => $this->sek_livekit->url(),
             'room' => (string) $call['room'],
-            'token' => (string) $this->sek_jitsi->token((string) $call['room'], $this->jitsi_user($account, $call)),
+            'token' => (string) $this->livekit_token_for_call($call, $account),
             'kind' => (string) $call['kind'],
+            'provider' => 'livekit',
         );
     }
 
@@ -760,7 +788,7 @@ class Sek_calls extends Sek_api_base
             'status' => (string) $call['status'],
             'direction' => $direction,
             'room' => (string) $call['room'],
-            'server_url' => $this->sek_jitsi->server_url(),
+            'server_url' => $this->sek_livekit->url(),
             'conversation_id' => $call['conversation_id'] !== NULL ? (int) $call['conversation_id'] : NULL,
             'caller' => $caller,
             'callee' => $callee,
@@ -783,7 +811,7 @@ class Sek_calls extends Sek_api_base
             'kind' => (string) $call['kind'],
             'status' => (string) $call['status'],
             'room' => (string) $call['room'],
-            'server_url' => $this->sek_jitsi->server_url(),
+            'server_url' => $this->sek_livekit->url(),
             'started_at' => $this->utc($call['created_at']),
             'participant_count' => $this->sek_call_model->active_participant_count((int) $call['call_id']),
             'joined' => $this->sek_call_model->is_participant((int) $call['call_id'], (int) $viewer_user_id),
