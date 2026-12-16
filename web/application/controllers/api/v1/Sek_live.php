@@ -12,7 +12,7 @@ class Sek_live extends Sek_api_base
     {
         $value = trim((string) getenv('SEK_LIVE_RTMP_URL'));
         if ($value === '') {
-            $value = 'rtmp://live.ckamal.com:1935/stream/';
+            $value = 'rtmp://103.119.63.137:1936/live/';
         }
         return substr($value, -1) === '/' ? $value : $value . '/';
     }
@@ -30,7 +30,7 @@ class Sek_live extends Sek_api_base
     {
         $value = trim((string) getenv('SEK_LIVE_WHEP_URL'));
         if ($value === '') {
-            $value = 'http://mediamtx:8889/rtc/';
+            $value = 'http://mediamtx:8889/rtc/live/';
         }
         return substr($value, -1) === '/' ? $value : $value . '/';
     }

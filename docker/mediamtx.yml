@@ -62,7 +62,7 @@ authInternalUsers:
 paths:
   # Live hosts publish to /<32-hex stream key>. The hook republishes the
   # stream to /rtc/<key> with Opus audio (WebRTC does not support AAC).
-  "~^[0-9a-f]{32}$":
+  "~^live/[0-9a-f]{32}$":
     source: publisher
     runOnAvailable: >
       ffmpeg -hide_banner -loglevel warning

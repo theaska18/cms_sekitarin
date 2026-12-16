@@ -978,15 +978,15 @@ kembalikan permission cache/log ke `www-data`.
   `sek_live_product`, `sek_live_comment`, `sek_live_viewer` (migrasi
   `20261215070000_sekitar_live_shopping.sql`) dan kolom `sek_order.live_id`
   untuk atribusi order dari live. Host akun bisnis mempublikasikan RTMP ke
-  MediaMTX (`rtmp://103.119.63.137:1936/<stream_key>`; env
+  MediaMTX (`rtmp://103.119.63.137:1936/live/<stream_key>`; env
   `SEK_LIVE_RTMP_URL`). Service `mediamtx` (`bluenviron/mediamtx:1-ffmpeg`,
   konfigurasi `docker/mediamtx.yml`) berjalan di compose sebagai berikut:
   RTMP ingest di port **1936**, RTSP internal di **8554**, WebRTC/WHEP HTTP di
   **8889** (hanya internal) dan UDP ICE di **8189**. Hook
   `runOnAvailable` menyalin H.264 dan mentranscode audio AAC→Opus ke path
-  internal `/rtc/<stream_key>` (WebRTC tidak mendukung AAC). Penonton memutar
+  internal `/rtc/live/<stream_key>` (WebRTC tidak mendukung AAC). Penonton memutar
   lewat `POST /api/v1/live/{id}/whep` (diproxy ke
-  `http://mediamtx:8889/rtc/<stream_key>/whep`, env `SEK_LIVE_WHEP_URL`)
+  `http://mediamtx:8889/rtc/live/<stream_key>/whep`, env `SEK_LIVE_WHEP_URL`)
   memakai WebRTC; `hls_url` lama tetap dikirim di payload sebagai cadangan.
   Router meneruskan TCP **1936** dan UDP **8189** ke `192.168.1.2`; host
   `webrtcAdditionalHosts` diisi IP publik `103.119.63.137`. HLS lama di

@@ -133,9 +133,9 @@ services:
       SEKITAR_WS_PUBLISH_URL: http://sekitar-ws:8090/publish
       SEKITAR_WS_SECRET: ${SEKITAR_WS_SECRET:?Set SEKITAR_WS_SECRET in .env}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://byderr.com}
-      SEK_LIVE_RTMP_URL: ${SEK_LIVE_RTMP_URL:-rtmp://103.119.63.137:1936/}
+      SEK_LIVE_RTMP_URL: ${SEK_LIVE_RTMP_URL:-rtmp://103.119.63.137:1936/live/}
       SEK_LIVE_HLS_URL: ${SEK_LIVE_HLS_URL:-https://live.ckamal.com/live/}
-      SEK_LIVE_WHEP_URL: ${SEK_LIVE_WHEP_URL:-http://mediamtx:8889/rtc/}
+      SEK_LIVE_WHEP_URL: ${SEK_LIVE_WHEP_URL:-http://mediamtx:8889/rtc/live/}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
