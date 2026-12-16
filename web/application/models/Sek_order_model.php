@@ -148,6 +148,9 @@ class Sek_order_model extends CI_Model
         foreach ($items as $item) {
             $subtotal += (float) $item['subtotal'];
         }
+        $discount_total = isset($data['discount_total']) ? max(0.0, (float) $data['discount_total']) : 0.0;
+        $discount_total = min($discount_total, max(0.0, $subtotal));
+        $delivery_fee = isset($data['delivery_fee']) ? round((float) $data['delivery_fee'], 2) : 0.0;
         $this->db->trans_start();
         $this->db->insert('sek_order', array(
             'code' => $this->unique_code(),
@@ -157,8 +160,10 @@ class Sek_order_model extends CI_Model
             'provider_account_id' => (int) $provider_account_id,
             'status' => 'pending',
             'subtotal' => round($subtotal, 2),
-            'delivery_fee' => isset($data['delivery_fee']) ? round((float) $data['delivery_fee'], 2) : 0,
-            'total' => round($subtotal + (isset($data['delivery_fee']) ? (float) $data['delivery_fee'] : 0), 2),
+            'discount_total' => round($discount_total, 2),
+            'voucher_code' => isset($data['voucher_code']) ? $data['voucher_code'] : NULL,
+            'delivery_fee' => $delivery_fee,
+            'total' => round(max(0.0, $subtotal - $discount_total + $delivery_fee), 2),
             'currency' => isset($data['currency']) ? strtoupper((string) $data['currency']) : 'IDR',
             'payment_method' => isset($data['payment_method']) ? (string) $data['payment_method'] : 'cash',
             'notes' => isset($data['notes']) ? $data['notes'] : NULL,
@@ -186,6 +191,7 @@ class Sek_order_model extends CI_Model
                 'quantity' => (int) $item['quantity'],
                 'subtotal' => round((float) $item['subtotal'], 2),
                 'options_text' => isset($item['options_text']) ? $item['options_text'] : NULL,
+                'flash_sale_id' => isset($item['flash_sale_id']) ? (int) $item['flash_sale_id'] : NULL,
             ));
         }
         $this->db->insert('sek_order_event', array(

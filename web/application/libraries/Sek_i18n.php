@@ -35,6 +35,8 @@ class Sek_i18n
         'Verifikasi bisnis disetujui' => 'Business verification approved',
         'Verifikasi bisnis ditolak' => 'Business verification rejected',
         'Order ditolak' => 'Order rejected',
+        'Live dimulai' => 'Live started',
+        'Waktunya mulai live' => 'Time to go live',
     );
 
     private $bodies = array(
@@ -314,6 +316,11 @@ class Sek_i18n
             $body = 'Payment for order #' . $m[1] . ' via ' . $m[2] . ' failed. Please try again.';
         } elseif (preg_match('/^Akun bisnis (.+) kini berbadge hijau\.$/', $body, $m)) {
             $body = 'Business account ' . $m[1] . ' now shows the green badge.';
+        }
+        elseif (preg_match('/^Live (.+) sedang berlangsung\.$/', $body, $m)) {
+            $body = 'Live ' . $m[1] . ' is now live.';
+        } elseif (preg_match('/^Jadwal live (.+) sudah tiba\. Mulai siaran sekarang\.$/', $body, $m)) {
+            $body = 'Scheduled live ' . $m[1] . ' is due. Start broadcasting now.';
         }
         if (in_array($type, array('post_like', 'post_comment', 'comment_like', 'comment_reply'), TRUE)
             && strpos($body, 'Post anda: ') === 0) {

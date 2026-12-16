@@ -1003,6 +1003,24 @@ kembalikan permission cache/log ke `www-data`.
   `service_id: 0` untuk melepas sematan. `GET /live/{id}` memperbarui
   `peak_viewer_count` bila jumlah penonton naik.
 
+- **Jadwal live, flash sale & voucher**: migrasi
+  `20261216030000_sekitar_live_promotions_schedule.sql` menambah
+  `sek_live.status='scheduled'`, `scheduled_at`, `reminder_sent_at`, tabel
+  `sek_live_reminder`, `sek_live_flash_sale`, `sek_live_voucher`,
+  `sek_live_voucher_claim`, serta kolom `sek_order.discount_total/voucher_code`
+  dan `sek_order_item.flash_sale_id`. Endpoint live: `POST /live/{id}/start`
+  (mulai live terjadwal + notifikasi `live_started` ke pengingat),
+  `POST /live/{id}/remind` (toggle pengingat), `POST /live/{id}/flash-sale` /
+  `DELETE /live/{id}/flash-sale/{service_id}`, `GET/POST /live/{id}/vouchers` /
+  `voucher`, `DELETE /live/{id}/voucher/{id}`, `POST /live/{id}/voucher/{id}/claim`.
+  Payload live memuat `scheduled_at`, `is_reminded`, `reminder_count`,
+  `flash_sales`, `vouchers`. `GET /live` mengembalikan `data` (live) dan
+  `upcoming` (scheduled). Worker push (`tools/push_worker_pg.php`) memproses
+  jadwal yang tiba dan mengirim notifikasi `live_reminder` ke host.
+  `POST /orders` memakai harga flash sale aktif dan voucher yang sudah
+  diklaim (validasi kuota, min. belanja, sekali pakai), mencatat
+  `discount_total`/`voucher_code` dan menambah `flash_sale.sold_count`.
+
 - Modul CMS produksi: `Admin_property`, `Admin_user`, `Admin_tenant`,
   `Admin_role`, `Admin_parameter`, dan `Admin_employee` tidak lagi dibatasi
   `ENVIRONMENT === 'development'`; data dan form tersedia di produksi selama

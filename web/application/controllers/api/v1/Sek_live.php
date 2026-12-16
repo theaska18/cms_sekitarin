@@ -42,6 +42,31 @@ class Sek_live extends Sek_api_base
         return is_array($row) ? $row : NULL;
     }
 
+    private function parse_utc($value)
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return NULL;
+        }
+        try {
+            $dt = new DateTime($value);
+            $dt->setTimezone(new DateTimeZone('UTC'));
+            return $dt->format('Y-m-d H:i:s');
+        } catch (Exception $e) {
+            return NULL;
+        }
+    }
+
+    private function can_manage($live)
+    {
+        $user_id = (int) $this->api_auth->user_id();
+        if ($user_id === (int) $live['host_user_id']) {
+            return TRUE;
+        }
+        $role = $this->sek_account_model->member_role((int) $live['host_account_id'], $user_id);
+        return in_array($role, array('owner', 'manager'), TRUE);
+    }
+
     private function host_payload($account_id)
     {
         $account = $this->sek_account_model->find((int) $account_id);
@@ -154,6 +179,105 @@ class Sek_live extends Sek_api_base
         return $orders;
     }
 
+    private function reminder_state($live, $user_id)
+    {
+        $live_id = (int) $live['live_id'];
+        $is_reminded = $this->db->where('live_id', $live_id)
+            ->where('user_id', (int) $user_id)
+            ->count_all_results('sek_live_reminder') > 0;
+        $count = (int) $this->db->where('live_id', $live_id)
+            ->count_all_results('sek_live_reminder');
+        return array($is_reminded, $count);
+    }
+
+    private function flash_sale_payload($row)
+    {
+        $now = time();
+        $starts = strtotime((string) $row['starts_at']);
+        $ends = strtotime((string) $row['ends_at']);
+        $limit = isset($row['stock_limit']) && $row['stock_limit'] !== NULL
+            ? (int) $row['stock_limit'] : NULL;
+        $sold = (int) ($row['sold_count'] ?? 0);
+        $remaining = $limit !== NULL ? max(0, $limit - $sold) : NULL;
+        $active = $starts !== FALSE && $ends !== FALSE
+            && $starts <= $now && $ends > $now
+            && ($limit === NULL || $remaining > 0);
+        return array(
+            'flash_sale_id' => (int) $row['flash_sale_id'],
+            'service_id' => (int) $row['service_id'],
+            'discount_price' => (float) $row['discount_price'],
+            'starts_at' => $this->utc($row['starts_at']),
+            'ends_at' => $this->utc($row['ends_at']),
+            'stock_limit' => $limit,
+            'sold_count' => $sold,
+            'remaining_stock' => $remaining,
+            'active' => $active,
+        );
+    }
+
+    private function flash_sales_for($live_id)
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $rows = $this->db->where('live_id', (int) $live_id)
+            ->where('ends_at >', $now)
+            ->order_by('flash_sale_id', 'DESC')
+            ->get('sek_live_flash_sale')->result_array();
+        $out = array();
+        foreach ((array) $rows as $row) {
+            $out[] = $this->flash_sale_payload($row);
+        }
+        return $out;
+    }
+
+    private function voucher_payload($row, $user_id)
+    {
+        $now = time();
+        $starts = strtotime((string) $row['starts_at']);
+        $ends = !empty($row['ends_at']) ? strtotime((string) $row['ends_at']) : NULL;
+        $quota = (int) ($row['quota'] ?? 0);
+        $claimed_count = (int) ($row['claimed_count'] ?? 0);
+        $claim = $this->db->where('voucher_id', (int) $row['voucher_id'])
+            ->where('user_id', (int) $user_id)->limit(1)
+            ->get('sek_live_voucher_claim')->row_array();
+        $claimed = is_array($claim);
+        $remaining = $quota > 0 ? max(0, $quota - $claimed_count) : NULL;
+        $active = $starts !== FALSE && ($starts <= $now)
+            && ($ends === NULL || $ends > $now)
+            && ($quota === 0 || $claimed || $remaining > 0);
+        return array(
+            'voucher_id' => (int) $row['voucher_id'],
+            'code' => (string) $row['code'],
+            'discount_type' => (string) $row['discount_type'],
+            'discount_value' => (float) $row['discount_value'],
+            'min_spend' => (float) ($row['min_spend'] ?? 0),
+            'max_discount' => isset($row['max_discount']) && $row['max_discount'] !== NULL
+                ? (float) $row['max_discount'] : NULL,
+            'quota' => $quota,
+            'claimed_count' => $claimed_count,
+            'used_count' => (int) ($row['used_count'] ?? 0),
+            'remaining_quota' => $remaining,
+            'starts_at' => $this->utc($row['starts_at']),
+            'ends_at' => !empty($row['ends_at']) ? $this->utc($row['ends_at']) : NULL,
+            'active' => $active,
+            'claimed' => $claimed,
+            'used' => is_array($claim) && !empty($claim['used_at']),
+        );
+    }
+
+    private function vouchers_for($live_id, $user_id)
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $rows = $this->db->where('live_id', (int) $live_id)
+            ->where('(ends_at IS NULL OR ends_at > ' . $this->db->escape($now) . ')', NULL, FALSE)
+            ->order_by('voucher_id', 'DESC')
+            ->get('sek_live_voucher')->result_array();
+        $out = array();
+        foreach ((array) $rows as $row) {
+            $out[] = $this->voucher_payload($row, $user_id);
+        }
+        return $out;
+    }
+
     private function comment_payload($row)
     {
         $account = !empty($row['account_id'])
@@ -190,17 +314,22 @@ class Sek_live extends Sek_api_base
         }
         $hls_url = $this->hls_base() . $live['stream_key'] . '.m3u8';
         $host = $this->host_payload((int) $live['host_account_id']);
-        $viewer_count = $live['status'] === 'live' ? $this->viewer_count($live) : 0;
+        $status = (string) $live['status'];
+        $viewer_count = $status === 'live' ? $this->viewer_count($live) : 0;
         $started_ts = strtotime((string) $live['started_at']);
         $ended_ts = !empty($live['ended_at']) ? strtotime((string) $live['ended_at']) : time();
-        $duration = ($started_ts !== FALSE && $ended_ts !== FALSE)
+        $duration = ($status !== 'scheduled' && $started_ts !== FALSE && $ended_ts !== FALSE)
             ? max(0, (int) $ended_ts - (int) $started_ts) : 0;
         $stats = $this->order_stats((int) $live['live_id']);
+        list($is_reminded, $reminder_count) = $this->reminder_state($live, $user_id);
         $payload = array(
             'live_id' => (int) $live['live_id'],
             'title' => (string) $live['title'],
             'description' => isset($live['description']) ? $live['description'] : NULL,
-            'status' => (string) $live['status'],
+            'status' => $status,
+            'scheduled_at' => !empty($live['scheduled_at']) ? $this->utc($live['scheduled_at']) : NULL,
+            'is_reminded' => $is_reminded,
+            'reminder_count' => $reminder_count,
             'hls_url' => $hls_url,
             'viewer_count' => $viewer_count,
             'peak_viewer_count' => max((int) ($live['peak_viewer_count'] ?? 0), $viewer_count),
@@ -210,6 +339,8 @@ class Sek_live extends Sek_api_base
             'gmv' => $stats['gmv'],
             'currency' => strtoupper((string) (($host['currency'] ?? 'IDR'))),
             'recent_orders' => $this->recent_orders((int) $live['live_id']),
+            'flash_sales' => $this->flash_sales_for((int) $live['live_id']),
+            'vouchers' => $this->vouchers_for((int) $live['live_id'], $user_id),
             'started_at' => $this->utc($live['started_at']),
             'ended_at' => $this->utc($live['ended_at']),
             'host' => $host,
@@ -263,7 +394,14 @@ class Sek_live extends Sek_api_base
         foreach ((array) $rows as $row) {
             $data[] = $this->payload($row, FALSE, 0);
         }
-        $this->api_response->ok(array('data' => $data));
+        $upcoming_rows = $this->db->where('status', 'scheduled')
+            ->order_by('scheduled_at', 'ASC')->limit(30)
+            ->get('sek_live')->result_array();
+        $upcoming = array();
+        foreach ((array) $upcoming_rows as $row) {
+            $upcoming[] = $this->payload($row, FALSE, 0);
+        }
+        $this->api_response->ok(array('data' => $data, 'upcoming' => $upcoming));
     }
 
     private function create_live()
@@ -288,6 +426,18 @@ class Sek_live extends Sek_api_base
         $description = trim((string) ($body['description'] ?? ''));
         if (mb_strlen($description) > 500) {
             $description = mb_substr($description, 0, 500);
+        }
+        $scheduled_at = NULL;
+        if (isset($body['scheduled_at']) && trim((string) $body['scheduled_at']) !== '') {
+            $scheduled_at = $this->parse_utc((string) $body['scheduled_at']);
+            if ($scheduled_at === NULL) {
+                $this->api_response->error('validation_error', 'Jadwal live tidak valid.', 422);
+                return;
+            }
+            if (strtotime($scheduled_at . ' UTC') <= time() + 20) {
+                $this->api_response->error('validation_error', 'Jadwal live harus di masa depan.', 422);
+                return;
+            }
         }
         $account_id = (int) $account['account_id'];
         $services = $this->sek_order_model->services($account_id, TRUE);
@@ -321,18 +471,21 @@ class Sek_live extends Sek_api_base
         }
         $stream_key = bin2hex(random_bytes(16));
         $now = gmdate('Y-m-d H:i:s');
-        $this->db->where('host_account_id', $account_id)
-            ->where('status', 'live')
-            ->update('sek_live', array('status' => 'ended', 'ended_at' => $now, 'updated_at' => $now));
+        if ($scheduled_at === NULL) {
+            $this->db->where('host_account_id', $account_id)
+                ->where('status', 'live')
+                ->update('sek_live', array('status' => 'ended', 'ended_at' => $now, 'updated_at' => $now));
+        }
         $this->db->insert('sek_live', array(
             'host_account_id' => $account_id,
             'host_user_id' => (int) $this->api_auth->user_id(),
             'title' => $title,
             'description' => $description !== '' ? $description : NULL,
             'stream_key' => $stream_key,
-            'status' => 'live',
+            'status' => $scheduled_at !== NULL ? 'scheduled' : 'live',
             'viewer_count' => 0,
-            'started_at' => $now,
+            'started_at' => $scheduled_at !== NULL ? $scheduled_at : $now,
+            'scheduled_at' => $scheduled_at,
             'created_at' => $now,
             'updated_at' => $now,
         ));
@@ -433,6 +586,376 @@ class Sek_live extends Sek_api_base
         $this->output->set_header('Content-Type: application/sdp');
         $this->output->set_header('Cache-Control: no-store');
         $this->output->set_output((string) $answer);
+    }
+
+    /** POST /live/{id}/start — host starts a scheduled live now. */
+    public function start($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat memulai live.', 403);
+            return;
+        }
+        if ((string) $live['status'] === 'ended') {
+            $this->api_response->error('unprocessable', 'Live sudah berakhir.', 422);
+            return;
+        }
+        if ((string) $live['status'] === 'scheduled') {
+            $now = gmdate('Y-m-d H:i:s');
+            $this->db->where('live_id', (int) $live['live_id'])->update('sek_live', array(
+                'status' => 'live',
+                'started_at' => $now,
+                'reminder_sent_at' => $now,
+                'updated_at' => $now,
+            ));
+            $rows = $this->db->select('user_id')->where('live_id', (int) $live['live_id'])
+                ->get('sek_live_reminder')->result_array();
+            $user_ids = array();
+            foreach ((array) $rows as $row) {
+                $user_ids[] = (int) $row['user_id'];
+            }
+            $user_ids = array_values(array_diff(array_unique($user_ids), array((int) $live['host_user_id'])));
+            if ($user_ids) {
+                $host = $this->host_payload((int) $live['host_account_id']);
+                $this->sek_notifier->notify_users(
+                    $user_ids,
+                    'live_started',
+                    'Live dimulai',
+                    'Live ' . (string) $live['title'] . ' sedang berlangsung.',
+                    array(
+                        'live_id' => (int) $live['live_id'],
+                        'kind' => 'live',
+                        'title' => (string) $live['title'],
+                        'host_name' => is_array($host) ? (string) $host['display_name'] : '',
+                    )
+                );
+            }
+            $live = $this->find_live((int) $live['live_id']);
+        }
+        $this->api_response->ok(array('live' => $this->payload($live, FALSE, 0)));
+    }
+
+    /** POST /live/{id}/remind — toggle a reminder for a scheduled live. */
+    public function remind($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if ((string) $live['status'] !== 'scheduled') {
+            $this->api_response->error('unprocessable', 'Live ini tidak dapat diingatkan.', 422);
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $existing = $this->db->where('live_id', (int) $live['live_id'])
+            ->where('user_id', $user_id)->count_all_results('sek_live_reminder') > 0;
+        if ($existing) {
+            $this->db->where('live_id', (int) $live['live_id'])
+                ->where('user_id', $user_id)->delete('sek_live_reminder');
+            $reminded = FALSE;
+        } else {
+            $this->db->insert('sek_live_reminder', array(
+                'live_id' => (int) $live['live_id'],
+                'user_id' => $user_id,
+                'created_at' => gmdate('Y-m-d H:i:s'),
+            ));
+            $reminded = TRUE;
+        }
+        $count = (int) $this->db->where('live_id', (int) $live['live_id'])
+            ->count_all_results('sek_live_reminder');
+        $this->api_response->ok(array(
+            'is_reminded' => $reminded,
+            'reminder_count' => $count,
+        ));
+    }
+
+    /** POST /live/{id}/flash-sale — host starts a flash sale for a product. */
+    public function flash_sale($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat membuat flash sale.', 403);
+            return;
+        }
+        if ((string) $live['status'] !== 'live') {
+            $this->api_response->error('unprocessable', 'Flash sale hanya bisa saat live berlangsung.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $service_id = isset($body['service_id']) ? (int) $body['service_id'] : 0;
+        $service = $this->sek_order_model->find_service($service_id);
+        if (!is_array($service) || (int) $service['account_id'] !== (int) $live['host_account_id']
+            || (string) $service['kind'] === 'ride') {
+            $this->api_response->error('validation_error', 'Produk tidak valid untuk live ini.', 422);
+            return;
+        }
+        $original = (float) $service['price'];
+        $effective = isset($service['discount_price']) && $service['discount_price'] !== NULL
+            ? (float) $service['discount_price'] : $original;
+        if ($effective <= 0) {
+            $effective = $original;
+        }
+        $discount_price = isset($body['discount_price']) ? (float) $body['discount_price'] : 0;
+        if ($discount_price <= 0 || $discount_price >= $effective) {
+            $this->api_response->error('validation_error', 'Harga flash sale harus lebih rendah dari harga produk.', 422);
+            return;
+        }
+        $duration = isset($body['duration_minutes']) ? (int) $body['duration_minutes'] : 10;
+        if ($duration < 1 || $duration > 180) {
+            $duration = 10;
+        }
+        $stock_limit = NULL;
+        if (isset($body['stock_limit']) && $body['stock_limit'] !== NULL && $body['stock_limit'] !== '') {
+            $stock_limit = (int) $body['stock_limit'];
+            if ($stock_limit < 0) {
+                $this->api_response->error('validation_error', 'Stok flash sale tidak valid.', 422);
+                return;
+            }
+            if ($stock_limit === 0) {
+                $stock_limit = NULL;
+            }
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $ends = gmdate('Y-m-d H:i:s', time() + $duration * 60);
+        $this->db->where('live_id', (int) $live['live_id'])
+            ->where('service_id', $service_id)
+            ->where('ends_at >', $now)
+            ->update('sek_live_flash_sale', array('ends_at' => $now, 'updated_at' => $now));
+        $this->db->insert('sek_live_flash_sale', array(
+            'live_id' => (int) $live['live_id'],
+            'service_id' => $service_id,
+            'discount_price' => round($discount_price, 2),
+            'starts_at' => $now,
+            'ends_at' => $ends,
+            'stock_limit' => $stock_limit,
+            'sold_count' => 0,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ));
+        $fresh = $this->find_live((int) $live['live_id']);
+        $this->api_response->ok(array('live' => $this->payload($fresh, FALSE, 0)));
+    }
+
+    /** DELETE /live/{id}/flash-sale/{service_id} — host ends a flash sale early. */
+    public function stop_flash_sale($live_id = 0, $service_id = 0)
+    {
+        if (!$this->require_method('DELETE') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat menghentikan flash sale.', 403);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('live_id', (int) $live['live_id'])
+            ->where('service_id', (int) $service_id)
+            ->where('ends_at >', $now)
+            ->update('sek_live_flash_sale', array('ends_at' => $now, 'updated_at' => $now));
+        $fresh = $this->find_live((int) $live['live_id']);
+        $this->api_response->ok(array('live' => $this->payload($fresh, FALSE, 0)));
+    }
+
+    /** GET /live/{id}/vouchers — list active vouchers with claim state. */
+    public function vouchers($live_id = 0)
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        $this->api_response->ok(array(
+            'data' => $this->vouchers_for((int) $live['live_id'], (int) $this->api_auth->user_id()),
+        ));
+    }
+
+    /** POST /live/{id}/voucher — host creates a voucher. */
+    public function voucher($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat membuat voucher.', 403);
+            return;
+        }
+        if ((string) $live['status'] !== 'live') {
+            $this->api_response->error('unprocessable', 'Voucher hanya bisa dibuat saat live berlangsung.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $type = isset($body['discount_type']) ? strtolower(trim((string) $body['discount_type'])) : '';
+        if (!in_array($type, array('percent', 'fixed'), TRUE)) {
+            $this->api_response->error('validation_error', 'Tipe voucher harus percent atau fixed.', 422);
+            return;
+        }
+        $value = isset($body['discount_value']) ? (float) $body['discount_value'] : 0;
+        if ($value <= 0 || ($type === 'percent' && $value > 90)) {
+            $this->api_response->error('validation_error', 'Nilai voucher tidak valid.', 422);
+            return;
+        }
+        $min_spend = isset($body['min_spend']) ? max(0.0, (float) $body['min_spend']) : 0.0;
+        $max_discount = NULL;
+        if ($type === 'percent' && isset($body['max_discount']) && $body['max_discount'] !== NULL && $body['max_discount'] !== '') {
+            $max_discount = (float) $body['max_discount'];
+            if ($max_discount <= 0) {
+                $max_discount = NULL;
+            }
+        }
+        $quota = isset($body['quota']) ? (int) $body['quota'] : 0;
+        if ($quota < 0) {
+            $quota = 0;
+        }
+        $duration = isset($body['duration_minutes']) ? (int) $body['duration_minutes'] : 60;
+        if ($duration < 1 || $duration > 1440) {
+            $duration = 60;
+        }
+        $provided_code = isset($body['code']) ? preg_replace('/[^A-Za-z0-9]/', '', (string) $body['code']) : '';
+        $base_code = strtoupper(substr((string) $provided_code, 0, 12));
+        if ($base_code === '') {
+            $base_code = 'LIVE' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+        }
+        $code = $base_code;
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            if ($this->db->where('live_id', (int) $live['live_id'])
+                ->where('code', $code)->count_all_results('sek_live_voucher') === 0) {
+                break;
+            }
+            $code = substr($base_code, 0, 10) . strtoupper(substr(bin2hex(random_bytes(2)), 0, 3));
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $ends = gmdate('Y-m-d H:i:s', time() + $duration * 60);
+        $this->db->insert('sek_live_voucher', array(
+            'live_id' => (int) $live['live_id'],
+            'code' => $code,
+            'discount_type' => $type,
+            'discount_value' => round($value, 2),
+            'min_spend' => round($min_spend, 2),
+            'max_discount' => $max_discount !== NULL ? round($max_discount, 2) : NULL,
+            'quota' => $quota,
+            'claimed_count' => 0,
+            'used_count' => 0,
+            'starts_at' => $now,
+            'ends_at' => $ends,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ));
+        $voucher_id = (int) $this->db->insert_id();
+        $row = $this->db->where('voucher_id', $voucher_id)->limit(1)
+            ->get('sek_live_voucher')->row_array();
+        $this->api_response->json(array(
+            'voucher' => $this->voucher_payload($row, (int) $this->api_auth->user_id()),
+        ), 201);
+    }
+
+    /** DELETE /live/{id}/voucher/{voucher_id} — host stops a voucher early. */
+    public function stop_voucher($live_id = 0, $voucher_id = 0)
+    {
+        if (!$this->require_method('DELETE') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat menghentikan voucher.', 403);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('voucher_id', (int) $voucher_id)
+            ->where('live_id', (int) $live['live_id'])
+            ->update('sek_live_voucher', array('ends_at' => $now, 'updated_at' => $now));
+        $this->api_response->ok(array('ended' => TRUE));
+    }
+
+    /** POST /live/{id}/voucher/{voucher_id}/claim — viewer claims a voucher. */
+    public function claim_voucher($live_id = 0, $voucher_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        $row = $this->db->where('voucher_id', (int) $voucher_id)
+            ->where('live_id', (int) $live['live_id'])->limit(1)
+            ->get('sek_live_voucher')->row_array();
+        if (!is_array($row)) {
+            $this->api_response->error('not_found', 'Voucher tidak ditemukan.', 404);
+            return;
+        }
+        $now = time();
+        $ends = !empty($row['ends_at']) ? strtotime((string) $row['ends_at']) : NULL;
+        if ($ends !== FALSE && $ends !== NULL && $ends <= $now) {
+            $this->api_response->error('unprocessable', 'Voucher sudah berakhir.', 422);
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $existing = $this->db->where('voucher_id', (int) $row['voucher_id'])
+            ->where('user_id', $user_id)->limit(1)
+            ->get('sek_live_voucher_claim')->row_array();
+        if (!is_array($existing)) {
+            $quota = (int) $row['quota'];
+            if ($quota > 0 && (int) $row['claimed_count'] >= $quota) {
+                $this->api_response->error('unprocessable', 'Kuota voucher habis.', 422);
+                return;
+            }
+            $this->db->insert('sek_live_voucher_claim', array(
+                'voucher_id' => (int) $row['voucher_id'],
+                'user_id' => $user_id,
+                'claimed_at' => gmdate('Y-m-d H:i:s'),
+            ));
+            $this->db->set('claimed_count', 'claimed_count + 1', FALSE)
+                ->set('updated_at', gmdate('Y-m-d H:i:s'))
+                ->where('voucher_id', (int) $row['voucher_id'])
+                ->update('sek_live_voucher');
+        }
+        $row = $this->db->where('voucher_id', (int) $row['voucher_id'])->limit(1)
+            ->get('sek_live_voucher')->row_array();
+        $this->api_response->ok(array(
+            'claimed' => TRUE,
+            'voucher' => $this->voucher_payload($row, $user_id),
+        ));
     }
 
     /** POST /live/{id}/comment — send a live comment. */

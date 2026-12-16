@@ -740,6 +740,18 @@ class Sek_orders extends Sek_api_base
         $provider_account = $this->sek_account_model->find($provider_id);
         $provider_timezone = is_array($provider_account) && !empty($provider_account['timezone'])
             ? (string) $provider_account['timezone'] : 'Asia/Jakarta';
+        $live_id = NULL;
+        if (isset($body['live_id']) && (int) $body['live_id'] > 0
+            && $this->db->table_exists('sek_live')) {
+            $candidate = (int) $body['live_id'];
+            $live = $this->db->where('live_id', $candidate)
+                ->where('status', 'live')->limit(1)->get('sek_live')->row_array();
+            if (is_array($live) && (int) $live['host_account_id'] === $provider_id) {
+                $live_id = $candidate;
+            }
+        }
+        $flash_purchases = array();
+        $voucher_id_to_use = NULL;
         foreach ($raw_items as $index => $raw) {
             $service_id = isset($raw['service_id']) ? (int) $raw['service_id'] : 0;
             $quantity = isset($raw['quantity']) ? (int) $raw['quantity'] : 1;
@@ -779,6 +791,29 @@ class Sek_orders extends Sek_api_base
                 ? round((float) $service['discount_price'], 2) : NULL;
             if ($discount !== NULL && $discount > 0 && $discount < $price) {
                 $price = $discount;
+            }
+            $flash_sale_id = NULL;
+            if ($live_id !== NULL) {
+                $flash = $this->active_flash_sale($live_id, $service_id);
+                if (is_array($flash)) {
+                    $limit = isset($flash['stock_limit']) && $flash['stock_limit'] !== NULL
+                        ? (int) $flash['stock_limit'] : NULL;
+                    $sold = (int) ($flash['sold_count'] ?? 0);
+                    $remaining = $limit !== NULL ? ($limit - $sold) : NULL;
+                    $flash_price = round((float) $flash['discount_price'], 2);
+                    if ($remaining !== NULL && $remaining <= 0) {
+                        // Flash quota exhausted: fall back to the regular price.
+                    } elseif ($remaining !== NULL && $quantity > $remaining) {
+                        $this->api_response->error('flash_stock_insufficient',
+                            'Stok flash sale ' . (string) $service['name'] . ' tidak mencukupi.', 422);
+                        return;
+                    } elseif ($flash_price > 0 && $flash_price < $price) {
+                        $price = $flash_price;
+                        $flash_sale_id = (int) $flash['flash_sale_id'];
+                        $flash_purchases[$flash_sale_id] =
+                            ($flash_purchases[$flash_sale_id] ?? 0) + $quantity;
+                    }
+                }
             }
             $option_ids = array();
             if (isset($raw['option_ids']) && is_array($raw['option_ids'])) {
@@ -824,6 +859,7 @@ class Sek_orders extends Sek_api_base
                 'subtotal' => round($price * $quantity, 2),
                 'options_text' => $option_names
                     ? mb_substr(implode(', ', $option_names), 0, 200) : NULL,
+                'flash_sale_id' => $flash_sale_id,
             );
             if ($index === 0) {
                 $currency = (string) $service['currency'];
@@ -834,7 +870,80 @@ class Sek_orders extends Sek_api_base
             return;
         }
 
+        $items_subtotal = 0.0;
+        foreach ($items as $item) {
+            $items_subtotal += (float) $item['subtotal'];
+        }
+        $voucher_discount = 0.0;
+        $voucher_code = NULL;
+        if (isset($body['voucher_code']) && trim((string) $body['voucher_code']) !== '') {
+            if ($live_id === NULL) {
+                $this->api_response->error('validation_error', 'Voucher hanya untuk order dari live.', 422);
+                return;
+            }
+            $code = strtoupper(trim((string) $body['voucher_code']));
+            $voucher = $this->db->where('live_id', $live_id)
+                ->where('code', $code)->limit(1)
+                ->get('sek_live_voucher')->row_array();
+            if (!is_array($voucher)) {
+                $this->api_response->error('validation_error', 'Kode voucher tidak valid.', 422);
+                return;
+            }
+            $vnow = time();
+            $vstarts = strtotime((string) $voucher['starts_at']);
+            $vends = !empty($voucher['ends_at']) ? strtotime((string) $voucher['ends_at']) : NULL;
+            if ($vstarts !== FALSE && $vstarts > $vnow) {
+                $this->api_response->error('unprocessable', 'Voucher belum berlaku.', 422);
+                return;
+            }
+            if ($vends !== FALSE && $vends !== NULL && $vends <= $vnow) {
+                $this->api_response->error('unprocessable', 'Voucher sudah berakhir.', 422);
+                return;
+            }
+            $claim = $this->db->where('voucher_id', (int) $voucher['voucher_id'])
+                ->where('user_id', (int) $this->api_auth->user_id())->limit(1)
+                ->get('sek_live_voucher_claim')->row_array();
+            if (!is_array($claim)) {
+                $this->api_response->error('unprocessable', 'Klaim voucher terlebih dahulu di live.', 422);
+                return;
+            }
+            if (!empty($claim['used_at'])) {
+                $this->api_response->error('unprocessable', 'Voucher sudah dipakai.', 422);
+                return;
+            }
+            $vquota = (int) $voucher['quota'];
+            if ($vquota > 0 && (int) $voucher['used_count'] >= $vquota) {
+                $this->api_response->error('unprocessable', 'Kuota voucher habis.', 422);
+                return;
+            }
+            $min_spend = (float) ($voucher['min_spend'] ?? 0);
+            if ($items_subtotal < $min_spend) {
+                $this->api_response->error('validation_error', 'Minimal belanja untuk voucher belum terpenuhi.', 422);
+                return;
+            }
+            if ((string) $voucher['discount_type'] === 'percent') {
+                $voucher_discount = $items_subtotal * ((float) $voucher['discount_value']) / 100.0;
+                $cap = isset($voucher['max_discount']) && $voucher['max_discount'] !== NULL
+                    ? (float) $voucher['max_discount'] : NULL;
+                if ($cap !== NULL && $cap > 0 && $voucher_discount > $cap) {
+                    $voucher_discount = $cap;
+                }
+            } else {
+                $voucher_discount = (float) $voucher['discount_value'];
+            }
+            $voucher_discount = round(min($items_subtotal, max(0.0, $voucher_discount)), 2);
+            $voucher_code = (string) $voucher['code'];
+            $voucher_id_to_use = (int) $voucher['voucher_id'];
+        }
+
         $data = array('currency' => $currency);
+        if ($voucher_discount > 0) {
+            $data['discount_total'] = $voucher_discount;
+            $data['voucher_code'] = $voucher_code;
+        }
+        if ($live_id !== NULL) {
+            $data['live_id'] = $live_id;
+        }
         $payment = isset($body['payment_method']) ? strtolower(trim((string) $body['payment_method'])) : 'cash';
         if (!in_array($payment, array('cash', 'transfer'), TRUE)) {
             $this->api_response->error('validation_error', 'payment_method harus cash atau transfer.', 422);
@@ -885,16 +994,6 @@ class Sek_orders extends Sek_api_base
             );
             $data['delivery_fee'] = $quote !== NULL ? (float) $quote['delivery_fee'] : 0;
         }
-        if (isset($body['live_id']) && (int) $body['live_id'] > 0) {
-            $live_id = (int) $body['live_id'];
-            if ($this->db->table_exists('sek_live')) {
-                $live = $this->db->where('live_id', $live_id)
-                    ->where('status', 'live')->limit(1)->get('sek_live')->row_array();
-                if (is_array($live) && (int) $live['host_account_id'] === $provider_id) {
-                    $data['live_id'] = $live_id;
-                }
-            }
-        }
         if (isset($body['scheduled_at']) && trim((string) $body['scheduled_at']) !== '') {
             $scheduled = $this->parse_utc((string) $body['scheduled_at']);
             if ($scheduled === NULL) {
@@ -915,6 +1014,22 @@ class Sek_orders extends Sek_api_base
         if ($order_id === NULL) {
             $this->api_response->error('server_error', 'Order gagal dibuat.', 500);
             return;
+        }
+        $now_after_order = gmdate('Y-m-d H:i:s');
+        foreach ($flash_purchases as $flash_id => $flash_qty) {
+            $this->db->set('sold_count', 'sold_count + ' . (int) $flash_qty, FALSE)
+                ->set('updated_at', $now_after_order)
+                ->where('flash_sale_id', (int) $flash_id)
+                ->update('sek_live_flash_sale');
+        }
+        if ($voucher_id_to_use !== NULL) {
+            $this->db->where('voucher_id', (int) $voucher_id_to_use)
+                ->where('user_id', (int) $this->api_auth->user_id())
+                ->update('sek_live_voucher_claim', array('used_at' => $now_after_order));
+            $this->db->set('used_count', 'used_count + 1', FALSE)
+                ->set('updated_at', $now_after_order)
+                ->where('voucher_id', (int) $voucher_id_to_use)
+                ->update('sek_live_voucher');
         }
         foreach ($items as $item) {
             $this->db->query(
@@ -1134,6 +1249,9 @@ class Sek_orders extends Sek_api_base
             'payment_method' => (string) $order['payment_method'],
             'payment_status' => (string) $order['payment_status'],
             'subtotal' => (float) $order['subtotal'],
+            'discount_total' => isset($order['discount_total']) ? (float) $order['discount_total'] : 0.0,
+            'voucher_code' => isset($order['voucher_code']) && $order['voucher_code'] !== NULL
+                ? (string) $order['voucher_code'] : NULL,
             'delivery_fee' => isset($order['delivery_fee']) ? (float) $order['delivery_fee'] : 0.0,
             'total' => (float) $order['total'],
             'currency' => (string) $order['currency'],
@@ -1179,6 +1297,21 @@ class Sek_orders extends Sek_api_base
             'completed_at' => $this->utc($order['completed_at']),
             'cancelled_at' => $this->utc($order['cancelled_at']),
         );
+    }
+
+    private function active_flash_sale($live_id, $service_id)
+    {
+        if (!$this->db->table_exists('sek_live_flash_sale')) {
+            return NULL;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $row = $this->db->where('live_id', (int) $live_id)
+            ->where('service_id', (int) $service_id)
+            ->where('starts_at <=', $now)
+            ->where('ends_at >', $now)
+            ->order_by('flash_sale_id', 'DESC')->limit(1)
+            ->get('sek_live_flash_sale')->row_array();
+        return is_array($row) ? $row : NULL;
     }
 
     private function parse_utc($value)

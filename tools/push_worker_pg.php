@@ -419,6 +419,68 @@ function expire_calls($db, $config)
     }
 }
 
+function process_scheduled_lives($db, $config)
+{
+    $rows = db_all($db,
+        "SELECT l.live_id, l.title, l.host_user_id, COALESCE(u.locale, 'id') AS locale "
+        . "FROM sek_live l LEFT JOIN sek_user u ON u.user_id = l.host_user_id "
+        . "WHERE l.status = 'scheduled' AND l.scheduled_at IS NOT NULL "
+        . "AND l.scheduled_at <= (now() AT TIME ZONE 'UTC') AND l.reminder_sent_at IS NULL "
+        . "ORDER BY l.scheduled_at ASC LIMIT 20");
+    foreach ($rows as $row) {
+        $liveId = (int) $row['live_id'];
+        $updated = db_exec($db,
+            "UPDATE sek_live SET reminder_sent_at = (now() AT TIME ZONE 'UTC'), "
+            . "updated_at = (now() AT TIME ZONE 'UTC') "
+            . "WHERE live_id = :id AND reminder_sent_at IS NULL",
+            array(':id' => $liveId));
+        if ($updated < 1) {
+            continue;
+        }
+        $userId = (int) $row['host_user_id'];
+        $title = (string) $row['title'];
+        $isId = strtolower(substr((string) $row['locale'], 0, 2)) === 'id';
+        $notifTitle = $isId ? 'Waktunya mulai live' : 'Time to go live';
+        $body = $isId
+            ? 'Jadwal live ' . $title . ' sudah tiba. Mulai siaran sekarang.'
+            : 'Scheduled live ' . $title . ' is due. Start broadcasting now.';
+        $data = json_encode(array(
+            'live_id' => $liveId,
+            'kind' => 'live_host_reminder',
+            'title' => $title,
+        ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $notificationId = (int) db_value($db,
+            "INSERT INTO sek_notification (user_id, type, title, body, data_json, created_at) "
+            . "VALUES (:user_id, 'live_reminder', :title, :body, :data, (now() AT TIME ZONE 'UTC')) RETURNING notification_id",
+            array(':user_id' => $userId, ':title' => $notifTitle, ':body' => $body, ':data' => $data));
+        $devices = db_all($db,
+            "SELECT device_id, push_token FROM sek_device WHERE user_id = :user_id "
+            . "AND revoked_at IS NULL AND push_token IS NOT NULL AND push_token <> ''",
+            array(':user_id' => $userId));
+        foreach ($devices as $device) {
+            db_exec($db,
+                "INSERT INTO sek_push_queue (notification_id, user_id, device_id, push_token, title, body, data_json, status, next_attempt_at, created_at) "
+                . "VALUES (:notification_id, :user_id, :device_id, :token, :title, :body, :data, 'pending', "
+                . "(now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))",
+                array(
+                    ':notification_id' => $notificationId,
+                    ':user_id' => $userId,
+                    ':device_id' => (int) $device['device_id'],
+                    ':token' => (string) $device['push_token'],
+                    ':title' => $notifTitle,
+                    ':body' => $body,
+                    ':data' => $data,
+                ));
+        }
+        publish_ws_user($config, $userId, 'notification.created', array(
+            'notification_id' => $notificationId,
+            'type' => 'live_reminder',
+            'title' => $notifTitle,
+        ));
+        log_line('scheduled live ' . $liveId . ' reminder sent to host ' . $userId);
+    }
+}
+
 $client = new FcmClient($config['credentials']);
 $lastNotice = 0;
 log_line('push worker (postgres) started (fcm=' . ($client->configured() ? 'configured' : 'not configured') . ')');
@@ -427,6 +489,7 @@ while (TRUE) {
     try {
         $db = db_connect($config);
         expire_calls($db, $config);
+        process_scheduled_lives($db, $config);
         $rows = db_all($db,
             "SELECT queue_id, notification_id, user_id, device_id, push_token, title, body, data_json, attempts "
             . "FROM sek_push_queue WHERE status = 'pending' AND next_attempt_at <= (now() AT TIME ZONE 'UTC') "
