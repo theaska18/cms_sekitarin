@@ -57,6 +57,7 @@ class Sek_live extends Sek_api_base
                 ? (int) $account['avatar_media_id'] : NULL,
             'verified' => $this->account_verified($account),
             'is_active' => $this->account_is_active($account),
+            'currency' => strtoupper((string) ($account['currency_code'] ?? 'IDR')),
         );
     }
 
@@ -117,6 +118,42 @@ class Sek_live extends Sek_api_base
         return (int) $this->db->count_all_results('sek_live_viewer');
     }
 
+    private function order_stats($live_id)
+    {
+        $row = $this->db->select('COUNT(*) AS order_count, COALESCE(SUM(total), 0) AS gmv', FALSE)
+            ->from('sek_order')
+            ->where('live_id', (int) $live_id)
+            ->where("status <> 'cancelled'", NULL, FALSE)
+            ->get()->row_array();
+        return array(
+            'order_count' => (int) ($row['order_count'] ?? 0),
+            'gmv' => (float) ($row['gmv'] ?? 0),
+        );
+    }
+
+    private function recent_orders($live_id)
+    {
+        $rows = $this->db->select('o.order_id, o.total, o.currency, o.created_at, a.display_name AS customer_name', FALSE)
+            ->from('sek_order o')
+            ->join('sek_account a', 'a.account_id = o.customer_account_id', 'left')
+            ->where('o.live_id', (int) $live_id)
+            ->where("o.status <> 'cancelled'", NULL, FALSE)
+            ->order_by('o.order_id', 'DESC')
+            ->limit(5)
+            ->get()->result_array();
+        $orders = array();
+        foreach ((array) $rows as $row) {
+            $orders[] = array(
+                'order_id' => (int) $row['order_id'],
+                'customer_name' => !empty($row['customer_name']) ? (string) $row['customer_name'] : NULL,
+                'total' => (float) $row['total'],
+                'currency' => strtoupper((string) ($row['currency'] ?? 'IDR')),
+                'created_at' => $this->utc($row['created_at']),
+            );
+        }
+        return $orders;
+    }
+
     private function comment_payload($row)
     {
         $account = !empty($row['account_id'])
@@ -152,16 +189,30 @@ class Sek_live extends Sek_api_base
             }
         }
         $hls_url = $this->hls_base() . $live['stream_key'] . '.m3u8';
+        $host = $this->host_payload((int) $live['host_account_id']);
+        $viewer_count = $live['status'] === 'live' ? $this->viewer_count($live) : 0;
+        $started_ts = strtotime((string) $live['started_at']);
+        $ended_ts = !empty($live['ended_at']) ? strtotime((string) $live['ended_at']) : time();
+        $duration = ($started_ts !== FALSE && $ended_ts !== FALSE)
+            ? max(0, (int) $ended_ts - (int) $started_ts) : 0;
+        $stats = $this->order_stats((int) $live['live_id']);
         $payload = array(
             'live_id' => (int) $live['live_id'],
             'title' => (string) $live['title'],
             'description' => isset($live['description']) ? $live['description'] : NULL,
             'status' => (string) $live['status'],
             'hls_url' => $hls_url,
-            'viewer_count' => $live['status'] === 'live' ? $this->viewer_count($live) : 0,
+            'viewer_count' => $viewer_count,
+            'peak_viewer_count' => max((int) ($live['peak_viewer_count'] ?? 0), $viewer_count),
+            'like_count' => (int) ($live['like_count'] ?? 0),
+            'duration_seconds' => $duration,
+            'order_count' => $stats['order_count'],
+            'gmv' => $stats['gmv'],
+            'currency' => strtoupper((string) (($host['currency'] ?? 'IDR'))),
+            'recent_orders' => $this->recent_orders((int) $live['live_id']),
             'started_at' => $this->utc($live['started_at']),
             'ended_at' => $this->utc($live['ended_at']),
-            'host' => $this->host_payload((int) $live['host_account_id']),
+            'host' => $host,
             'is_host' => $is_host,
             'products' => $products,
             'pinned_product' => $pinned,
@@ -320,6 +371,14 @@ class Sek_live extends Sek_api_base
             'account_id' => $this->viewer_account_id(),
             'last_seen_at' => $now,
         ), array('live_id', 'user_id'));
+        if ((string) $live['status'] === 'live') {
+            $current_viewers = $this->viewer_count($live);
+            if ($current_viewers > (int) ($live['peak_viewer_count'] ?? 0)) {
+                $this->db->where('live_id', (int) $live['live_id'])
+                    ->update('sek_live', array('peak_viewer_count' => $current_viewers));
+                $live['peak_viewer_count'] = $current_viewers;
+            }
+        }
         $since_id = (int) $this->input->get('since_id', TRUE);
         $this->api_response->ok(array('live' => $this->payload($live, TRUE, $since_id)));
     }
@@ -445,6 +504,13 @@ class Sek_live extends Sek_api_base
             return;
         }
         $service_id = isset($body['service_id']) ? (int) $body['service_id'] : 0;
+        if ($service_id === 0) {
+            $this->db->where('live_id', (int) $live['live_id'])
+                ->update('sek_live_product', array('pinned' => 0));
+            $fresh = $this->find_live((int) $live['live_id']);
+            $this->api_response->ok(array('live' => $this->payload($fresh, FALSE, 0)));
+            return;
+        }
         $service = $this->sek_order_model->find_service($service_id);
         if (!is_array($service) || (int) $service['account_id'] !== (int) $live['host_account_id']) {
             $this->api_response->error('validation_error', 'Produk tidak valid untuk live ini.', 422);
@@ -470,6 +536,65 @@ class Sek_live extends Sek_api_base
             ->where('service_id', $service_id)
             ->update('sek_live_product', array('pinned' => 1));
         $this->api_response->ok(array('live' => $this->payload($live, FALSE, 0)));
+    }
+
+    /** POST /live/{id}/like — viewers send a like heart. */
+    public function like($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if ((string) $live['status'] !== 'live') {
+            $this->api_response->error('unprocessable', 'Live sudah berakhir.', 422);
+            return;
+        }
+        if (!$this->api_auth->rate_limit('live_like|' . $this->api_auth->user_id(), 120, 60, 20)) {
+            $this->api_response->error('rate_limited', 'Terlalu cepat mengirim suka.', 429);
+            return;
+        }
+        $this->db->set('like_count', 'like_count + 1', FALSE)
+            ->where('live_id', (int) $live['live_id'])
+            ->update('sek_live');
+        $row = $this->db->select('like_count')->where('live_id', (int) $live['live_id'])
+            ->get('sek_live')->row_array();
+        $this->api_response->ok(array('like_count' => (int) ($row['like_count'] ?? 0)));
+    }
+
+    /** POST /live/{id}/comment/{comment_id}/delete — host removes a comment. */
+    public function delete_comment($live_id = 0, $comment_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $role = $this->sek_account_model->member_role((int) $live['host_account_id'], $user_id);
+        if ($user_id !== (int) $live['host_user_id']
+            && !in_array($role, array('owner', 'manager'), TRUE)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat menghapus komentar.', 403);
+            return;
+        }
+        $row = $this->db->where('comment_id', (int) $comment_id)
+            ->where('live_id', (int) $live['live_id'])->limit(1)
+            ->get('sek_live_comment')->row_array();
+        if (!is_array($row)) {
+            $this->api_response->error('not_found', 'Komentar tidak ditemukan.', 404);
+            return;
+        }
+        if (empty($row['deleted_at'])) {
+            $this->db->where('comment_id', (int) $comment_id)
+                ->update('sek_live_comment', array('deleted_at' => gmdate('Y-m-d H:i:s')));
+        }
+        $this->api_response->ok(array('deleted' => TRUE));
     }
 
     /** POST /live/{id}/end — host ends the live. */

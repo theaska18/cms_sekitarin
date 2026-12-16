@@ -992,6 +992,17 @@ kembalikan permission cache/log ke `www-data`.
   `webrtcAdditionalHosts` diisi IP publik `103.119.63.137`. HLS lama di
   `project/webcasting` tetap tersedia untuk aplikasi webcasting.
 
+- **Live engagement & moderasi**: migrasi
+  `20261216020000_sekitar_live_engagement.sql` menambah
+  `sek_live.peak_viewer_count` dan `sek_live.like_count` serta index
+  `sek_order.live_id`. Payload live kini menyertakan `peak_viewer_count`,
+  `like_count`, `duration_seconds`, `order_count`, `gmv`, `currency`, dan
+  `recent_orders` (5 order terakhir dari live). Endpoint baru:
+  `POST /live/{id}/like`, `POST /live/{id}/comment/{comment_id}/delete`
+  (host/manager saja, soft delete), dan `POST /live/{id}/pin` dengan
+  `service_id: 0` untuk melepas sematan. `GET /live/{id}` memperbarui
+  `peak_viewer_count` bila jumlah penonton naik.
+
 - Modul CMS produksi: `Admin_property`, `Admin_user`, `Admin_tenant`,
   `Admin_role`, `Admin_parameter`, dan `Admin_employee` tidak lagi dibatasi
   `ENVIRONMENT === 'development'`; data dan form tersedia di produksi selama
