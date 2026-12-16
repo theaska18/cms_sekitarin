@@ -1,0 +1,73 @@
+# MediaMTX configuration for ByDerr / Sekitar Live Shopping.
+# RTMP ingest from the mobile host, WebRTC (WHEP) playback for viewers.
+# The WHEP signaling endpoint is proxied through the API container, while the
+# media itself runs over UDP/ICE on the public host address below.
+
+logLevel: info
+logDestinations: [stdout]
+logStructured: false
+
+readTimeout: 10s
+writeTimeout: 10s
+
+# RTMP ingest, local RTSP transcode bridge (AAC -> Opus) and WebRTC playback.
+# RTSP is only reachable inside the container network.
+rtsp: true
+rtspTransports: [tcp]
+rtspEncryption: "no"
+rtspAddress: :8554
+srt: false
+moq: false
+api: false
+metrics: false
+pprof: false
+playback: false
+hls: false
+
+rtmp: true
+rtmpEncryption: "no"
+rtmpAddress: :1936
+
+webrtc: true
+webrtcAddress: :8889
+webrtcEncryption: false
+webrtcAllowOrigins: ["*"]
+webrtcTrustedProxies: []
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: ""
+webrtcIPsFromInterfaces: false
+webrtcAdditionalHosts:
+  - 103.119.63.137
+webrtcICEServers2: []
+webrtcSTUNGatherTimeout: 5s
+webrtcHandshakeTimeout: 10s
+webrtcTrackGatherTimeout: 2s
+
+authMethod: internal
+authInternalUsers:
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: publish
+      - action: read
+  - user: any
+    pass:
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: api
+      - action: metrics
+      - action: pprof
+
+paths:
+  # Live hosts publish to /<32-hex stream key>. The hook republishes the
+  # stream to /rtc/<key> with Opus audio (WebRTC does not support AAC).
+  "~^[0-9a-f]{32}$":
+    source: publisher
+    runOnAvailable: >
+      ffmpeg -hide_banner -loglevel warning
+      -i rtmp://localhost:1936/$MTX_PATH
+      -c:v copy -c:a libopus -ar 48000 -ac 2 -b:a 64k
+      -f rtsp -rtsp_transport tcp rtsp://localhost:8554/rtc/$MTX_PATH
+    runOnAvailableRestart: yes
+  all_others:

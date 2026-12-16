@@ -973,19 +973,24 @@ kembalikan permission cache/log ke `www-data`.
   (`Sek_orders::expire_pending_orders`): status `cancelled`, event “Tidak
   dikonfirmasi dalam 3 menit.”, stok dikembalikan, dan notifikasi ke pemesan.
 
-- **Live shopping MVP** (tanpa Jitsi): `Sek_live` (`/api/v1/live`,
-  `/live/{id}`, `/live/{id}/comment|pin|end`) + tabel `sek_live`,
+- **Live shopping WebRTC (delay ~1–2 detik)**: `Sek_live` (`/api/v1/live`,
+  `/live/{id}`, `/live/{id}/comment|pin|end|whep`) + tabel `sek_live`,
   `sek_live_product`, `sek_live_comment`, `sek_live_viewer` (migrasi
   `20261215070000_sekitar_live_shopping.sql`) dan kolom `sek_order.live_id`
   untuk atribusi order dari live. Host akun bisnis mempublikasikan RTMP ke
-  server `webcasting_rtmp` (`rtmp://live.ckamal.com:1935/stream/<stream_key>`;
-  URL dapat diatur lewat env `SEK_LIVE_RTMP_URL`), penonton memutar HLS
-  `https://live.ckamal.com/live/<stream_key>.m3u8` (env `SEK_LIVE_HLS_URL`).
-  Server RTMP/HLS di `project/webcasting` diperbaiki: HLS langsung ditulis ke
-  `/mnt/hls` dari application `stream` (tanpa transcode ffmpeg yang gagal
-  karena `libfdk_aac`), folder dibuat writable di compose; `/live/<key>.m3u8`
-  dan `/hls/<key>.m3u8` tersedia. Port TCP 1935 perlu dibuka/di-tunnel agar
-  aplikasi host bisa publish dari luar.
+  MediaMTX (`rtmp://103.119.63.137:1936/<stream_key>`; env
+  `SEK_LIVE_RTMP_URL`). Service `mediamtx` (`bluenviron/mediamtx:1-ffmpeg`,
+  konfigurasi `docker/mediamtx.yml`) berjalan di compose sebagai berikut:
+  RTMP ingest di port **1936**, RTSP internal di **8554**, WebRTC/WHEP HTTP di
+  **8889** (hanya internal) dan UDP ICE di **8189**. Hook
+  `runOnAvailable` menyalin H.264 dan mentranscode audio AAC→Opus ke path
+  internal `/rtc/<stream_key>` (WebRTC tidak mendukung AAC). Penonton memutar
+  lewat `POST /api/v1/live/{id}/whep` (diproxy ke
+  `http://mediamtx:8889/rtc/<stream_key>/whep`, env `SEK_LIVE_WHEP_URL`)
+  memakai WebRTC; `hls_url` lama tetap dikirim di payload sebagai cadangan.
+  Router meneruskan TCP **1936** dan UDP **8189** ke `192.168.1.2`; host
+  `webrtcAdditionalHosts` diisi IP publik `103.119.63.137`. HLS lama di
+  `project/webcasting` tetap tersedia untuk aplikasi webcasting.
 
 - Modul CMS produksi: `Admin_property`, `Admin_user`, `Admin_tenant`,
   `Admin_role`, `Admin_parameter`, dan `Admin_employee` tidak lagi dibatasi

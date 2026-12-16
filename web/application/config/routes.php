@@ -141,6 +141,7 @@ $route['api/v1/broadcast/(:num)/payment'] = 'api/v1/sek_broadcast/payment/$1';
 $route['api/v1/broadcast/(:num)'] = 'api/v1/sek_broadcast/show/$1';
 $route['api/v1/broadcast'] = 'api/v1/sek_broadcast/create';
 $route['api/v1/orders/delivery-estimate'] = 'api/v1/sek_orders/delivery_estimate';
+$route['api/v1/live/(:num)/whep'] = 'api/v1/sek_live/whep/$1';
 $route['api/v1/live/(:num)/comment'] = 'api/v1/sek_live/comment/$1';
 $route['api/v1/live/(:num)/pin'] = 'api/v1/sek_live/pin/$1';
 $route['api/v1/live/(:num)/end'] = 'api/v1/sek_live/end/$1';

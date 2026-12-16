@@ -133,8 +133,9 @@ services:
       SEKITAR_WS_PUBLISH_URL: http://sekitar-ws:8090/publish
       SEKITAR_WS_SECRET: ${SEKITAR_WS_SECRET:?Set SEKITAR_WS_SECRET in .env}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://byderr.com}
-      SEK_LIVE_RTMP_URL: ${SEK_LIVE_RTMP_URL:-rtmp://103.119.63.137:1935/stream/}
+      SEK_LIVE_RTMP_URL: ${SEK_LIVE_RTMP_URL:-rtmp://103.119.63.137:1936/}
       SEK_LIVE_HLS_URL: ${SEK_LIVE_HLS_URL:-https://live.ckamal.com/live/}
+      SEK_LIVE_WHEP_URL: ${SEK_LIVE_WHEP_URL:-http://mediamtx:8889/rtc/}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
@@ -163,6 +164,16 @@ services:
       - app_logs_pg:/var/www/html/application/logs
       - ./docker/php/security.ini:/usr/local/etc/php/conf.d/zz-security.ini:ro
       - ./docker/apache/mpm_prefork.conf:/etc/apache2/mods-available/mpm_prefork.conf:ro
+
+  mediamtx:
+    image: bluenviron/mediamtx:1-ffmpeg
+    container_name: cms_sekitarin_mediamtx
+    restart: unless-stopped
+    ports:
+      - "1936:1936"
+      - "8189:8189/udp"
+    volumes:
+      - ./docker/mediamtx.yml:/mediamtx.yml:ro
 
   cms-pg:
     image: postgis/postgis:16-3.4

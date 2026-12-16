@@ -26,6 +26,15 @@ class Sek_live extends Sek_api_base
         return substr($value, -1) === '/' ? $value : $value . '/';
     }
 
+    private function whep_base()
+    {
+        $value = trim((string) getenv('SEK_LIVE_WHEP_URL'));
+        if ($value === '') {
+            $value = 'http://mediamtx:8889/rtc/';
+        }
+        return substr($value, -1) === '/' ? $value : $value . '/';
+    }
+
     private function find_live($live_id)
     {
         $row = $this->db->where('live_id', (int) $live_id)->limit(1)
@@ -313,6 +322,58 @@ class Sek_live extends Sek_api_base
         ), array('live_id', 'user_id'));
         $since_id = (int) $this->input->get('since_id', TRUE);
         $this->api_response->ok(array('live' => $this->payload($live, TRUE, $since_id)));
+    }
+
+    /** POST /live/{id}/whep — proxy a WebRTC WHEP offer to MediaMTX. */
+    public function whep($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if ((string) $live['status'] !== 'live') {
+            $this->api_response->error('unprocessable', 'Live sudah berakhir.', 422);
+            return;
+        }
+        $offer = (string) $this->input->raw_input_stream;
+        if (trim($offer) === '') {
+            $this->api_response->error('validation_error', 'Penawaran media kosong.', 422);
+            return;
+        }
+        $url = $this->whep_base() . $live['stream_key'] . '/whep';
+        $ch = curl_init($url);
+        curl_setopt_array($ch, array(
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $offer,
+            CURLOPT_HTTPHEADER => array(
+                'Content-Type: application/sdp',
+                'Accept: application/sdp',
+            ),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_HEADER => false,
+        ));
+        $answer = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $errno = curl_errno($ch);
+        curl_close($ch);
+        if ($errno !== 0 || $answer === false) {
+            $this->api_response->error('live_unavailable', 'Server live tidak dapat dihubungi.', 503);
+            return;
+        }
+        if ($status < 200 || $status >= 300) {
+            $this->api_response->error('live_unavailable', 'Siaran belum siap diputar.', 502);
+            return;
+        }
+        $this->output->set_status_header(201);
+        $this->output->set_header('Content-Type: application/sdp');
+        $this->output->set_header('Cache-Control: no-store');
+        $this->output->set_output((string) $answer);
     }
 
     /** POST /live/{id}/comment — send a live comment. */
