@@ -1267,6 +1267,14 @@ class Sek_orders extends Sek_api_base
             'code' => (string) $order['code'],
             'status' => (string) $order['status'],
             'type' => (string) $order['type'],
+            'payment_method' => (string) $order['payment_method'],
+            'payment_status' => (string) $order['payment_status'],
+            'total' => (float) $order['total'],
+            'currency' => (string) $order['currency'],
+            'customer_user_id' => (int) $order['customer_user_id'],
+            'provider_name' => isset($order['provider_name']) ? (string) $order['provider_name'] : '',
+            'rating' => isset($order['rating']) && $order['rating'] !== NULL
+                ? (int) $order['rating'] : NULL,
         );
         $users = array((int) $order['customer_user_id']);
         foreach ($this->sek_account_model->members((int) $order['provider_account_id']) as $member) {
@@ -1391,6 +1399,11 @@ class Sek_orders extends Sek_api_base
             'payment_method' => (string) $order['payment_method'],
             'payment_status' => (string) $order['payment_status'],
             'paid_at' => isset($order['paid_at']) ? $this->utc($order['paid_at']) : NULL,
+            'rating' => isset($order['rating']) && $order['rating'] !== NULL
+                ? (int) $order['rating'] : NULL,
+            'rating_body' => isset($order['rating_body']) && $order['rating_body'] !== NULL
+                ? (string) $order['rating_body'] : NULL,
+            'rated_at' => isset($order['rated_at']) ? $this->utc($order['rated_at']) : NULL,
             'subtotal' => (float) $order['subtotal'],
             'discount_total' => isset($order['discount_total']) ? (float) $order['discount_total'] : 0.0,
             'voucher_code' => isset($order['voucher_code']) && $order['voucher_code'] !== NULL
@@ -1443,6 +1456,82 @@ class Sek_orders extends Sek_api_base
             'completed_at' => $this->utc($order['completed_at']),
             'cancelled_at' => $this->utc($order['cancelled_at']),
         );
+    }
+
+    /** POST /orders/{id}/rate — customer rates the provider after completion. */
+    public function rate($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->sek_order_model->find_order((int) $order_id);
+        if (!is_array($order)) {
+            $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
+            return;
+        }
+        if ((int) $order['customer_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat menilai.', 403);
+            return;
+        }
+        if ((string) $order['status'] !== 'completed') {
+            $this->api_response->error('unprocessable', 'Order belum selesai.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $rating = (int) ($body['rating'] ?? 0);
+        if ($rating < 1 || $rating > 5) {
+            $this->api_response->error('validation_error', 'Rating harus 1–5.', 422);
+            return;
+        }
+        $text = isset($body['body']) ? trim((string) $body['body']) : '';
+        if (mb_strlen($text) > 500) {
+            $this->api_response->error('validation_error', 'Ulasan maksimal 500 karakter.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('order_id', (int) $order_id)->update('sek_order', array(
+            'rating' => $rating,
+            'rating_body' => $text === '' ? NULL : $text,
+            'rated_at' => $now,
+            'updated_at' => $now,
+        ));
+        // Mirror into account reviews so it counts in the provider profile
+        // rating, like chat-order/driver ratings. A high negative order key
+        // keeps marketplace ids from colliding with chat orders (positive)
+        // and broadcast jobs (negative job id).
+        $provider = $this->sek_account_model->find((int) $order['provider_account_id']);
+        if (is_array($provider) && (string) $provider['type_code'] !== 'personal') {
+            $review_order_id = -(2000000000 + (int) $order_id);
+            $this->load->model('sek_review_model');
+            $existing = $this->sek_review_model->mine(
+                (int) $provider['account_id'],
+                (int) $this->api_auth->user_id(),
+                $review_order_id
+            );
+            if (is_array($existing)) {
+                $this->db->where('review_id', (int) $existing['review_id'])->update('sek_review', array(
+                    'rating' => $rating,
+                    'body' => $text === '' ? NULL : $text,
+                    'updated_at' => $now,
+                ));
+            } else {
+                $this->db->insert('sek_review', array(
+                    'account_id' => (int) $provider['account_id'],
+                    'user_id' => (int) $this->api_auth->user_id(),
+                    'order_id' => $review_order_id,
+                    'rating' => $rating,
+                    'body' => $text === '' ? NULL : $text,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ));
+            }
+        }
+        $fresh = $this->sek_order_model->find_order((int) $order_id);
+        $this->publish_order($fresh);
+        $this->api_response->ok(array('order' => $this->order_payload($fresh)));
     }
 
     private function active_flash_sale($live_id, $service_id)

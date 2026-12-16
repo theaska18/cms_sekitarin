@@ -188,6 +188,7 @@ $route['api/v1/orders/(:num)/deliver'] = 'api/v1/sek_orders/deliver/$1';
 $route['api/v1/orders/(:num)/complete'] = 'api/v1/sek_orders/complete/$1';
 $route['api/v1/orders/(:num)/cancel'] = 'api/v1/sek_orders/cancel/$1';
 $route['api/v1/orders/(:num)/payment'] = 'api/v1/sek_orders/payment/$1';
+$route['api/v1/orders/(:num)/rate'] = 'api/v1/sek_orders/rate/$1';
 $route['api/v1/orders/(:num)/pay'] = 'api/v1/sek_payments/order_pay/$1';
 $route['api/v1/orders/(:num)'] = 'api/v1/sek_orders/show/$1';
 $route['api/v1/orders'] = 'api/v1/sek_orders/index';
