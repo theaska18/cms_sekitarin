@@ -179,17 +179,23 @@ class Sek_payments extends Sek_api_base
             $this->api_response->error('not_configured', 'Duitku merchant code/API key belum diatur.', 503);
             return;
         }
-        $existing = $this->sek_payment_model->for_order((int) $order_id);
-        if (is_array($existing) && (string) $existing['status'] === 'pending'
-            && !empty($existing['payment_url'])) {
-            $this->api_response->ok(array('payment' => $this->payment_payload($existing)));
-            return;
-        }
-
         $body = $this->body();
         $channel = is_array($body) && !empty($body['channel']) ? strtoupper(trim((string) $body['channel'])) : 'DA';
         if (!preg_match('/^[A-Z0-9]{2}$/', $channel)) {
             $channel = 'DA';
+        }
+        $existing = $this->sek_payment_model->for_order((int) $order_id);
+        if (is_array($existing) && (string) $existing['status'] === 'pending') {
+            if ($this->payment_expired($existing)) {
+                $this->sek_payment_model->set_status((int) $existing['payment_id'], 'expired');
+            } elseif (strtoupper((string) $existing['channel']) === $channel
+                && $this->payment_has_details($existing)) {
+                $this->api_response->ok(array('payment' => $this->payment_payload($existing)));
+                return;
+            } else {
+                // Different channel requested: retire the old pending intent.
+                $this->sek_payment_model->set_status((int) $existing['payment_id'], 'cancelled');
+            }
         }
         $device = $this->api_auth->device();
         $email = '';
@@ -303,16 +309,22 @@ class Sek_payments extends Sek_api_base
             $this->api_response->error('not_configured', 'Duitku merchant code/API key belum diatur.', 503);
             return;
         }
-        $existing = $this->sek_payment_model->for_job((int) $job_id);
-        if (is_array($existing) && (string) $existing['status'] === 'pending'
-            && !empty($existing['payment_url'])) {
-            $this->api_response->ok(array('payment' => $this->payment_payload($existing)));
-            return;
-        }
         $body = $this->body();
         $channel = is_array($body) && !empty($body['channel']) ? strtoupper(trim((string) $body['channel'])) : 'DA';
         if (!preg_match('/^[A-Z0-9]{2}$/', $channel)) {
             $channel = 'DA';
+        }
+        $existing = $this->sek_payment_model->for_job((int) $job_id);
+        if (is_array($existing) && (string) $existing['status'] === 'pending') {
+            if ($this->payment_expired($existing)) {
+                $this->sek_payment_model->set_status((int) $existing['payment_id'], 'expired');
+            } elseif (strtoupper((string) $existing['channel']) === $channel
+                && $this->payment_has_details($existing)) {
+                $this->api_response->ok(array('payment' => $this->payment_payload($existing)));
+                return;
+            } else {
+                $this->sek_payment_model->set_status((int) $existing['payment_id'], 'cancelled');
+            }
         }
         $user = $this->sek_user_model->find((int) $this->api_auth->user_id());
         $email = '';
@@ -362,6 +374,126 @@ class Sek_payments extends Sek_api_base
         ));
         $payment = $this->sek_payment_model->find($payment_id);
         $this->api_response->json(array('payment' => $this->payment_payload($payment)), 201);
+    }
+
+    /** Latest active payment for a chat order (pending or paid). */
+    public function for_order($order_id = 0)
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->db->where('order_id', (int) $order_id)->limit(1)
+            ->get('sek_chat_order')->row_array();
+        if (!is_array($order)) {
+            $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
+            return;
+        }
+        if ((int) $order['requester_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Tidak berhak melihat pembayaran ini.', 403);
+            return;
+        }
+        $payment = $this->sek_payment_model->for_order((int) $order_id);
+        $this->api_response->ok(array('payment' => $this->active_payment_payload($payment)));
+    }
+
+    /** Latest active payment for a broadcast job (pending or paid). */
+    public function for_job($job_id = 0)
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $job = $this->db->where('job_id', (int) $job_id)->limit(1)
+            ->get('sek_broadcast_job')->row_array();
+        if (!is_array($job)) {
+            $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
+            return;
+        }
+        if ((int) $job['requester_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Tidak berhak melihat pembayaran ini.', 403);
+            return;
+        }
+        $payment = $this->sek_payment_model->for_job((int) $job_id);
+        $this->api_response->ok(array('payment' => $this->active_payment_payload($payment)));
+    }
+
+    /** Requester cancels a pending payment intent before switching method. */
+    public function cancel($payment_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $payment = $this->sek_payment_model->find((int) $payment_id);
+        if (!is_array($payment)) {
+            $this->api_response->error('not_found', 'Pembayaran tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->owns_payment($payment)) {
+            $this->api_response->error('forbidden', 'Tidak berhak mengubah pembayaran ini.', 403);
+            return;
+        }
+        $status = (string) $payment['status'];
+        if ($status === 'paid') {
+            $this->api_response->error('conflict', 'Pembayaran sudah diterima.', 409);
+            return;
+        }
+        if ($status === 'pending') {
+            $this->sek_payment_model->set_status((int) $payment['payment_id'], 'cancelled');
+            $payment = $this->sek_payment_model->find((int) $payment['payment_id']);
+        }
+        $this->api_response->ok(array('payment' => $this->payment_payload($payment)));
+    }
+
+    private function owns_payment(array $payment)
+    {
+        $user_id = (int) $this->api_auth->user_id();
+        $job_id = (int) ($payment['job_id'] ?? 0);
+        if ($job_id > 0) {
+            $job = $this->db->where('job_id', $job_id)->limit(1)
+                ->get('sek_broadcast_job')->row_array();
+            return is_array($job) && (int) $job['requester_user_id'] === $user_id;
+        }
+        $order_id = (int) ($payment['order_id'] ?? 0);
+        if ($order_id <= 0) {
+            return false;
+        }
+        $order = $this->db->where('order_id', $order_id)->limit(1)
+            ->get('sek_chat_order')->row_array();
+        return is_array($order) && (int) $order['requester_user_id'] === $user_id;
+    }
+
+    private function payment_expired(array $payment)
+    {
+        $expires_at = trim((string) ($payment['expires_at'] ?? ''));
+        if ($expires_at === '') {
+            return false;
+        }
+        $ts = strtotime($expires_at . ' UTC');
+        return $ts !== false && $ts <= time();
+    }
+
+    private function payment_has_details(array $payment)
+    {
+        return !empty($payment['payment_url'])
+            || trim((string) ($payment['va_number'] ?? '')) !== ''
+            || trim((string) ($payment['qr_string'] ?? '')) !== '';
+    }
+
+    /** Pending (non-expired) or paid payments only; others mean "show picker". */
+    private function active_payment_payload($payment)
+    {
+        if (!is_array($payment)) {
+            return NULL;
+        }
+        $status = (string) ($payment['status'] ?? '');
+        if ($status === 'pending' && $this->payment_expired($payment)) {
+            $this->sek_payment_model->set_status((int) $payment['payment_id'], 'expired');
+            $payment = $this->sek_payment_model->find((int) $payment['payment_id']);
+            $status = (string) ($payment['status'] ?? '');
+        }
+        if (!in_array($status, array('pending', 'paid'), TRUE)) {
+            return NULL;
+        }
+        return $this->payment_payload($payment);
     }
 
     public function show($payment_id = 0)
