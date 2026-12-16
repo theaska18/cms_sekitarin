@@ -840,7 +840,7 @@ class Sek_account_model extends CI_Model
         return $ids;
     }
 
-    public function followers_for($account_id, $limit = 50)
+    public function followers_for($account_id, $limit = 50, $offset = 0)
     {
         return $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, u.identity_status, f.created_at AS followed_at')
             ->from('sek_follow f')
@@ -851,10 +851,11 @@ class Sek_account_model extends CI_Model
             ->where('a.status', 'active')
             ->order_by('f.created_at', 'DESC')
             ->limit(max(1, min(101, (int) $limit + 1)))
+            ->offset(max(0, (int) $offset))
             ->get()->result_array();
     }
 
-    public function following_for($account_id, $limit = 50)
+    public function following_for($account_id, $limit = 50, $offset = 0)
     {
         return $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, u.identity_status, f.created_at AS followed_at')
             ->from('sek_follow f')
@@ -865,6 +866,7 @@ class Sek_account_model extends CI_Model
             ->where('a.status', 'active')
             ->order_by('f.created_at', 'DESC')
             ->limit(max(1, min(101, (int) $limit + 1)))
+            ->offset(max(0, (int) $offset))
             ->get()->result_array();
     }
 }

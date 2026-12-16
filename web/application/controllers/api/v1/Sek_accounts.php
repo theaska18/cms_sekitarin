@@ -156,13 +156,16 @@ class Sek_accounts extends Sek_api_base
         }
         $limit = (int) $this->input->get('limit', TRUE);
         $limit = $limit > 0 ? min(100, $limit) : 50;
+        $offset = (int) $this->input->get('offset', TRUE);
+        $offset = $offset > 0 ? $offset : 0;
         $rows = $type === 'followers'
-            ? $this->sek_account_model->followers_for($account_id, $limit)
-            : $this->sek_account_model->following_for($account_id, $limit);
+            ? $this->sek_account_model->followers_for($account_id, $limit, $offset)
+            : $this->sek_account_model->following_for($account_id, $limit, $offset);
         $has_more = count($rows) > $limit;
         if ($has_more) {
             $rows = array_slice($rows, 0, $limit);
         }
+        $next_offset = $offset + count($rows);
         $user_id = (int) $this->api_auth->user_id();
         $viewer_account = $this->viewer_account_id();
         $viewer_following = $viewer_account !== NULL
@@ -193,6 +196,7 @@ class Sek_accounts extends Sek_api_base
         $this->api_response->ok(array(
             'data' => $data,
             'has_more' => $has_more,
+            'next_offset' => $next_offset,
         ));
     }
 

@@ -1101,4 +1101,4 @@ kembalikan permission cache/log ke `www-data`.
   akun yang diikuti pengguna (`feed_source='following'`, visibilitas
   `public`/`nearby`) di samping kontak dan radius 2 km. `GET /live` menerima
   `lat`/`lng` untuk menghitung `distance_m` (radius 2 km) dan payload live
-  menyertakan `is_following`; live `contacts` juga terlihat oleh pengikut host. Daftar pengikut/mengikuti tersedia lewat `GET /accounts/{id}/followers` dan `GET /accounts/{id}/following` (limit 100, `has_more`).
+  menyertakan `is_following`; live `contacts` juga terlihat oleh pengikut host. Daftar pengikut/mengikuti tersedia lewat `GET /accounts/{id}/followers` dan `GET /accounts/{id}/following` (`limit` maks 100, `offset`, `has_more`, `next_offset` untuk pagination).

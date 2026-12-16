@@ -25,6 +25,8 @@ class FollowContractTest(unittest.TestCase):
         self.assertIn('public function following(', accounts)
         self.assertIn('accounts/(:num)/followers', routes)
         self.assertIn('accounts/(:num)/following', routes)
+        self.assertIn('next_offset', accounts)
+        self.assertIn('offset', accounts)
 
     def test_feed_and_live_include_following(self):
         posts = (ROOT / 'web/application/controllers/api/v1/Sek_posts.php').read_text(encoding='utf-8')
