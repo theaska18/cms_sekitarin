@@ -283,6 +283,7 @@ class Sek_posts extends Sek_api_base
         $this->api_response->ok(array(
             'data' => $this->post_payloads($rows),
             'has_more' => $has_more,
+            'total' => $this->sek_post_model->profile_post_count((int) $account_id),
         ));
     }
 

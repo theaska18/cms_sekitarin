@@ -155,6 +155,16 @@ class Sek_post_model extends CI_Model
             ->result_array();
     }
 
+    public function profile_post_count($account_id)
+    {
+        return (int) $this->db->from('sek_post p')
+            ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
+            ->where('p.status', 'active')
+            ->where('p.account_id', (int) $account_id)
+            ->where('a.status', 'active')
+            ->count_all_results();
+    }
+
     public function profile_posts($account_id, $before_id, $limit)
     {
         $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
