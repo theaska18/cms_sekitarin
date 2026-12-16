@@ -645,6 +645,28 @@ class Sek_live extends Sek_api_base
             }
             $distances = $this->sek_account_model->nearby_account_distances($lat, $lng, 2000, 500);
         }
+        $host_account_id = (int) $this->input->get('host_account_id', TRUE);
+        if ($host_account_id > 0) {
+            $viewer_account_id = $this->viewer_account_id();
+            if ($viewer_account_id !== NULL
+                && $this->sek_account_model->blocked_between($viewer_account_id, $host_account_id)) {
+                $this->api_response->ok(array('data' => array(), 'upcoming' => array()));
+                return;
+            }
+            $host_rows = $this->db->where('status', 'live')
+                ->where('host_account_id', $host_account_id)
+                ->order_by('started_at', 'DESC')->limit(1)
+                ->get('sek_live')->result_array();
+            $host_data = array();
+            foreach ((array) $host_rows as $row) {
+                if (!$this->live_visible($row)) {
+                    continue;
+                }
+                $host_data[] = $this->payload($row, FALSE, 0);
+            }
+            $this->api_response->ok(array('data' => $host_data, 'upcoming' => array()));
+            return;
+        }
         $audience = $this->live_audience_account_ids($distances);
         $rows = array();
         if ($audience) {
