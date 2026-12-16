@@ -9,6 +9,7 @@ class Sek_live extends Sek_api_base
     const VIEWER_WINDOW_SECONDS = 20;
 
     private $viewer_following_ids = NULL;
+    private $viewer_contact_ids = NULL;
 
     private function rtmp_base()
     {
@@ -69,29 +70,22 @@ class Sek_live extends Sek_api_base
         return in_array($role, array('owner', 'manager'), TRUE);
     }
 
-    private function is_contact_between($viewer_user_id, $host_user_id)
+    private function viewer_contact_ids()
     {
-        $viewer_accounts = array();
-        foreach ((array) $this->db->select('account_id')->where('user_id', (int) $viewer_user_id)
-            ->get('sek_account')->result_array() as $row) {
-            $viewer_accounts[] = (int) $row['account_id'];
+        if ($this->viewer_contact_ids === NULL) {
+            $user_id = (int) $this->api_auth->user_id();
+            $ids = $user_id > 0
+                ? $this->sek_account_model->contact_account_ids_expanded($user_id)
+                : array();
+            $this->viewer_contact_ids = array_fill_keys(array_map('intval', $ids), TRUE);
         }
-        $host_accounts = array();
-        foreach ((array) $this->db->select('account_id')->where('user_id', (int) $host_user_id)
-            ->get('sek_account')->result_array() as $row) {
-            $host_accounts[] = (int) $row['account_id'];
-        }
-        if (!$viewer_accounts || !$host_accounts) {
-            return FALSE;
-        }
-        $this->db->where('owner_user_id', (int) $viewer_user_id)
-            ->where_in('account_id', $host_accounts);
-        if ((int) $this->db->count_all_results('sek_contact') > 0) {
-            return TRUE;
-        }
-        $this->db->where('owner_user_id', (int) $host_user_id)
-            ->where_in('account_id', $viewer_accounts);
-        return (int) $this->db->count_all_results('sek_contact') > 0;
+        return $this->viewer_contact_ids;
+    }
+
+    private function is_contact_host($host_account_id)
+    {
+        $ids = $this->viewer_contact_ids();
+        return isset($ids[(int) $host_account_id]);
     }
 
     private function viewer_following_ids()
@@ -125,7 +119,33 @@ class Sek_live extends Sek_api_base
         if ($this->is_following_host((int) $live['host_account_id'])) {
             return TRUE;
         }
-        return $this->is_contact_between($user_id, (int) $live['host_user_id']);
+        return $this->is_contact_host((int) $live['host_account_id']);
+    }
+
+    /**
+     * Accounts allowed in the live list for the current viewer using the same
+     * audience rules as the post feed: own, saved contacts (all accounts of
+     * the contact's owner), followed accounts, and accounts within 2 km.
+     */
+    private function live_audience_account_ids($distances)
+    {
+        $user_id = (int) $this->api_auth->user_id();
+        $ids = array();
+        foreach ((array) $this->sek_account_model->list_for_user($user_id) as $account) {
+            $ids[] = (int) $account['account_id'];
+        }
+        foreach (array_keys($this->viewer_contact_ids()) as $account_id) {
+            $ids[] = (int) $account_id;
+        }
+        foreach (array_keys($this->viewer_following_ids()) as $account_id) {
+            $ids[] = (int) $account_id;
+        }
+        foreach (array_keys((array) $distances) as $account_id) {
+            $ids[] = (int) $account_id;
+        }
+        $blocked = $this->sek_account_model->blocked_account_ids($this->viewer_account_id());
+        $ids = array_unique(array_diff($ids, $blocked));
+        return array_values(array_filter($ids));
     }
 
     private function host_payload($account_id)
@@ -464,9 +484,14 @@ class Sek_live extends Sek_api_base
             }
             $distances = $this->sek_account_model->nearby_account_distances($lat, $lng, 2000, 500);
         }
-        $rows = $this->db->where('status', 'live')
-            ->order_by('started_at', 'DESC')->limit(30)
-            ->get('sek_live')->result_array();
+        $audience = $this->live_audience_account_ids($distances);
+        $rows = array();
+        if ($audience) {
+            $rows = $this->db->where('status', 'live')
+                ->where_in('host_account_id', $audience)
+                ->order_by('started_at', 'DESC')->limit(30)
+                ->get('sek_live')->result_array();
+        }
         $data = array();
         foreach ((array) $rows as $row) {
             if (!$this->live_visible($row)) {
@@ -477,9 +502,13 @@ class Sek_live extends Sek_api_base
                 ? max(1, (int) round($distances[$host_id])) : NULL;
             $data[] = $this->payload($row, FALSE, 0);
         }
-        $upcoming_rows = $this->db->where('status', 'scheduled')
-            ->order_by('scheduled_at', 'ASC')->limit(30)
-            ->get('sek_live')->result_array();
+        $upcoming_rows = array();
+        if ($audience) {
+            $upcoming_rows = $this->db->where('status', 'scheduled')
+                ->where_in('host_account_id', $audience)
+                ->order_by('scheduled_at', 'ASC')->limit(30)
+                ->get('sek_live')->result_array();
+        }
         $upcoming = array();
         foreach ((array) $upcoming_rows as $row) {
             if (!$this->live_visible($row)) {

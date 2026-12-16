@@ -46,6 +46,12 @@ class Sek_posts extends Sek_api_base
         $scope_ids = $scope['ids'];
         if ($scope_filter !== 'all') {
             $scope_ids = array_values(array_filter($scope_ids, static function ($account_id) use ($scope, $scope_filter) {
+                if (!isset($scope['meta'][$account_id])) {
+                    return FALSE;
+                }
+                if ($scope_filter === 'nearby') {
+                    return !empty($scope['meta'][$account_id]['distance_m']);
+                }
                 return isset($scope['meta'][$account_id]['feed_source'])
                     && (string) $scope['meta'][$account_id]['feed_source'] === $scope_filter;
             }));
@@ -614,7 +620,7 @@ class Sek_posts extends Sek_api_base
             $ids[] = $account_id;
             $meta[$account_id] = array('feed_source' => 'own', 'distance_m' => NULL);
         }
-        foreach ($this->sek_social_model->contact_account_ids($this->api_auth->user_id()) as $account_id) {
+        foreach ($this->sek_account_model->contact_account_ids_expanded($this->api_auth->user_id()) as $account_id) {
             $account_id = (int) $account_id;
             $ids[] = $account_id;
             if (!isset($meta[$account_id])) {
@@ -646,12 +652,6 @@ class Sek_posts extends Sek_api_base
                 $meta[$account_id] = array('feed_source' => 'following', 'distance_m' => NULL);
             }
         }
-        foreach ($this->sek_post_model->public_account_ids() as $account_id) {
-            if (!isset($meta[$account_id])) {
-                $ids[] = $account_id;
-                $meta[$account_id] = array('feed_source' => 'public', 'distance_m' => NULL);
-            }
-        }
         $blocked = $this->sek_account_model->blocked_account_ids($this->viewer_account_id());
         $ids = array_values(array_unique(array_diff($ids, $blocked)));
         foreach ($blocked as $blocked_id) {
@@ -677,7 +677,7 @@ class Sek_posts extends Sek_api_base
                 return in_array($visibility, array('public', 'nearby'), TRUE);
             }
             if ($source === 'following') {
-                return in_array($visibility, array('public', 'nearby'), TRUE);
+                return in_array($visibility, array('public', 'nearby', 'contacts'), TRUE);
             }
             if ($source === 'public') {
                 return $visibility === 'public';

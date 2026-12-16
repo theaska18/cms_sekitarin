@@ -884,4 +884,45 @@ class Sek_account_model extends CI_Model
             ->offset(max(0, (int) $offset))
             ->get()->result_array();
     }
+
+    /**
+     * All active accounts owned by the same users as the viewer's saved
+     * contacts. Saving a person's personal account therefore also includes
+     * their business accounts for feed, live and visibility checks.
+     */
+    public function contact_account_ids_expanded($user_id)
+    {
+        if ((int) $user_id <= 0) {
+            return array();
+        }
+        $saved_rows = $this->db->select('account_id')
+            ->where('owner_user_id', (int) $user_id)
+            ->get('sek_contact')->result_array();
+        $saved = array();
+        foreach ((array) $saved_rows as $row) {
+            $saved[] = (int) $row['account_id'];
+        }
+        if (!$saved) {
+            return array();
+        }
+        $owner_rows = $this->db->select('user_id')->distinct()
+            ->where_in('account_id', $saved)
+            ->get('sek_account')->result_array();
+        $owner_ids = array();
+        foreach ((array) $owner_rows as $row) {
+            $owner_ids[] = (int) $row['user_id'];
+        }
+        if (!$owner_ids) {
+            return array();
+        }
+        $rows = $this->db->select('account_id')
+            ->where_in('user_id', $owner_ids)
+            ->where('status', 'active')
+            ->get('sek_account')->result_array();
+        $ids = array();
+        foreach ((array) $rows as $row) {
+            $ids[] = (int) $row['account_id'];
+        }
+        return array_values(array_unique($ids));
+    }
 }
