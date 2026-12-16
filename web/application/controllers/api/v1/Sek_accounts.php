@@ -158,9 +158,13 @@ class Sek_accounts extends Sek_api_base
         $limit = $limit > 0 ? min(100, $limit) : 50;
         $offset = (int) $this->input->get('offset', TRUE);
         $offset = $offset > 0 ? $offset : 0;
+        $query = trim((string) $this->input->get('q', TRUE));
+        if (mb_strlen($query) > 80) {
+            $query = mb_substr($query, 0, 80);
+        }
         $rows = $type === 'followers'
-            ? $this->sek_account_model->followers_for($account_id, $limit, $offset)
-            : $this->sek_account_model->following_for($account_id, $limit, $offset);
+            ? $this->sek_account_model->followers_for($account_id, $limit, $offset, $query)
+            : $this->sek_account_model->following_for($account_id, $limit, $offset, $query);
         $has_more = count($rows) > $limit;
         if ($has_more) {
             $rows = array_slice($rows, 0, $limit);

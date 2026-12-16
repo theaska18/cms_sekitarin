@@ -840,31 +840,46 @@ class Sek_account_model extends CI_Model
         return $ids;
     }
 
-    public function followers_for($account_id, $limit = 50, $offset = 0)
+    private function apply_follow_search($query)
     {
-        return $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, u.identity_status, f.created_at AS followed_at')
+        $query = trim((string) $query);
+        if ($query === '') {
+            return;
+        }
+        $like = $this->db->escape_like_str(mb_strtolower($query));
+        $this->db->group_start()
+            ->like('LOWER(a.display_name)', $like, 'both', FALSE)
+            ->or_like('LOWER(a.handle)', $like, 'both', FALSE)
+            ->group_end();
+    }
+
+    public function followers_for($account_id, $limit = 50, $offset = 0, $query = '')
+    {
+        $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, u.identity_status, f.created_at AS followed_at')
             ->from('sek_follow f')
             ->join('sek_account a', 'a.account_id = f.follower_account_id', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
             ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
             ->where('f.following_account_id', (int) $account_id)
-            ->where('a.status', 'active')
-            ->order_by('f.created_at', 'DESC')
+            ->where('a.status', 'active');
+        $this->apply_follow_search($query);
+        return $this->db->order_by('f.created_at', 'DESC')
             ->limit(max(1, min(101, (int) $limit + 1)))
             ->offset(max(0, (int) $offset))
             ->get()->result_array();
     }
 
-    public function following_for($account_id, $limit = 50, $offset = 0)
+    public function following_for($account_id, $limit = 50, $offset = 0, $query = '')
     {
-        return $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, u.identity_status, f.created_at AS followed_at')
+        $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, u.identity_status, f.created_at AS followed_at')
             ->from('sek_follow f')
             ->join('sek_account a', 'a.account_id = f.following_account_id', 'inner')
             ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
             ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
             ->where('f.follower_account_id', (int) $account_id)
-            ->where('a.status', 'active')
-            ->order_by('f.created_at', 'DESC')
+            ->where('a.status', 'active');
+        $this->apply_follow_search($query);
+        return $this->db->order_by('f.created_at', 'DESC')
             ->limit(max(1, min(101, (int) $limit + 1)))
             ->offset(max(0, (int) $offset))
             ->get()->result_array();
