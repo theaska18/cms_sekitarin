@@ -251,9 +251,33 @@ class Sek_chat_orders extends Sek_api_base
             $this->api_response->error('validation_error', 'Akun driver tidak valid.', 422);
             return;
         }
-        if (!$this->sek_chat_model->membership($conversation_id, (int) $driver['user_id'])) {
+        $driver_member = $this->sek_chat_model->membership(
+            $conversation_id,
+            (int) $driver['user_id'],
+            FALSE
+        );
+        if (!is_array($driver_member)) {
             $this->api_response->error('validation_error', 'Driver bukan anggota percakapan ini.', 422);
             return;
+        }
+        // A direct chat hidden/deleted by the driver must come back when an
+        // order arrives, matching the incoming-message revive behaviour.
+        if (!empty($driver_member['left_at'])) {
+            $conversation_row = $this->sek_chat_model->find($conversation_id);
+            if (!is_array($conversation_row)
+                || (string) $conversation_row['type'] !== 'direct') {
+                $this->api_response->error('validation_error', 'Driver bukan anggota percakapan ini.', 422);
+                return;
+            }
+            $revived = $this->sek_chat_model->left_member_ids($conversation_id);
+            $this->sek_chat_model->reactivate_direct_members($conversation_id);
+            foreach ((array) $revived as $revived_user_id) {
+                $this->sek_realtime->publish_user(
+                    (int) $revived_user_id,
+                    'conversation.revived',
+                    array('conversation_id' => (int) $conversation_id)
+                );
+            }
         }
         $start_lat = $body['start_lat'] ?? NULL;
         $start_lng = $body['start_lng'] ?? NULL;
