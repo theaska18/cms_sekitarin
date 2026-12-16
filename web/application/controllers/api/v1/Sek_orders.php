@@ -347,22 +347,11 @@ class Sek_orders extends Sek_api_base
             $this->api_response->error('unprocessable', 'Status order tidak mengizinkan aksi ini.', 422);
             return;
         }
-        $delivery_mode_accept = (string) ($order['delivery_mode'] ?? 'external');
-        $needs_prepaid = $order['delivery_lat'] !== NULL
-            && ($delivery_mode_accept !== 'internal'
-                || (string) $order['payment_method'] === 'transfer');
-        if ($needs_prepaid && (string) $order['payment_status'] !== 'paid') {
-            $this->api_response->error(
-                'payment_required',
-                'Pembayaran transfer belum dikonfirmasi.',
-                422
-            );
-            return;
-        }
         $this->sek_order_model->transition((int) $order['order_id'], 'accepted', $this->api_auth->user_id(), 'Order diterima.');
         $fresh = $this->sek_order_model->find_order((int) $order['order_id']);
         if ($fresh['delivery_lat'] !== NULL && $fresh['delivery_lng'] !== NULL
-            && (string) ($fresh['delivery_mode'] ?? 'external') !== 'internal') {
+            && (string) ($fresh['delivery_mode'] ?? 'external') !== 'internal'
+            && (string) ($fresh['payment_status'] ?? 'unpaid') === 'paid') {
             $this->load->model('sek_broadcast_model');
             if ($this->sek_broadcast_model->active_order_courier_count((int) $fresh['order_id']) === 0) {
                 $created = $this->sek_broadcast_model->create_order_courier($fresh, (int) $this->api_auth->user_id());
@@ -382,6 +371,18 @@ class Sek_orders extends Sek_api_base
 
     public function progress($order_id = 0)
     {
+        $order = $this->provider_action_order((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (!$this->market_payment_ready($order)) {
+            $this->api_response->error(
+                'payment_required',
+                'Pembayaran transfer belum lunas.',
+                422
+            );
+            return;
+        }
         $this->provider_transition($order_id, 'in_progress', array('accepted'));
     }
 
@@ -389,6 +390,14 @@ class Sek_orders extends Sek_api_base
     {
         $order = $this->provider_action_order((int) $order_id);
         if ($order === NULL) {
+            return;
+        }
+        if (!$this->market_payment_ready($order)) {
+            $this->api_response->error(
+                'payment_required',
+                'Pembayaran transfer belum lunas.',
+                422
+            );
             return;
         }
         if ((string) $order['type'] !== 'food') {
@@ -404,7 +413,24 @@ class Sek_orders extends Sek_api_base
         if ($order === NULL) {
             return;
         }
+        if (!$this->market_payment_ready($order)) {
+            $this->api_response->error(
+                'payment_required',
+                'Pembayaran transfer belum lunas.',
+                422
+            );
+            return;
+        }
         $this->transition($order, 'completed', array('accepted', 'in_progress', 'delivering'), 'Order selesai.');
+    }
+
+    /** Transfer orders must be paid (Duitku) before the provider processes them. */
+    private function market_payment_ready($order)
+    {
+        if ((string) ($order['payment_method'] ?? 'cash') !== 'transfer') {
+            return TRUE;
+        }
+        return (string) ($order['payment_status'] ?? 'unpaid') === 'paid';
     }
 
     /**
@@ -423,8 +449,20 @@ class Sek_orders extends Sek_api_base
         if ($order === NULL) {
             return;
         }
-        if (!in_array((string) $order['status'], array('pending', 'accepted', 'in_progress'), TRUE)) {
-            $this->api_response->error('unprocessable', 'Item tidak dapat diubah pada status ini.', 422);
+        if ((string) $order['status'] !== 'pending') {
+            $this->api_response->error(
+                'unprocessable',
+                'Item hanya dapat diubah sebelum order diterima.',
+                422
+            );
+            return;
+        }
+        if ((string) ($order['payment_status'] ?? 'unpaid') === 'paid') {
+            $this->api_response->error(
+                'unprocessable',
+                'Item tidak dapat diubah setelah pembayaran lunas.',
+                422
+            );
             return;
         }
         if ((string) $order['type'] === 'ride') {
@@ -684,6 +722,14 @@ class Sek_orders extends Sek_api_base
         }
         $order = $this->provider_action_order((int) $order_id);
         if ($order === NULL) {
+            return;
+        }
+        if ((string) $order['payment_method'] === 'transfer') {
+            $this->api_response->error(
+                'unprocessable',
+                'Pembayaran transfer diproses melalui tagihan Duitku.',
+                422
+            );
             return;
         }
         $body = $this->body();
@@ -1344,6 +1390,7 @@ class Sek_orders extends Sek_api_base
             'status' => (string) $order['status'],
             'payment_method' => (string) $order['payment_method'],
             'payment_status' => (string) $order['payment_status'],
+            'paid_at' => isset($order['paid_at']) ? $this->utc($order['paid_at']) : NULL,
             'subtotal' => (float) $order['subtotal'],
             'discount_total' => isset($order['discount_total']) ? (float) $order['discount_total'] : 0.0,
             'voucher_code' => isset($order['voucher_code']) && $order['voucher_code'] !== NULL
