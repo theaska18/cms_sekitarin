@@ -1,0 +1,14 @@
+# Local/dev LiveKit SFU for Sekitar live guest rooms.
+# For production replace keys and configure a public wss URL / reachable node IP.
+port: 7880
+bind_addresses:
+  - ""
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: false
+  node_ip: 127.0.0.1
+keys:
+  sekitar_dev_key: sekitar_dev_secret_0123456789abcdef
+logging:
+  level: info

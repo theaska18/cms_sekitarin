@@ -136,6 +136,9 @@ services:
       SEK_LIVE_RTMP_URL: ${SEK_LIVE_RTMP_URL:-rtmp://103.119.63.137:1936/live/}
       SEK_LIVE_HLS_URL: ${SEK_LIVE_HLS_URL:-https://live.ckamal.com/live/}
       SEK_LIVE_WHEP_URL: ${SEK_LIVE_WHEP_URL:-http://mediamtx:8889/rtc/live/}
+      LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-ws://127.0.0.1:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-sekitar_dev_key}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-sekitar_dev_secret_0123456789abcdef}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
@@ -174,6 +177,18 @@ services:
       - "8189:8189/udp"
     volumes:
       - ./docker/mediamtx.yml:/mediamtx.yml:ro
+
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: cms_sekitarin_livekit
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    volumes:
+      - ./docker/livekit.yaml:/etc/livekit.yaml:ro
 
   cms-pg:
     image: postgis/postgis:16-3.4

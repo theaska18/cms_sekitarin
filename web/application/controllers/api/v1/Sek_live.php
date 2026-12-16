@@ -148,6 +148,158 @@ class Sek_live extends Sek_api_base
         return array_values(array_filter($ids));
     }
 
+    private function guest_payload($row)
+    {
+        $account = !empty($row['account_id'])
+            ? $this->sek_account_model->find((int) $row['account_id']) : NULL;
+        $name = is_array($account) ? (string) $account['display_name'] : 'Pengguna';
+        $handle = is_array($account) ? (string) $account['handle'] : '';
+        $avatar = is_array($account) && !empty($account['avatar_media_id'])
+            ? (int) $account['avatar_media_id'] : NULL;
+        return array(
+            'guest_id' => (int) $row['guest_id'],
+            'user_id' => (int) $row['user_id'],
+            'account_id' => !empty($row['account_id']) ? (int) $row['account_id'] : NULL,
+            'display_name' => $name,
+            'handle' => $handle,
+            'avatar_media_id' => $avatar,
+            'status' => (string) $row['status'],
+            'joined_at' => $this->utc($row['joined_at']),
+            'decided_at' => !empty($row['decided_at']) ? $this->utc($row['decided_at']) : NULL,
+        );
+    }
+
+    private function cleanup_guests($live_id)
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $stale = gmdate('Y-m-d H:i:s', time() - 45);
+        $pending_stale = gmdate('Y-m-d H:i:s', time() - 120);
+        $this->db->where('live_id', (int) $live_id)
+            ->where('status', 'live')->where('last_seen_at <', $stale)
+            ->update('sek_live_guest', array('status' => 'ended', 'ended_at' => $now));
+        $this->db->where('live_id', (int) $live_id)
+            ->where('status', 'pending')->where('joined_at <', $pending_stale)
+            ->update('sek_live_guest', array(
+                'status' => 'ended', 'decided_at' => $now, 'ended_at' => $now,
+            ));
+    }
+
+    private function live_guests($live_id)
+    {
+        $this->cleanup_guests($live_id);
+        $rows = $this->db->where('live_id', (int) $live_id)
+            ->where('status', 'live')->order_by('joined_at', 'ASC')
+            ->get('sek_live_guest')->result_array();
+        $out = array();
+        foreach ((array) $rows as $row) {
+            $out[] = $this->guest_payload($row);
+        }
+        return $out;
+    }
+
+    private function live_join_requests($live_id)
+    {
+        $this->cleanup_guests($live_id);
+        $rows = $this->db->where('live_id', (int) $live_id)
+            ->where('status', 'pending')->order_by('joined_at', 'ASC')
+            ->get('sek_live_guest')->result_array();
+        $out = array();
+        foreach ((array) $rows as $row) {
+            $out[] = $this->guest_payload($row);
+        }
+        return $out;
+    }
+
+    private function current_guest_row($live_id, $user_id)
+    {
+        $row = $this->db->where('live_id', (int) $live_id)
+            ->where('user_id', (int) $user_id)
+            ->where_in('status', array('pending', 'live'))
+            ->order_by('guest_id', 'DESC')->limit(1)
+            ->get('sek_live_guest')->row_array();
+        if (is_array($row)) {
+            return $row;
+        }
+        $row = $this->db->where('live_id', (int) $live_id)
+            ->where('user_id', (int) $user_id)
+            ->order_by('guest_id', 'DESC')->limit(1)
+            ->get('sek_live_guest')->row_array();
+        return is_array($row) ? $row : NULL;
+    }
+
+    private function guest_display_name($row, $user_id)
+    {
+        if (is_array($row) && !empty($row['account_id'])) {
+            $account = $this->sek_account_model->find((int) $row['account_id']);
+            if (is_array($account) && trim((string) $account['display_name']) !== '') {
+                return (string) $account['display_name'];
+            }
+        }
+        $account = $this->sek_account_model->find($this->viewer_account_id());
+        if (is_array($account) && trim((string) $account['display_name']) !== '') {
+            return (string) $account['display_name'];
+        }
+        return 'Pengguna';
+    }
+
+    private function livekit_payload($live, $guest_row, $user_id)
+    {
+        $this->load->library('sek_livekit');
+        if (!$this->sek_livekit->configured()) {
+            return NULL;
+        }
+        $live_id = (int) $live['live_id'];
+        $room = 'sekitar-live-' . $live_id;
+        $is_host = $this->can_manage($live);
+        $can_publish = FALSE;
+        $hidden = TRUE;
+        $guest_id = NULL;
+        if (is_array($guest_row)
+            && (int) $guest_row['user_id'] === (int) $user_id
+            && (string) $guest_row['status'] === 'live') {
+            $identity = 'guest_' . (int) $guest_row['guest_id'];
+            $name = $this->guest_display_name($guest_row, $user_id);
+            $can_publish = TRUE;
+            $hidden = FALSE;
+            $guest_id = (int) $guest_row['guest_id'];
+        } elseif ($is_host) {
+            $identity = 'host_' . $live_id . '_' . (int) $user_id;
+            $host = $this->host_payload((int) $live['host_account_id']);
+            $name = is_array($host) ? (string) $host['display_name'] : 'Host';
+        } else {
+            $identity = 'viewer_' . $live_id . '_' . (int) $user_id;
+            $name = $this->guest_display_name(NULL, $user_id);
+        }
+        $token = $this->sek_livekit->token($room, $identity, $name, $can_publish, $hidden, 3600);
+        if ($token === NULL) {
+            return NULL;
+        }
+        return array(
+            'url' => $this->sek_livekit->url(),
+            'room' => $room,
+            'token' => $token,
+            'identity' => $identity,
+            'can_publish' => $can_publish,
+            'hidden' => $hidden,
+            'guest_id' => $guest_id,
+            'expires_in' => 3600,
+        );
+    }
+
+    private function my_join_payload($live, $user_id)
+    {
+        $row = $this->current_guest_row((int) $live['live_id'], $user_id);
+        if (!is_array($row)) {
+            return NULL;
+        }
+        $payload = $this->guest_payload($row);
+        if ((string) $row['status'] === 'live'
+            && (string) $live['status'] === 'live') {
+            $payload['livekit'] = $this->livekit_payload($live, $row, $user_id);
+        }
+        return $payload;
+    }
+
     private function host_payload($account_id)
     {
         $account = $this->sek_account_model->find((int) $account_id);
@@ -417,6 +569,13 @@ class Sek_live extends Sek_api_base
             'distance_m' => isset($live['_distance_m']) && $live['_distance_m'] !== NULL
                 ? (int) $live['_distance_m'] : NULL,
             'is_following' => !$is_host && $this->is_following_host((int) $live['host_account_id']),
+            'allow_join' => !empty($live['allow_join']),
+            'max_guests' => max(1, (int) ($live['max_guests'] ?? 3)),
+            'guests' => $status === 'live' ? $this->live_guests((int) $live['live_id']) : array(),
+            'join_requests' => ($status === 'live' && $this->can_manage($live))
+                ? $this->live_join_requests((int) $live['live_id']) : array(),
+            'my_join' => ($status === 'live' && $user_id > 0)
+                ? $this->my_join_payload($live, $user_id) : NULL,
             'hls_url' => $hls_url,
             'viewer_count' => $viewer_count,
             'peak_viewer_count' => max((int) ($live['peak_viewer_count'] ?? 0), $viewer_count),
@@ -598,9 +757,26 @@ class Sek_live extends Sek_api_base
         if (!in_array($visibility, array('public', 'contacts'), TRUE)) {
             $visibility = 'public';
         }
+        $allow_join = !empty($body['allow_join']) ? 1 : 0;
+        $max_guests = isset($body['max_guests']) ? (int) $body['max_guests'] : 3;
+        $max_guests = max(1, min(4, $max_guests));
         $stream_key = bin2hex(random_bytes(16));
         $now = gmdate('Y-m-d H:i:s');
         if ($scheduled_at === NULL) {
+            $active_rows = $this->db->select('live_id')
+                ->where('host_account_id', $account_id)->where('status', 'live')
+                ->get('sek_live')->result_array();
+            $active_ids = array();
+            foreach ((array) $active_rows as $active_row) {
+                $active_ids[] = (int) $active_row['live_id'];
+            }
+            if ($active_ids) {
+                $this->db->where_in('live_id', $active_ids)
+                    ->where_in('status', array('pending', 'live'))
+                    ->update('sek_live_guest', array(
+                        'status' => 'ended', 'decided_at' => $now, 'ended_at' => $now,
+                    ));
+            }
             $this->db->where('host_account_id', $account_id)
                 ->where('status', 'live')
                 ->update('sek_live', array('status' => 'ended', 'ended_at' => $now, 'updated_at' => $now));
@@ -618,6 +794,8 @@ class Sek_live extends Sek_api_base
             'cover_media_id' => $cover_media_id,
             'comments_enabled' => $comments_enabled,
             'visibility' => $visibility,
+            'allow_join' => $allow_join,
+            'max_guests' => $max_guests,
             'created_at' => $now,
             'updated_at' => $now,
         ));
@@ -660,6 +838,9 @@ class Sek_live extends Sek_api_base
             'account_id' => $this->viewer_account_id(),
             'last_seen_at' => $now,
         ), array('live_id', 'user_id'));
+        $this->db->where('live_id', (int) $live['live_id'])
+            ->where('user_id', $user_id)->where('status', 'live')
+            ->update('sek_live_guest', array('last_seen_at' => $now));
         if ((string) $live['status'] === 'live') {
             $current_viewers = $this->viewer_count($live);
             if ($current_viewers > (int) ($live['peak_viewer_count'] ?? 0)) {
@@ -670,6 +851,247 @@ class Sek_live extends Sek_api_base
         }
         $since_id = (int) $this->input->get('since_id', TRUE);
         $this->api_response->ok(array('live' => $this->payload($live, TRUE, $since_id)));
+    }
+
+    /** POST /live/{id}/join-settings — host toggles viewer joining. */
+    public function join_settings($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat mengatur gabung live.', 403);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $allow = !empty($body['allow_join']) ? 1 : 0;
+        $update = array('allow_join' => $allow, 'updated_at' => $now);
+        if (isset($body['max_guests'])) {
+            $update['max_guests'] = max(1, min(4, (int) $body['max_guests']));
+        }
+        $this->db->where('live_id', (int) $live['live_id'])->update('sek_live', $update);
+        if (!$allow) {
+            $this->db->where('live_id', (int) $live['live_id'])
+                ->where_in('status', array('pending', 'live'))
+                ->update('sek_live_guest', array(
+                    'status' => 'ended', 'decided_at' => $now, 'ended_at' => $now,
+                ));
+        }
+        $fresh = $this->find_live((int) $live['live_id']);
+        $this->api_response->ok(array('live' => $this->payload($fresh, FALSE, 0)));
+    }
+
+    /** POST /live/{id}/join — viewer asks the host for permission to join. */
+    public function join($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->live_visible($live)) {
+            $this->api_response->error('forbidden', 'Live hanya untuk kontak host.', 403);
+            return;
+        }
+        if ((string) $live['status'] !== 'live') {
+            $this->api_response->error('unprocessable', 'Live sudah berakhir.', 422);
+            return;
+        }
+        if (empty($live['allow_join'])) {
+            $this->api_response->error('forbidden', 'Host tidak mengizinkan penonton bergabung.', 403);
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        if ($this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Host tidak dapat bergabung ke live sendiri.', 403);
+            return;
+        }
+        $this->cleanup_guests((int) $live['live_id']);
+        $existing = $this->current_guest_row((int) $live['live_id'], $user_id);
+        if (is_array($existing)
+            && in_array((string) $existing['status'], array('pending', 'live'), TRUE)) {
+            $this->api_response->ok(array(
+                'guest' => $this->guest_payload($existing),
+                'my_join' => $this->my_join_payload($live, $user_id),
+            ));
+            return;
+        }
+        $max_guests = max(1, (int) ($live['max_guests'] ?? 3));
+        $active = $this->db->where('live_id', (int) $live['live_id'])
+            ->where('status', 'live')->count_all_results('sek_live_guest');
+        if ($active >= $max_guests) {
+            $this->api_response->error('unprocessable', 'Live sudah penuh.', 422);
+            return;
+        }
+        $pending = $this->db->where('live_id', (int) $live['live_id'])
+            ->where('status', 'pending')->count_all_results('sek_live_guest');
+        if ($pending >= 20) {
+            $this->api_response->error('unprocessable', 'Terlalu banyak permintaan bergabung.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->insert('sek_live_guest', array(
+            'live_id' => (int) $live['live_id'],
+            'user_id' => $user_id,
+            'account_id' => $this->viewer_account_id(),
+            'stream_key' => bin2hex(random_bytes(16)),
+            'status' => 'pending',
+            'joined_at' => $now,
+            'last_seen_at' => $now,
+        ));
+        $guest_id = (int) $this->db->insert_id();
+        $row = $this->db->where('guest_id', $guest_id)->limit(1)
+            ->get('sek_live_guest')->row_array();
+        $this->api_response->json(array(
+            'guest' => $this->guest_payload($row),
+            'my_join' => $this->my_join_payload($live, $user_id),
+        ), 201);
+    }
+
+    /** POST /live/{id}/guest/{guest_id}/approve — host admits a requester. */
+    public function approve_guest($live_id = 0, $guest_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat menyetujui.', 403);
+            return;
+        }
+        $row = $this->db->where('guest_id', (int) $guest_id)
+            ->where('live_id', (int) $live['live_id'])->limit(1)
+            ->get('sek_live_guest')->row_array();
+        if (!is_array($row) || (string) $row['status'] !== 'pending') {
+            $this->api_response->error('not_found', 'Permintaan tidak ditemukan.', 404);
+            return;
+        }
+        $this->cleanup_guests((int) $live['live_id']);
+        $max_guests = max(1, (int) ($live['max_guests'] ?? 3));
+        $active = $this->db->where('live_id', (int) $live['live_id'])
+            ->where('status', 'live')->count_all_results('sek_live_guest');
+        if ($active >= $max_guests) {
+            $this->api_response->error('unprocessable', 'Live sudah penuh.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('guest_id', (int) $guest_id)->update('sek_live_guest', array(
+            'status' => 'live',
+            'decided_at' => $now,
+            'last_seen_at' => $now,
+        ));
+        $fresh = $this->db->where('guest_id', (int) $guest_id)->limit(1)
+            ->get('sek_live_guest')->row_array();
+        $this->api_response->ok(array('guest' => $this->guest_payload($fresh)));
+    }
+
+    /** POST /live/{id}/guest/{guest_id}/reject — host rejects a requester. */
+    public function reject_guest($live_id = 0, $guest_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat menolak.', 403);
+            return;
+        }
+        $row = $this->db->where('guest_id', (int) $guest_id)
+            ->where('live_id', (int) $live['live_id'])->limit(1)
+            ->get('sek_live_guest')->row_array();
+        if (!is_array($row)) {
+            $this->api_response->error('not_found', 'Permintaan tidak ditemukan.', 404);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('guest_id', (int) $guest_id)->update('sek_live_guest', array(
+            'status' => 'rejected', 'decided_at' => $now, 'ended_at' => $now,
+        ));
+        $this->api_response->ok(array('rejected' => TRUE));
+    }
+
+    /** POST /live/{id}/guest/{guest_id}/leave — guest leaves or host removes. */
+    public function leave_guest($live_id = 0, $guest_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        $row = $this->db->where('guest_id', (int) $guest_id)
+            ->where('live_id', (int) $live['live_id'])->limit(1)
+            ->get('sek_live_guest')->row_array();
+        if (!is_array($row)) {
+            $this->api_response->error('not_found', 'Peserta tidak ditemukan.', 404);
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        if ((int) $row['user_id'] !== $user_id && !$this->can_manage($live)) {
+            $this->api_response->error('forbidden', 'Tidak dapat mengeluarkan peserta.', 403);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('guest_id', (int) $guest_id)->update('sek_live_guest', array(
+            'status' => 'ended', 'decided_at' => $now, 'ended_at' => $now,
+        ));
+        $this->api_response->ok(array('left' => TRUE));
+    }
+
+    /** POST /live/{id}/livekit-token — short-lived token for guest video room. */
+    public function livekit_token($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) {
+            $this->api_response->error('not_found', 'Live tidak ditemukan.', 404);
+            return;
+        }
+        if (!$this->live_visible($live)) {
+            $this->api_response->error('forbidden', 'Live hanya untuk kontak host.', 403);
+            return;
+        }
+        if ((string) $live['status'] !== 'live') {
+            $this->api_response->error('unprocessable', 'Live sudah berakhir.', 422);
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $guest = $this->current_guest_row((int) $live['live_id'], $user_id);
+        if (is_array($guest) && (string) $guest['status'] === 'live') {
+            $now = gmdate('Y-m-d H:i:s');
+            $this->db->where('guest_id', (int) $guest['guest_id'])
+                ->update('sek_live_guest', array('last_seen_at' => $now));
+        }
+        $payload = $this->livekit_payload($live, $guest, $user_id);
+        if ($payload === NULL) {
+            $this->api_response->error('livekit_unavailable', 'Server LiveKit belum dikonfigurasi.', 503);
+            return;
+        }
+        $this->api_response->ok($payload);
     }
 
     /** POST /live/{id}/whep — proxy a WebRTC WHEP offer to MediaMTX. */
@@ -1414,6 +1836,11 @@ class Sek_live extends Sek_api_base
             return;
         }
         $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('live_id', (int) $live['live_id'])
+            ->where_in('status', array('pending', 'live'))
+            ->update('sek_live_guest', array(
+                'status' => 'ended', 'decided_at' => $now, 'ended_at' => $now,
+            ));
         $this->db->where('live_id', (int) $live['live_id'])
             ->update('sek_live', array('status' => 'ended', 'ended_at' => $now, 'updated_at' => $now));
         $live = $this->find_live((int) $live['live_id']);
