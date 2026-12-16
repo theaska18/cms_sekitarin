@@ -99,7 +99,37 @@ class Sek_orders extends Sek_api_base
             $this->api_response->error('unprocessable', 'Lokasi penyedia belum diatur.', 422);
             return;
         }
+        $delivery_mode = isset($body['delivery_mode'])
+            ? strtolower(trim((string) $body['delivery_mode'])) : 'external';
+        if ($delivery_mode === 'internal') {
+            $quote = $this->internal_delivery_quote($provider, $quote);
+        }
         $this->api_response->ok(array('quote' => $quote));
+    }
+
+    /** Self-delivery fee = configured base + per-km rate * route distance. */
+    private function internal_delivery_quote($provider, $quote)
+    {
+        if (!is_array($quote)) {
+            return $quote;
+        }
+        $base = isset($provider['internal_delivery_base'])
+            ? max(0.0, (float) $provider['internal_delivery_base']) : 0.0;
+        $per_km = isset($provider['internal_delivery_per_km'])
+            ? max(0.0, (float) $provider['internal_delivery_per_km']) : 0.0;
+        $distance_m = max(0.0, (float) ($quote['distance_m'] ?? 0));
+        $km = $distance_m / 1000.0;
+        $quote['delivery_fee'] = round(max(0.0, $base + ($per_km * $km)), 2);
+        $quote['source'] = 'internal';
+        $quote['zone'] = NULL;
+        $quote['zone_name'] = NULL;
+        $quote['breakdown'] = array(
+            'distance_km' => round($km, 2),
+            'base_fee' => $base,
+            'per_km' => $per_km,
+            'internal' => TRUE,
+        );
+        return $quote;
     }
 
     /** System-generated delivery fee using country/province/city rules. */
@@ -1044,6 +1074,9 @@ class Sek_orders extends Sek_api_base
                 (float) $data['delivery_lat'],
                 (float) $data['delivery_lng']
             );
+            if (is_array($quote) && (string) ($data['delivery_mode'] ?? 'external') === 'internal') {
+                $quote = $this->internal_delivery_quote($provider, $quote);
+            }
             $data['delivery_fee'] = $quote !== NULL ? (float) $quote['delivery_fee'] : 0;
         }
         if (isset($body['scheduled_at']) && trim((string) $body['scheduled_at']) !== '') {

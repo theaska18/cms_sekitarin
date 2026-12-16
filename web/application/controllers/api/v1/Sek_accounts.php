@@ -747,6 +747,21 @@ class Sek_accounts extends Sek_api_base
         }
 
         if (!$is_driver) {
+            foreach (array('internal_delivery_base' => 100000000, 'internal_delivery_per_km' => 100000000) as $fee_key => $fee_max) {
+                if (!array_key_exists($fee_key, $body)) {
+                    continue;
+                }
+                if (!is_numeric($body[$fee_key])) {
+                    $this->api_response->error('validation_error', $fee_key . ' tidak valid.', 422);
+                    return;
+                }
+                $fee_value = round((float) $body[$fee_key], 2);
+                if ($fee_value < 0 || $fee_value > $fee_max) {
+                    $this->api_response->error('validation_error', $fee_key . ' tidak valid.', 422);
+                    return;
+                }
+                $fields[$fee_key] = $fee_value;
+            }
             $fulfill_keys = array('fulfill_pickup', 'fulfill_delivery', 'fulfill_internal');
             $fulfill_given = array();
             foreach ($fulfill_keys as $key) {
