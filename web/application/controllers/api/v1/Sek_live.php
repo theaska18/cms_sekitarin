@@ -528,10 +528,7 @@ class Sek_live extends Sek_api_base
         if ($account === NULL) {
             return;
         }
-        if ((string) $account['type_code'] === 'personal') {
-            $this->api_response->error('validation_error', 'Live hanya untuk akun bisnis.', 422);
-            return;
-        }
+        $is_personal = (string) $account['type_code'] === 'personal';
         $body = $this->body();
         if ($body === NULL) {
             return;
@@ -558,34 +555,36 @@ class Sek_live extends Sek_api_base
             }
         }
         $account_id = (int) $account['account_id'];
-        $services = $this->sek_order_model->services($account_id, TRUE);
-        $by_id = array();
-        foreach ((array) $services as $service) {
-            if ('ride' === (string) $service['kind']) {
-                continue;
-            }
-            $by_id[(int) $service['service_id']] = $service;
-        }
-        $requested = isset($body['service_ids']) && is_array($body['service_ids'])
-            ? array_values(array_unique(array_filter(array_map('intval', $body['service_ids']))))
-            : array();
         $selected = array();
-        if ($requested) {
-            foreach ($requested as $sid) {
-                if (isset($by_id[$sid])) {
-                    $selected[] = $by_id[$sid];
+        if (!$is_personal) {
+            $services = $this->sek_order_model->services($account_id, TRUE);
+            $by_id = array();
+            foreach ((array) $services as $service) {
+                if ('ride' === (string) $service['kind']) {
+                    continue;
                 }
+                $by_id[(int) $service['service_id']] = $service;
+            }
+            $requested = isset($body['service_ids']) && is_array($body['service_ids'])
+                ? array_values(array_unique(array_filter(array_map('intval', $body['service_ids']))))
+                : array();
+            if ($requested) {
+                foreach ($requested as $sid) {
+                    if (isset($by_id[$sid])) {
+                        $selected[] = $by_id[$sid];
+                    }
+                }
+                if (!$selected) {
+                    $this->api_response->error('validation_error', 'Pilih minimal satu produk yang valid.', 422);
+                    return;
+                }
+            } else {
+                $selected = array_slice(array_values($by_id), 0, 20);
             }
             if (!$selected) {
-                $this->api_response->error('validation_error', 'Pilih minimal satu produk yang valid.', 422);
+                $this->api_response->error('validation_error', 'Katalog produk masih kosong.', 422);
                 return;
             }
-        } else {
-            $selected = array_slice(array_values($by_id), 0, 20);
-        }
-        if (!$selected) {
-            $this->api_response->error('validation_error', 'Katalog produk masih kosong.', 422);
-            return;
         }
         $cover_media_id = NULL;
         if (isset($body['cover_media_id']) && (int) $body['cover_media_id'] > 0) {
@@ -1352,7 +1351,7 @@ class Sek_live extends Sek_api_base
             $this->api_response->error('unprocessable', 'Live sudah berakhir.', 422);
             return;
         }
-        if (!$this->api_auth->rate_limit('live_like|' . $this->api_auth->user_id(), 120, 60, 20)) {
+        if (!$this->api_auth->rate_limit('live_like|' . $this->api_auth->user_id(), 600, 60, 60)) {
             $this->api_response->error('rate_limited', 'Terlalu cepat mengirim suka.', 429);
             return;
         }
