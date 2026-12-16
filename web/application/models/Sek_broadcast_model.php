@@ -26,11 +26,6 @@ class Sek_broadcast_model extends CI_Model
         if (!is_array($shop) || $shop['lat'] === NULL || $shop['lng'] === NULL) {
             return array('error' => 'shop_location');
         }
-        $provider = $this->sek_account_model->find((int) $order['provider_account_id']);
-        $mode = isset($order['delivery_mode']) && (string) $order['delivery_mode'] === 'internal'
-            ? 'internal' : 'external';
-        $internal_user_id = ($mode === 'internal' && is_array($provider))
-            ? (int) $provider['user_id'] : NULL;
         $route = $this->sek_route_model->estimate(
             (float) $shop['lat'],
             (float) $shop['lng'],
@@ -44,7 +39,6 @@ class Sek_broadcast_model extends CI_Model
             'order_id' => (int) $order_id,
             'requester_user_id' => (int) $requester_user_id,
             'requester_account_id' => (int) $order['provider_account_id'],
-            'internal_user_id' => $internal_user_id,
             'pickup_label' => (string) $order['provider_name'],
             'pickup_lat' => (float) $shop['lat'],
             'pickup_lng' => (float) $shop['lng'],
@@ -62,7 +56,6 @@ class Sek_broadcast_model extends CI_Model
         ));
         return array(
             'job_id' => (int) $this->db->insert_id(),
-            'internal_user_id' => $internal_user_id,
         );
     }
 
@@ -72,9 +65,6 @@ class Sek_broadcast_model extends CI_Model
         $kind = (string) ($job['kind'] ?? 'ride');
         $vehicle = strtolower((string) ($job['vehicle'] ?? 'motor'));
         if ($kind === 'delivery') {
-            if (!empty($job['internal_user_id'])) {
-                return $this->driver_types;
-            }
             return array('kurir_makanan');
         }
         if ($vehicle === 'mobil') {
@@ -99,18 +89,9 @@ class Sek_broadcast_model extends CI_Model
             'order_id' => $job['order_id'] !== NULL ? (int) $job['order_id'] : NULL,
             'status' => (string) $job['status'],
             'requester_user_id' => (int) $job['requester_user_id'],
-            'internal' => !empty($job['internal_user_id']),
             'created_at' => $this->utc($job['created_at']),
         );
         $this->load->library('sek_realtime');
-        $internal_user_id = !empty($job['internal_user_id']) ? (int) $job['internal_user_id'] : 0;
-        if ($internal_user_id > 0) {
-            $this->sek_realtime->publish_user($internal_user_id, 'broadcast.created', $payload);
-            return;
-        }
-        if (!empty($job['internal_user_id'])) {
-            return;
-        }
         $fan_types = $this->types_for_job($job);
         $type_ph = implode(',', array_fill(0, count($fan_types), '?'));
         $fan_params = array_merge(

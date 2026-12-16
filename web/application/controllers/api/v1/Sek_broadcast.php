@@ -31,15 +31,9 @@ class Sek_broadcast extends Sek_api_base
         $now = gmdate('Y-m-d H:i:s');
         $this->release_expired_holds($now);
         $this->expire_stale_jobs($now);
-        $user_id = (int) $user_id;
         $this->db->where('status', 'mencari')
             ->where('expires_at >', $now)
-            ->where(
-                "((internal_user_id IS NULL AND requester_user_id <> $user_id)"
-                . " OR internal_user_id = $user_id)",
-                NULL,
-                FALSE
-            )
+            ->where('requester_user_id !=', $user_id)
             ->order_by('created_at', 'DESC')
             ->limit(50);
         $jobs = $this->db->get('sek_broadcast_job')->result_array();
@@ -241,6 +235,14 @@ class Sek_broadcast extends Sek_api_base
         }
         if ($order['delivery_lat'] === NULL || $order['delivery_lng'] === NULL) {
             $this->api_response->error('unprocessable', 'Order ini tidak memakai pengantaran.', 422);
+            return;
+        }
+        if ((string) ($order['delivery_mode'] ?? 'external') === 'internal') {
+            $this->api_response->error(
+                'unprocessable',
+                'Order ini memakai kirim internal (dikirim sendiri oleh usaha).',
+                422
+            );
             return;
         }
         $this->load->model('sek_broadcast_model');
@@ -936,7 +938,6 @@ class Sek_broadcast extends Sek_api_base
             'order_id' => $job['order_id'] !== NULL ? (int) $job['order_id'] : NULL,
             'status' => (string) $job['status'],
             'requester_user_id' => (int) $job['requester_user_id'],
-            'internal' => !empty($job['internal_user_id']),
             'requester' => $requester,
             'pickup_label' => $job['pickup_label'],
             'pickup_lat' => (float) $job['pickup_lat'],

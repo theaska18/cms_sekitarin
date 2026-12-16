@@ -317,8 +317,11 @@ class Sek_orders extends Sek_api_base
             $this->api_response->error('unprocessable', 'Status order tidak mengizinkan aksi ini.', 422);
             return;
         }
-        if ($order['delivery_lat'] !== NULL
-            && (string) $order['payment_status'] !== 'paid') {
+        $delivery_mode_accept = (string) ($order['delivery_mode'] ?? 'external');
+        $needs_prepaid = $order['delivery_lat'] !== NULL
+            && ($delivery_mode_accept !== 'internal'
+                || (string) $order['payment_method'] === 'transfer');
+        if ($needs_prepaid && (string) $order['payment_status'] !== 'paid') {
             $this->api_response->error(
                 'payment_required',
                 'Pembayaran transfer belum dikonfirmasi.',
@@ -328,7 +331,8 @@ class Sek_orders extends Sek_api_base
         }
         $this->sek_order_model->transition((int) $order['order_id'], 'accepted', $this->api_auth->user_id(), 'Order diterima.');
         $fresh = $this->sek_order_model->find_order((int) $order['order_id']);
-        if ($fresh['delivery_lat'] !== NULL && $fresh['delivery_lng'] !== NULL) {
+        if ($fresh['delivery_lat'] !== NULL && $fresh['delivery_lng'] !== NULL
+            && (string) ($fresh['delivery_mode'] ?? 'external') !== 'internal') {
             $this->load->model('sek_broadcast_model');
             if ($this->sek_broadcast_model->active_order_courier_count((int) $fresh['order_id']) === 0) {
                 $created = $this->sek_broadcast_model->create_order_courier($fresh, (int) $this->api_auth->user_id());
@@ -1023,7 +1027,9 @@ class Sek_orders extends Sek_api_base
             $this->api_response->error('unprocessable', 'Ambil di tempat tidak tersedia untuk usaha ini.', 422);
             return;
         }
+        $delivery_mode_payment = isset($data['delivery_mode']) ? (string) $data['delivery_mode'] : 'external';
         if (isset($data['delivery_lat'], $data['delivery_lng'])
+            && $delivery_mode_payment !== 'internal'
             && $data['payment_method'] !== 'transfer') {
             $this->api_response->error(
                 'prepaid_required',
