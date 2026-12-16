@@ -7,7 +7,7 @@ rtc:
   tcp_port: 7881
   udp_port: 7882
   use_external_ip: false
-  node_ip: 127.0.0.1
+  node_ip: 192.168.1.2
 keys:
   sekitar_dev_key: sekitar_dev_secret_0123456789abcdef
 logging:
