@@ -131,6 +131,71 @@ class Sek_accounts extends Sek_api_base
         ));
     }
 
+    public function followers($account_id = 0)
+    {
+        $this->follow_list((int) $account_id, 'followers');
+    }
+
+    public function following($account_id = 0)
+    {
+        $this->follow_list((int) $account_id, 'following');
+    }
+
+    private function follow_list($account_id, $type)
+    {
+        if (!$this->require_method('GET')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $account = $this->sek_account_model->find($account_id);
+        if (!is_array($account) || (string) $account['status'] !== 'active') {
+            $this->api_response->error('not_found', 'Akun tidak ditemukan.', 404);
+            return;
+        }
+        $limit = (int) $this->input->get('limit', TRUE);
+        $limit = $limit > 0 ? min(100, $limit) : 50;
+        $rows = $type === 'followers'
+            ? $this->sek_account_model->followers_for($account_id, $limit)
+            : $this->sek_account_model->following_for($account_id, $limit);
+        $has_more = count($rows) > $limit;
+        if ($has_more) {
+            $rows = array_slice($rows, 0, $limit);
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $viewer_account = $this->viewer_account_id();
+        $viewer_following = $viewer_account !== NULL
+            ? array_fill_keys($this->sek_account_model->following_account_ids_for_account($viewer_account), TRUE)
+            : array();
+        $ids = array();
+        foreach ((array) $rows as $row) {
+            $ids[] = (int) $row['account_id'];
+        }
+        $stats = $this->sek_account_model->follow_stats($ids);
+        $blocked = $viewer_account !== NULL
+            ? $this->sek_account_model->blocked_account_ids($viewer_account)
+            : array();
+        $data = array();
+        foreach ((array) $rows as $row) {
+            $id = (int) $row['account_id'];
+            if (in_array($id, $blocked, TRUE)) {
+                continue;
+            }
+            $counts = isset($stats[$id]) ? $stats[$id] : array('followers_count' => 0, 'following_count' => 0);
+            $is_self = (int) $row['user_id'] === $user_id;
+            $row['followers_count'] = (int) $counts['followers_count'];
+            $row['following_count'] = (int) $counts['following_count'];
+            $row['is_self'] = $is_self;
+            $row['is_following'] = !$is_self && isset($viewer_following[$id]);
+            $data[] = $this->account_payload($row);
+        }
+        $this->api_response->ok(array(
+            'data' => $data,
+            'has_more' => $has_more,
+        ));
+    }
+
     public function handle_available()
     {
         if (!$this->require_method('GET')) {

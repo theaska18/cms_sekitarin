@@ -824,4 +824,47 @@ class Sek_account_model extends CI_Model
             ->where('f.following_account_id', (int) $following_account_id)
             ->count_all_results() > 0;
     }
+
+    public function following_account_ids_for_account($follower_account_id)
+    {
+        if ((int) $follower_account_id <= 0) {
+            return array();
+        }
+        $rows = $this->db->select('following_account_id')
+            ->where('follower_account_id', (int) $follower_account_id)
+            ->get('sek_follow')->result_array();
+        $ids = array();
+        foreach ($rows as $row) {
+            $ids[] = (int) $row['following_account_id'];
+        }
+        return $ids;
+    }
+
+    public function followers_for($account_id, $limit = 50)
+    {
+        return $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, u.identity_status, f.created_at AS followed_at')
+            ->from('sek_follow f')
+            ->join('sek_account a', 'a.account_id = f.follower_account_id', 'inner')
+            ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
+            ->where('f.following_account_id', (int) $account_id)
+            ->where('a.status', 'active')
+            ->order_by('f.created_at', 'DESC')
+            ->limit(max(1, min(101, (int) $limit + 1)))
+            ->get()->result_array();
+    }
+
+    public function following_for($account_id, $limit = 50)
+    {
+        return $this->db->select('a.*, t.label_id, t.label_en, t.allows_presence, t.allows_services, u.identity_status, f.created_at AS followed_at')
+            ->from('sek_follow f')
+            ->join('sek_account a', 'a.account_id = f.following_account_id', 'inner')
+            ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
+            ->where('f.follower_account_id', (int) $account_id)
+            ->where('a.status', 'active')
+            ->order_by('f.created_at', 'DESC')
+            ->limit(max(1, min(101, (int) $limit + 1)))
+            ->get()->result_array();
+    }
 }
