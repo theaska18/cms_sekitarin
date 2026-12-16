@@ -22,6 +22,14 @@ class Sek_posts extends Sek_api_base
         $limit = (int) $this->input->get('limit', TRUE);
         $limit = $limit > 0 ? min(50, $limit) : 20;
         $before = (int) $this->input->get('before_id', TRUE);
+        $scope_filter = strtolower(trim((string) $this->input->get('scope', TRUE)));
+        if ($scope_filter === '') {
+            $scope_filter = 'all';
+        }
+        if (!in_array($scope_filter, array('all', 'nearby', 'contact'), TRUE)) {
+            $this->api_response->error('validation_error', 'scope harus all, nearby, atau contact.', 422);
+            return;
+        }
 
         if (($lat !== NULL && $lat !== '') || ($lng !== NULL && $lng !== '')) {
             if (!$this->valid_lat($lat) || !$this->valid_lng($lng)) {
@@ -35,7 +43,16 @@ class Sek_posts extends Sek_api_base
         // The viewer position is only used to filter nearby posts; it is never
         // exposed to other users, so feed viewing does not need a share consent.
         $scope = $this->feed_scope($lat, $lng, $radius);
-        $rows = $this->sek_post_model->feed($scope['ids'], $before, $limit);
+        $scope_ids = $scope['ids'];
+        if ($scope_filter !== 'all') {
+            $scope_ids = array_values(array_filter($scope_ids, static function ($account_id) use ($scope, $scope_filter) {
+                return isset($scope['meta'][$account_id]['feed_source'])
+                    && (string) $scope['meta'][$account_id]['feed_source'] === $scope_filter;
+            }));
+        }
+        $rows = $scope_ids
+            ? $this->sek_post_model->feed($scope_ids, $before, $limit)
+            : array();
         $meta = $scope['meta'];
         $rows = $this->filter_visibility($rows, $meta);
         // No out-of-radius fallback: the feed only contains own accounts,
