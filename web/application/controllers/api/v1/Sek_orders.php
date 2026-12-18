@@ -1185,6 +1185,11 @@ class Sek_orders extends Sek_api_base
             );
         }
         $order = $this->sek_order_model->find_order($order_id);
+        try {
+            $this->ensure_conversation($order);
+        } catch (Exception $error) {
+            // The order is created; a chat card failure must not fail the call.
+        }
         $this->notify_order($order, 'Order baru', 'Order ' . $order['code'] . ' menunggu konfirmasi.', 'order_new');
         $this->publish_order($order);
         $this->api_response->json(array('order' => $this->order_payload($order)), 201);
@@ -1253,6 +1258,110 @@ class Sek_orders extends Sek_api_base
             return NULL;
         }
         return $order;
+    }
+
+    /**
+     * Ensures the direct chat between the customer's personal account and the
+     * provider's business account exists, so marketplace orders render a card
+     * in chat like broadcast jobs do. No synthetic chat message is stored.
+     */
+    private function ensure_conversation($order)
+    {
+        if (!is_array($order) || empty($order['customer_user_id']) || empty($order['provider_account_id'])) {
+            return NULL;
+        }
+        $customer_user_id = (int) $order['customer_user_id'];
+        $customer_account_id = isset($order['customer_account_id']) && $order['customer_account_id'] !== NULL
+            ? (int) $order['customer_account_id']
+            : $this->sek_account_model->primary_account($customer_user_id);
+        $provider_account_id = (int) $order['provider_account_id'];
+        $provider = $this->sek_account_model->find($provider_account_id);
+        $provider_user_id = is_array($provider) ? (int) $provider['user_id'] : 0;
+        if ($customer_account_id <= 0 || $provider_user_id <= 0) {
+            return NULL;
+        }
+        $this->load->model('sek_chat_model');
+        $model = $this->sek_chat_model;
+        $conversation = $model->find_direct_accounts($customer_account_id, $provider_account_id);
+        if (!is_array($conversation)) {
+            $model->create_conversation(
+                'direct',
+                $customer_user_id,
+                NULL,
+                array($provider_user_id),
+                $customer_account_id,
+                $provider_account_id
+            );
+            $conversation = $model->find_direct_accounts($customer_account_id, $provider_account_id);
+        }
+        if (!is_array($conversation)) {
+            return NULL;
+        }
+        $conversation_id = (int) $conversation['conversation_id'];
+        $model->add_member($conversation_id, $customer_user_id);
+        $model->add_member($conversation_id, $provider_user_id);
+        $this->load->library('sek_realtime');
+        foreach (array_unique(array($customer_user_id, $provider_user_id)) as $user_id) {
+            $this->sek_realtime->publish_user(
+                (int) $user_id,
+                'conversation.revived',
+                array('conversation_id' => $conversation_id)
+            );
+        }
+        $this->sek_realtime->publish(
+            $conversation_id,
+            'market_order.card',
+            array(
+                'conversation_id' => $conversation_id,
+                'order_id' => (int) $order['order_id'],
+            )
+        );
+        return $conversation_id;
+    }
+
+    /** GET /conversations/{id}/market-orders — marketplace cards for both accounts. */
+    public function conversation($conversation_id = 0)
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $conversation_id = (int) $conversation_id;
+        $this->load->model('sek_chat_model');
+        if (!$this->sek_chat_model->membership($conversation_id, $this->api_auth->user_id())) {
+            $this->api_response->error('not_found', 'Percakapan tidak ditemukan.', 404);
+            return;
+        }
+        $conv = $this->db->where('conversation_id', $conversation_id)
+            ->get('sek_conversation')->row_array();
+        if (!is_array($conv) || (string) $conv['type'] !== 'direct') {
+            $this->api_response->ok(array('data' => array()));
+            return;
+        }
+        $a = (int) $conv['direct_account_a_id'];
+        $b = (int) $conv['direct_account_b_id'];
+        if ($a <= 0 || $b <= 0) {
+            $this->api_response->ok(array('data' => array()));
+            return;
+        }
+        $rows = $this->db->select('order_id')
+            ->from('sek_order')
+            ->where(
+                '(customer_account_id = ' . $a . ' AND provider_account_id = ' . $b . ')'
+                . ' OR (customer_account_id = ' . $b . ' AND provider_account_id = ' . $a . ')',
+                NULL,
+                FALSE
+            )
+            ->order_by('order_id', 'DESC')
+            ->limit(30)
+            ->get()->result_array();
+        $out = array();
+        foreach ($rows as $row) {
+            $order = $this->sek_order_model->find_order((int) $row['order_id']);
+            if (is_array($order)) {
+                $out[] = $this->order_payload($order);
+            }
+        }
+        $this->api_response->ok(array('data' => $out));
     }
 
     /** Realtime hint so provider/customer screens refresh order badges. */
@@ -1375,6 +1484,15 @@ class Sek_orders extends Sek_api_base
         if ($items_map === NULL) {
             $items_map = $this->sek_order_model->items_for(array($order_id));
         }
+        $payment_row = $this->db->select('channel, status')
+            ->group_start()
+            ->where('market_order_id', $order_id)
+            ->or_where('order_id', $order_id)
+            ->group_end()
+            ->order_by('payment_id', 'DESC')
+            ->limit(1)
+            ->get('sek_payment')
+            ->row_array();
         $items = array();
         if (isset($items_map[$order_id])) {
             foreach ($items_map[$order_id] as $item) {
@@ -1398,6 +1516,10 @@ class Sek_orders extends Sek_api_base
             'status' => (string) $order['status'],
             'payment_method' => (string) $order['payment_method'],
             'payment_status' => (string) $order['payment_status'],
+            'payment_channel' => is_array($payment_row) && !empty($payment_row['channel'])
+                ? (string) $payment_row['channel'] : NULL,
+            'payment_record_status' => is_array($payment_row) && !empty($payment_row['status'])
+                ? (string) $payment_row['status'] : NULL,
             'paid_at' => isset($order['paid_at']) ? $this->utc($order['paid_at']) : NULL,
             'rating' => isset($order['rating']) && $order['rating'] !== NULL
                 ? (int) $order['rating'] : NULL,
@@ -1426,6 +1548,7 @@ class Sek_orders extends Sek_api_base
             ),
             'customer' => array(
                 'user_id' => (int) $order['customer_user_id'],
+                'account_id' => $order['customer_account_id'] !== NULL ? (int) $order['customer_account_id'] : NULL,
                 'display_name' => (string) $order['customer_name'],
             ),
             'customer_location' => $this->customer_location((int) $order['customer_user_id']),
