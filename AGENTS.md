@@ -458,6 +458,86 @@ Android screenshots and update the landing content:
 - Driver/courier accounts can store `vehicle_plate` (account settings, 3–20
   chars). Order payloads include `driver_vehicle_plate`; the requester's chat
   order card shows it only when the order is `disetujui` (pickup/delivering).
+
+## UI design workflow (UIZZE skills)
+
+For any frontend/UI task (designing, redesigning, implementing, critiquing, or
+pre-ship reviewing CMS admin or public web pages), use the installed UIZZE
+skills automatically instead of improvising:
+
+- Load `ui-design` before changing UI structure, layout, typography, colors,
+  components, interactions, or states.
+- Load `anti-ui-slop` before declaring a UI task done (design contract, required
+  states, finish gate).
+- Load `image-to-ui` when implementing a screenshot or mockup 1:1.
+- Load `ui-radar` when looking for reference screens, flows, or patterns.
+- Load `uizze-ui` when using UIZZE design resources or its official workflow.
+
+OpenCode advertises these skills automatically; invoke them with the `skill`
+tool (or mention `@ui-design`, `@anti-ui-slop`, etc.) whenever the task matches.
+Load only the relevant skill(s), do not load all five for every task. When the
+user asks for an "audit design", "audit UI", or "audit UI/UX" review, load
+`ui-design` and `anti-ui-slop` as review criteria; if the request is audit-only,
+do not modify files and wait for explicit approval before implementing fixes.
+These skills supplement existing conventions: reuse existing Tailwind
+tokens/classes and admin view patterns, and run `npm run build:css` plus the
+relevant contract tests after UI changes.
+
+## Superpowers workflow (automatic)
+
+The Superpowers plugin is installed; use its skills automatically on this
+project:
+
+- New feature, creative, or planning work: load `brainstorming` before writing
+  code or a plan, then `writing-plans` after the design is approved.
+- Bugs, test failures, or unexpected behavior: load `systematic-debugging`
+  before proposing or applying fixes.
+- Implementation: follow `test-driven-development` where practical, using the
+  existing contract tests; use `executing-plans` inline, or
+  `subagent-driven-development` only when tasks are genuinely independent.
+- Before declaring work done or committing: load
+  `verification-before-completion` and run PHP lint, `npm run build:css` when
+  Tailwind changed, and the relevant contract tests.
+- For major features or before merge: load `requesting-code-review`.
+
+When the user explicitly names UIZZE skills for a concrete UI fix (for example
+"Gunakan skill ui-radar, uizze-ui, ui-design, dan anti-ui-slop untuk
+memperbaiki halaman yang sedang terbuka"), load those requested UIZZE skills,
+perform the fix directly, and do not run Superpowers `brainstorming` for
+straightforward UI polish unless requirements are ambiguous or it is a new
+feature. Still use `systematic-debugging` for bugs and
+`verification-before-completion` before claiming done. Never skip explicitly
+requested skills.
+
+Repo-specific rules always take precedence, and keep small tasks fast: do not
+spin up subagents or git worktrees unless the task justifies it.
+
+## Domain skills (project-local farmage subset)
+
+These project-local skills live in `.opencode/skills/` and load automatically
+when their domain matches. Use these boundaries so they do not overlap:
+
+- `postgres-pro` — PostgreSQL-specific work: PostGIS/spatial SQL, `EXPLAIN
+  (ANALYZE, BUFFERS)`, JSONB, extensions, VACUUM/autovacuum, replication, and
+  `pg_stat*` monitoring.
+- `database-optimizer` — cross-database query/index/schema performance. For a
+  purely PostgreSQL slow-query task, prefer `postgres-pro`; load both only when
+  the issue also spans MySQL compatibility.
+- `devops-engineer` — Docker/Compose, CI/CD, deployment and rollback planning.
+  Do not introduce Kubernetes, Terraform, or cloud migrations unless explicitly
+  requested; production writes still require user confirmation.
+- `websocket-engineer` — realtime chat/presence/location gateway work. Follow
+  the existing `sekitar-ws` protocol, auth, and security model first.
+- `security-reviewer` — security audit or vulnerability review. Produce a
+  read-only report unless the user asks to implement fixes.
+- `api-designer` — designing or extending `/api/v1` REST contracts/OpenAPI.
+  Follow `docs/SEKITAR_API_V1.md` and existing response/auth conventions; do
+  not introduce GraphQL unless requested.
+
+These supplement and never override repository conventions, `AGENTS.md`, or the
+Superpowers workflow. For ordinary PHP/CI3 edits with no matching domain, skip
+loading them to keep tasks fast.
+
 ## Project conventions
 
 - Application code is under `web/application/` (`controllers`, `models`,
