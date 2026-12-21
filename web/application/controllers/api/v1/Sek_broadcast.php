@@ -11,7 +11,7 @@ require_once __DIR__ . '/Sek_api_base.php';
  */
 class Sek_broadcast extends Sek_api_base
 {
-    private $driver_types = array('driver_mobil', 'driver_motor', 'kurir_makanan');
+    private $driver_types = array('driver_mobil', 'driver_motor', 'kurir_makanan', 'kurir_barang', 'courier');
     private $account_cache = array();
     private $active_statuses = array('ditugaskan', 'menuju_pickup', 'diambil', 'mengantar');
 
@@ -47,6 +47,7 @@ class Sek_broadcast extends Sek_api_base
                 return in_array($account_type, $this->types_for_job($job), TRUE);
             }));
         }
+        $point = NULL;
         if ($driver !== NULL) {
             $point = $this->seek_location((int) $driver['account_id']);
             if (is_array($point)) {
@@ -72,9 +73,25 @@ class Sek_broadcast extends Sek_api_base
             ->limit(1)
             ->get('sek_broadcast_job')
             ->result_array();
+        $withDistance = function ($job) use ($point) {
+            $payload = $this->payload($job);
+            if (is_array($point)) {
+                $payload['pickup_distance_m'] = (int) round($this->haversine_m(
+                    (float) $point['lat'],
+                    (float) $point['lng'],
+                    (float) $job['pickup_lat'],
+                    (float) $job['pickup_lng']
+                ));
+            }
+            return $payload;
+        };
+        $out = array();
+        foreach (array_merge($held, $jobs) as $row) {
+            $out[] = $withDistance($row);
+        }
         $this->api_response->ok(array(
-            'data' => $this->payloads(array_merge($held, $jobs)),
-            'held' => $held ? $this->payload($held[0]) : NULL,
+            'data' => $out,
+            'held' => $held ? $withDistance($held[0]) : NULL,
         ));
     }
 
@@ -88,7 +105,7 @@ class Sek_broadcast extends Sek_api_base
         $this->release_expired_holds($now);
         $this->expire_stale_jobs($now);
         $rows = $this->db->where('driver_user_id', (int) $this->api_auth->user_id())
-            ->or_where('held_by_user_id', (int) $this->api_auth->user_id())
+            ->where('status !=', 'ditahan')
             ->order_by('updated_at', 'DESC')
             ->limit(30)
             ->get('sek_broadcast_job')
@@ -106,6 +123,7 @@ class Sek_broadcast extends Sek_api_base
         $this->release_expired_holds($now);
         $this->expire_stale_jobs($now);
         $rows = $this->db->where('requester_user_id', (int) $this->api_auth->user_id())
+            ->where('order_id IS NULL', NULL, FALSE)
             ->order_by('created_at', 'DESC')
             ->limit(20)
             ->get('sek_broadcast_job')
@@ -168,6 +186,7 @@ class Sek_broadcast extends Sek_api_base
         );
         $now = gmdate('Y-m-d H:i:s');
         $this->db->insert('sek_broadcast_job', array(
+            'code' => $this->unique_code(),
             'kind' => $kind,
             'vehicle' => $vehicle,
             'order_id' => isset($body['order_id']) ? (int) $body['order_id'] : NULL,
@@ -301,6 +320,14 @@ class Sek_broadcast extends Sek_api_base
             'updated_at' => $now,
         ));
         $fresh = $this->job($job_id);
+        $this->load->model('sek_wallet_model');
+        $this->sek_wallet_model->settle_broadcast_job((int) $job_id);
+        $this->post_broadcast_event($fresh, 'order_action', 'payment', array(
+            'payment_status' => $status,
+            'channel' => 'cash',
+        ), (int) ($fresh['driver_user_id'] ?? 0),
+            isset($fresh['driver_account_id']) && $fresh['driver_account_id'] !== NULL
+                ? (int) $fresh['driver_account_id'] : NULL);
         $this->notify_requester($fresh, 'broadcast_payment');
         $this->api_response->ok(array('job' => $this->payload($fresh)));
     }
@@ -315,8 +342,21 @@ class Sek_broadcast extends Sek_api_base
         if ($job === NULL) {
             return;
         }
-        if ((int) $job['requester_user_id'] !== (int) $this->api_auth->user_id()) {
-            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat menilai.', 403);
+        $rater_user_id = (int) $job['requester_user_id'];
+        if (!empty($job['order_id'])) {
+            $linked_order = $this->db->select('customer_user_id')
+                ->where('order_id', (int) $job['order_id'])
+                ->get('sek_order')->row_array();
+            if (is_array($linked_order)) {
+                $rater_user_id = (int) $linked_order['customer_user_id'];
+            }
+        }
+        if ($rater_user_id !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error(
+                'forbidden',
+                'Hanya pemesan order yang dapat menilai kurir ini.',
+                403
+            );
             return;
         }
         if ((string) $job['status'] !== 'selesai') {
@@ -367,7 +407,13 @@ class Sek_broadcast extends Sek_api_base
                 )));
             }
         }
-        $this->api_response->ok(array('job' => $this->payload($this->job($job_id))));
+        $fresh = $this->job($job_id);
+        $this->post_broadcast_event($fresh, 'order_action', 'rate', array(
+            'rating' => $rating,
+        ), (int) $this->api_auth->user_id(),
+            isset($fresh['requester_account_id']) && $fresh['requester_account_id'] !== NULL
+                ? (int) $fresh['requester_account_id'] : NULL);
+        $this->api_response->ok(array('job' => $this->payload($fresh)));
     }
 
     /** POST /broadcast/{id}/cancel — the requester stops the search. */
@@ -398,6 +444,12 @@ class Sek_broadcast extends Sek_api_base
             'updated_at' => $now,
         ));
         $fresh = $this->job($job_id);
+        $this->post_broadcast_event($fresh, 'order_action', 'cancel', array(
+            'reason' => 'requester_cancelled',
+        ), (int) $fresh['requester_user_id'],
+            isset($fresh['requester_account_id']) && $fresh['requester_account_id'] !== NULL
+                ? (int) $fresh['requester_account_id'] : NULL);
+        $this->post_order_courier_event($fresh, 'cancelled');
         $this->load->library('sek_realtime');
         if (!empty($fresh['driver_user_id'])) {
             $this->sek_realtime->publish_user(
@@ -530,6 +582,22 @@ class Sek_broadcast extends Sek_api_base
             $this->api_response->error('driver_busy', 'Selesaikan order aktif terlebih dahulu.', 409);
             return;
         }
+        if ((string) ($current['payment_method'] ?? 'cash') === 'cash') {
+            $amount = (float) ($current['price'] ?? 0);
+            $fee = $this->broadcast_fee($amount);
+            $currency = (string) ($current['currency_code'] ?? 'IDR');
+            $this->load->model('sek_wallet_model');
+            if ($amount > 0 && !$this->sek_wallet_model->can_accept_cash($user_id, $currency, $fee)) {
+                $info = $this->sek_wallet_model->debt_info($user_id, $currency);
+                $this->api_response->error(
+                    'debt_limit',
+                    'Batas hutang tercapai. Lunasi hutang ' . number_format((float) $info['debt'], 0, ',', '.') . ' ' . $currency . ' terlebih dahulu.',
+                    422,
+                    array('debt' => $info['debt'], 'debt_limit' => $info['debt_limit'], 'currency' => $currency)
+                );
+                return;
+            }
+        }
         $this->db->query(
             'UPDATE sek_broadcast_job
              SET status = ?, driver_user_id = ?, driver_account_id = ?,
@@ -550,6 +618,36 @@ class Sek_broadcast extends Sek_api_base
         } catch (Exception $error) {
             // The job is accepted; a chat card failure must not fail the call.
         }
+        $job = $this->job($job_id);
+        $driver_gap_m = NULL;
+        $driver_here = $this->sek_account_model->presence((int) $job['driver_account_id']);
+        if (!is_array($driver_here) || !isset($driver_here['lat']) || $driver_here['lat'] === NULL) {
+            $driver_here = $this->sek_account_model->location((int) $job['driver_account_id']);
+        }
+        if (is_array($driver_here)
+            && isset($driver_here['lat'], $driver_here['lng'])
+            && $driver_here['lat'] !== NULL && $driver_here['lng'] !== NULL) {
+            $driver_gap_m = (int) round($this->haversine_m(
+                (float) $driver_here['lat'],
+                (float) $driver_here['lng'],
+                (float) $job['pickup_lat'],
+                (float) $job['pickup_lng']
+            ));
+        }
+        $this->post_broadcast_event($job, 'order', NULL, array(
+            'distance_m' => (int) $job['distance_m'],
+            'driver_distance_m' => $driver_gap_m,
+        ));
+        $this->post_broadcast_event(
+            $job,
+            'order_action',
+            'accept',
+            array(),
+            (int) $job['driver_user_id'],
+            isset($job['driver_account_id']) && $job['driver_account_id'] !== NULL
+                ? (int) $job['driver_account_id'] : NULL
+        );
+        $this->post_order_courier_event($job, 'assigned');
         $this->notify_requester($job, 'broadcast_accepted');
         $this->api_response->ok(array('job' => $this->payload($job)));
     }
@@ -572,8 +670,8 @@ class Sek_broadcast extends Sek_api_base
         $now = gmdate('Y-m-d H:i:s');
         $map = array(
             'to_pickup' => array('menuju_pickup', array('ditugaskan')),
-            'picked' => array('diambil', array('menuju_pickup')),
-            'delivering' => array('mengantar', array('diambil')),
+            'picked' => array('diambil', array('menuju_pickup', 'ditugaskan')),
+            'delivering' => array('mengantar', array('ditugaskan', 'menuju_pickup', 'diambil')),
             'done' => array('selesai', array('ditugaskan', 'menuju_pickup', 'diambil', 'mengantar')),
             'cancel' => array('batal', array('ditugaskan', 'menuju_pickup', 'diambil', 'mengantar')),
         );
@@ -593,20 +691,59 @@ class Sek_broadcast extends Sek_api_base
             return;
         }
         $fields = array('status' => $next, 'updated_at' => $now);
-        if ($action === 'picked') {
-            $fields['picked_at'] = $now;
+        if ($action === 'picked' || $action === 'delivering') {
+            if (empty($job['picked_at'])) {
+                $fields['picked_at'] = $now;
+            }
         }
         if ($action === 'done') {
             $fields['completed_at'] = $now;
         }
         if ($action === 'cancel') {
-            $fields['cancel_code'] = $this->label($body['cancel_code'] ?? 'other');
+            $fields['cancel_code'] = $this->label($body['cancel_code'] ?? ($is_driver ? 'driver_cancelled' : 'requester_cancelled'));
         }
         $this->db->where('job_id', (int) $job_id)->update('sek_broadcast_job', $fields);
         if ($action === 'done') {
             $this->apply_commission($job);
+            $this->load->model('sek_wallet_model');
+            $this->sek_wallet_model->settle_broadcast_job((int) $job_id);
         }
         $fresh = $this->job($job_id);
+        $actor_user_id = $is_driver
+            ? (int) ($fresh['driver_user_id'] ?? 0)
+            : (int) $fresh['requester_user_id'];
+        $actor_account_id = $is_driver
+            ? (isset($fresh['driver_account_id']) && $fresh['driver_account_id'] !== NULL
+                ? (int) $fresh['driver_account_id'] : NULL)
+            : (isset($fresh['requester_account_id']) && $fresh['requester_account_id'] !== NULL
+                ? (int) $fresh['requester_account_id'] : NULL);
+        if ($action === 'to_pickup') {
+            $this->post_broadcast_event($fresh, 'order_action', 'pickup', array(),
+                $actor_user_id, $actor_account_id);
+        } elseif ($action === 'picked') {
+            $this->post_broadcast_event($fresh, 'order_action', 'picked', array(),
+                $actor_user_id, $actor_account_id);
+        } elseif ($action === 'delivering') {
+            $this->post_broadcast_event($fresh, 'order_action', 'delivering', array(),
+                $actor_user_id, $actor_account_id);
+        } elseif ($action === 'done') {
+            $this->post_broadcast_event($fresh, 'order_action', 'finish', array(),
+                $actor_user_id, $actor_account_id);
+        } elseif ($action === 'cancel') {
+            $this->post_broadcast_event($fresh, 'order_action', 'cancel', array(
+                'reason' => (string) ($fresh['cancel_code'] ?? ''),
+            ), $actor_user_id, $actor_account_id);
+        }
+        $courier_stage = array(
+            'to_pickup' => 'pickup',
+            'picked' => 'picked',
+            'delivering' => 'delivering',
+            'done' => 'done',
+            'cancel' => 'cancelled',
+        );
+        if (isset($courier_stage[$action])) {
+            $this->post_order_courier_event($fresh, $courier_stage[$action]);
+        }
         $this->notify_requester($fresh, 'broadcast_' . $action);
         $this->api_response->ok(array('job' => $this->payload($fresh)));
     }
@@ -650,9 +787,10 @@ class Sek_broadcast extends Sek_api_base
         if (!is_array($conversation)) {
             return NULL;
         }
-        // The order card is rendered from GET /conversations/{id}/broadcasts
-        // (like chat orders), never stored as a chat message. Tell both sides
-        // so their chat list picks the conversation up.
+        $this->db->where('job_id', (int) $job['job_id'])
+            ->update('sek_broadcast_job', array(
+                'conversation_id' => (int) $conversation['conversation_id'],
+            ));
         $this->load->library('sek_realtime');
         $this->sek_realtime->publish_user(
             (int) $job['requester_user_id'],
@@ -675,10 +813,8 @@ class Sek_broadcast extends Sek_api_base
         return (int) $conversation['conversation_id'];
     }
 
-    /** Deduct the platform commission from the driver payable on completion. */
-    private function apply_commission($job)
+    private function broadcast_fee($amount)
     {
-        $amount = (int) ($job['price'] ?? 0);
         if ($amount <= 0) {
             return 0;
         }
@@ -695,10 +831,26 @@ class Sek_broadcast extends Sek_api_base
         if ((int) $rule['max_fee'] > 0) {
             $fee = min($fee, (int) $rule['max_fee']);
         }
-        $fee = max(0, min($amount, $fee));
+        return max(0, min((int) round($amount), $fee));
+    }
+
+    /** Deduct the platform commission from the driver payable on completion. */
+    private function apply_commission($job)
+    {
+        $amount = (float) ($job['price'] ?? 0);
+        if ($amount <= 0) {
+            return 0;
+        }
+        $fee = $this->broadcast_fee($amount);
         $this->db->where('job_id', (int) $job['job_id'])
             ->update('sek_broadcast_job', array('platform_fee' => $fee));
-        if ($fee > 0 && (string) ($job['payment_status'] ?? 'unpaid') === 'paid') {
+        if ($fee <= 0) {
+            return $fee;
+        }
+        $posted = $this->db->where('ref_type', 'broadcast_commis')
+            ->where('ref_id', (int) $job['job_id'])
+            ->count_all_results('sek_ledger_entry');
+        if ($posted === 0) {
             $this->load->model('sek_ledger_model');
             $this->sek_ledger_model->post('broadcast_commis', (int) $job['job_id'], array(
                 array('account' => 'seller_payable', 'debit' => $fee, 'credit' => 0),
@@ -753,11 +905,32 @@ class Sek_broadcast extends Sek_api_base
 
     private function expire_stale_jobs($now)
     {
-        $this->db->query(
-            'UPDATE sek_broadcast_job SET status = ?, updated_at = ? '
-            . 'WHERE status = ? AND expires_at <= ?',
-            array('kedaluwarsa', $now, 'mencari', $now)
-        );
+        $rows = $this->db->query(
+            'SELECT job_id FROM sek_broadcast_job WHERE status = ? AND expires_at <= ?',
+            array('mencari', $now)
+        )->result_array();
+        foreach ($rows as $row) {
+            $job_id = (int) $row['job_id'];
+            $this->db->query(
+                'UPDATE sek_broadcast_job SET status = ?, updated_at = ? '
+                . 'WHERE job_id = ? AND status = ?',
+                array('kedaluwarsa', $now, $job_id, 'mencari')
+            );
+            if ((int) $this->db->affected_rows() === 1) {
+                $fresh = $this->job($job_id);
+                if (is_array($fresh) && !empty($fresh['conversation_id'])) {
+                    $this->post_broadcast_event(
+                        $fresh,
+                        'order_action',
+                        'expired',
+                        array('system' => TRUE),
+                        (int) $fresh['requester_user_id'],
+                        isset($fresh['requester_account_id']) && $fresh['requester_account_id'] !== NULL
+                            ? (int) $fresh['requester_account_id'] : NULL
+                    );
+                }
+            }
+        }
     }
 
     private function release_expired_holds($now)
@@ -881,6 +1054,161 @@ class Sek_broadcast extends Sek_api_base
         return $this->account_cache[$id];
     }
 
+    private function post_order_courier_event($job, $stage)
+    {
+        if (!is_array($job) || empty($job['order_id'])) {
+            return NULL;
+        }
+        $order_id = (int) $job['order_id'];
+        $order = $this->db->where('order_id', $order_id)->limit(1)
+            ->get('sek_order')->row_array();
+        if (!is_array($order)) {
+            return NULL;
+        }
+        $customer_user_id = (int) ($order['customer_user_id'] ?? 0);
+        $customer_account_id = isset($order['customer_account_id']) && $order['customer_account_id'] !== NULL
+            ? (int) $order['customer_account_id']
+            : $this->sek_account_model->primary_account($customer_user_id);
+        $provider_account_id = isset($order['provider_account_id']) ? (int) $order['provider_account_id'] : 0;
+        if ($customer_account_id <= 0 || $provider_account_id <= 0) {
+            return NULL;
+        }
+        $this->load->model('sek_chat_model');
+        $conversation = $this->sek_chat_model->find_direct_accounts($customer_account_id, $provider_account_id);
+        if (!is_array($conversation)) {
+            return NULL;
+        }
+        $courier_name = '';
+        $courier_plate = '';
+        if (!empty($job['driver_account_id'])) {
+            $account = $this->sek_account_model->find((int) $job['driver_account_id']);
+            if (is_array($account)) {
+                $courier_name = (string) ($account['display_name'] ?? '');
+                $courier_plate = (string) ($account['vehicle_plate'] ?? '');
+            }
+        }
+        $data = array(
+            'kind' => 'market',
+            'order_id' => $order_id,
+            'code' => (string) ($order['code'] ?? ''),
+            'amount' => (float) ($order['total'] ?? 0),
+            'currency' => (string) ($order['currency'] ?? 'IDR'),
+            'status' => (string) ($order['status'] ?? ''),
+            'order_type' => (string) ($order['type'] ?? 'food'),
+            'payment_method' => (string) ($order['payment_method'] ?? 'cash'),
+            'payment_status' => (string) ($order['payment_status'] ?? 'unpaid'),
+            'action' => 'courier',
+            'stage' => (string) $stage,
+            'courier_name' => $courier_name,
+            'courier_plate' => $courier_plate,
+            'job_id' => (int) $job['job_id'],
+            'system' => TRUE,
+        );
+        $message_id = $this->sek_chat_model->create_message(
+            (int) $conversation['conversation_id'],
+            $customer_user_id,
+            $customer_account_id,
+            array(
+                'type' => 'order_action',
+                'body' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            )
+        );
+        if ($message_id === NULL) {
+            return NULL;
+        }
+        $message = $this->sek_chat_model->message($message_id);
+        if (!is_array($message)) {
+            return NULL;
+        }
+        $this->load->library('sek_realtime');
+        $payload = $this->message_payload($message, array(), $customer_user_id);
+        $this->sek_realtime->publish(
+            (int) $conversation['conversation_id'],
+            'message.created',
+            $payload
+        );
+        return $message_id;
+    }
+
+    private function unique_code()
+    {
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $code = 'ORD-' . gmdate('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+            if ($this->db->where('code', $code)->count_all_results('sek_broadcast_job') === 0) {
+                return $code;
+            }
+        }
+        return 'ORD-' . gmdate('ymdHis') . '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
+    }
+
+    private function post_broadcast_event($job, $type, $action = NULL, $extra = array(), $actor_user_id = NULL, $actor_account_id = NULL)
+    {
+        if (!is_array($job) || empty($job['conversation_id'])) {
+            return NULL;
+        }
+        $conversation_id = (int) $job['conversation_id'];
+        $requester_user_id = (int) $job['requester_user_id'];
+        $requester_account_id = isset($job['requester_account_id']) && $job['requester_account_id'] !== NULL
+            ? (int) $job['requester_account_id'] : NULL;
+        $driver_user_id = isset($job['driver_user_id']) && $job['driver_user_id'] !== NULL
+            ? (int) $job['driver_user_id'] : NULL;
+        $driver_account_id = isset($job['driver_account_id']) && $job['driver_account_id'] !== NULL
+            ? (int) $job['driver_account_id'] : NULL;
+        if ($type === 'order') {
+            $sender_user = $requester_user_id;
+            $sender_account = $requester_account_id;
+        } else {
+            $sender_user = $actor_user_id !== NULL ? (int) $actor_user_id : (int) $this->api_auth->user_id();
+            if ($actor_account_id !== NULL) {
+                $sender_account = (int) $actor_account_id;
+            } elseif ($sender_user === $requester_user_id) {
+                $sender_account = $requester_account_id;
+            } else {
+                $sender_account = $driver_account_id;
+            }
+        }
+        $data = array(
+            'kind' => 'broadcast',
+            'job_id' => (int) $job['job_id'],
+            'code' => isset($job['code']) ? (string) $job['code'] : '',
+            'amount' => isset($job['price']) && $job['price'] !== NULL ? (float) $job['price'] : 0.0,
+            'currency' => (string) ($job['currency_code'] ?? 'IDR'),
+            'status' => (string) ($job['status'] ?? ''),
+            'job_kind' => (string) ($job['kind'] ?? 'ride'),
+            'vehicle' => (string) ($job['vehicle'] ?? 'motor'),
+            'pickup_label' => isset($job['pickup_label']) ? (string) $job['pickup_label'] : '',
+            'drop_label' => isset($job['drop_label']) ? (string) $job['drop_label'] : '',
+            'distance_m' => isset($job['distance_m']) ? (int) $job['distance_m'] : 0,
+        );
+        if ($action !== NULL) {
+            $data['action'] = (string) $action;
+        }
+        foreach ($extra as $key => $value) {
+            $data[$key] = $value;
+        }
+        $this->load->model('sek_chat_model');
+        $message_id = $this->sek_chat_model->create_message(
+            $conversation_id,
+            $sender_user,
+            $sender_account,
+            array(
+                'type' => $type,
+                'body' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            )
+        );
+        if ($message_id === NULL) {
+            return NULL;
+        }
+        $message = $this->sek_chat_model->message($message_id);
+        if (!is_array($message)) {
+            return NULL;
+        }
+        $this->load->library('sek_realtime');
+        $payload = $this->message_payload($message, array(), $sender_user);
+        $this->sek_realtime->publish($conversation_id, 'message.created', $payload);
+        return $message_id;
+    }
+
     private function payload($job)
     {
         $requester = NULL;
@@ -933,11 +1261,17 @@ class Sek_broadcast extends Sek_api_base
         }
         return array(
             'job_id' => (int) $job['job_id'],
+            'code' => isset($job['code']) ? (string) $job['code'] : NULL,
+            'conversation_id' => isset($job['conversation_id']) && $job['conversation_id'] !== NULL
+                ? (int) $job['conversation_id'] : NULL,
             'kind' => (string) $job['kind'],
+            'job_kind' => (string) $job['kind'],
             'vehicle' => (string) ($job['vehicle'] ?? 'motor'),
             'order_id' => $job['order_id'] !== NULL ? (int) $job['order_id'] : NULL,
             'status' => (string) $job['status'],
             'requester_user_id' => (int) $job['requester_user_id'],
+            'requester_account_id' => isset($job['requester_account_id']) && $job['requester_account_id'] !== NULL
+                ? (int) $job['requester_account_id'] : NULL,
             'requester' => $requester,
             'pickup_label' => $job['pickup_label'],
             'pickup_lat' => (float) $job['pickup_lat'],

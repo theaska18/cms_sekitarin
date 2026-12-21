@@ -114,6 +114,30 @@ class Sek_payments extends Sek_api_base
 
     private function settle_paid_order(array $payment, $reference)
     {
+        $wallet_user_id = (int) ($payment['wallet_user_id'] ?? 0);
+        if ($wallet_user_id > 0) {
+            $amount = (float) ($payment['amount'] ?? 0);
+            if ($amount <= 0) {
+                return;
+            }
+            $currency = strtoupper(trim((string) ($payment['wallet_currency'] ?? 'IDR')));
+            if ($currency === '') {
+                $currency = 'IDR';
+            }
+            $this->load->model('sek_wallet_model');
+            if (!$this->sek_wallet_model->has_ref('wallet_debt_payment', (int) $payment['payment_id'])) {
+                $this->sek_wallet_model->post(
+                    $wallet_user_id, NULL, $currency, $amount,
+                    'debt_payment', 'wallet_debt_payment', (int) $payment['payment_id'],
+                    'Pelunasan hutang saldo (' . $reference . ')'
+                );
+                $this->sek_ledger_model->post('debt_payment', (int) $payment['payment_id'], array(
+                    array('account' => 'bank', 'debit' => (int) round($amount), 'credit' => 0),
+                    array('account' => 'seller_payable', 'debit' => 0, 'credit' => (int) round($amount)),
+                ), 'Pelunasan hutang user #' . $wallet_user_id);
+            }
+            return;
+        }
         $job_id = (int) ($payment['job_id'] ?? 0);
         $amount = (int) ($payment['amount'] ?? 0);
         if ($job_id > 0 && $amount > 0) {
@@ -124,6 +148,8 @@ class Sek_payments extends Sek_api_base
                 'paid_at' => $now,
                 'updated_at' => $now,
             ));
+            $this->load->model('sek_wallet_model');
+            $this->sek_wallet_model->settle_broadcast_job($job_id);
             return;
         }
         $market_order_id = (int) ($payment['market_order_id'] ?? 0);
@@ -134,6 +160,61 @@ class Sek_payments extends Sek_api_base
                 'paid_at' => $now,
                 'updated_at' => $now,
             ));
+            $this->load->model('sek_wallet_model');
+            $this->sek_wallet_model->settle_market_order($market_order_id);
+            try {
+                $morder = $this->db->where('order_id', $market_order_id)->limit(1)
+                    ->get('sek_order')->row_array();
+                if (is_array($morder) && !empty($morder['customer_user_id']) && !empty($morder['provider_account_id'])) {
+                    $this->load->model('sek_chat_model');
+                    $customer_user_id = (int) $morder['customer_user_id'];
+                    $customer_account_id = isset($morder['customer_account_id']) && $morder['customer_account_id'] !== NULL
+                        ? (int) $morder['customer_account_id']
+                        : $this->sek_account_model->primary_account($customer_user_id);
+                    $provider_account_id = (int) $morder['provider_account_id'];
+                    if ($customer_account_id > 0 && $provider_account_id > 0) {
+                        $conv = $this->sek_chat_model->find_direct_accounts($customer_account_id, $provider_account_id);
+                        if (is_array($conv)) {
+                            $data = array(
+                                'kind' => 'market',
+                                'order_id' => $market_order_id,
+                                'code' => (string) ($morder['code'] ?? ''),
+                                'amount' => (float) ($morder['total'] ?? 0),
+                                'currency' => (string) ($morder['currency'] ?? 'IDR'),
+                                'status' => (string) ($morder['status'] ?? ''),
+                                'order_type' => (string) ($morder['type'] ?? 'food'),
+                                'payment_method' => 'transfer',
+                                'payment_status' => 'paid',
+                                'action' => 'payment',
+                                'channel' => isset($payment['channel']) ? strtoupper(trim((string) $payment['channel'])) : '',
+                                'system' => TRUE,
+                            );
+                            $mid = $this->sek_chat_model->create_message(
+                                (int) $conv['conversation_id'],
+                                $customer_user_id,
+                                $customer_account_id,
+                                array(
+                                    'type' => 'order_action',
+                                    'body' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                                )
+                            );
+                            if ($mid !== NULL) {
+                                $msg = $this->sek_chat_model->message($mid);
+                                if (is_array($msg)) {
+                                    $this->load->library('sek_realtime');
+                                    $this->sek_realtime->publish(
+                                        (int) $conv['conversation_id'],
+                                        'message.created',
+                                        $this->message_payload($msg, array(), $customer_user_id)
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception $error) {
+                // Chat event failure must not block payment settlement.
+            }
             return;
         }
         $order_id = (int) ($payment['order_id'] ?? 0);
@@ -141,13 +222,13 @@ class Sek_payments extends Sek_api_base
             return;
         }
         $now = gmdate('Y-m-d H:i:s');
-        $order = $this->db->where('order_id', $order_id)->limit(1)
-            ->get('sek_chat_order')->row_array();
         $this->db->where('order_id', $order_id)->update('sek_chat_order', array(
             'payment_status' => 'paid',
             'paid_at' => $now,
             'updated_at' => $now,
         ));
+        $this->load->model('sek_wallet_model');
+        $this->sek_wallet_model->settle_chat_order($order_id);
         $this->sek_ledger_model->post('order_payment', $order_id, array(
             array('account' => 'escrow', 'debit' => $amount, 'credit' => 0),
             array('account' => 'seller_payable', 'debit' => 0, 'credit' => $amount),
@@ -499,6 +580,114 @@ class Sek_payments extends Sek_api_base
         $this->api_response->json(array('payment' => $this->payment_payload($payment)), 201);
     }
 
+    /** GET /payments/for-wallet-debt — latest active debt payment for current user. */
+    public function for_wallet_debt()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $payment = $this->db->where('wallet_user_id', $user_id)
+            ->order_by('payment_id', 'DESC')->limit(1)
+            ->get('sek_payment')->row_array();
+        $this->api_response->ok(array('payment' => $this->active_payment_payload($payment)));
+    }
+
+    /** POST /me/wallet/pay-debt — pay the full outstanding negative balance. */
+    public function create_wallet_debt()
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $body = $this->body();
+        $currency = strtoupper(trim((string) ($body['currency'] ?? 'IDR')));
+        if ($currency === '') {
+            $currency = 'IDR';
+        }
+        $this->load->model('sek_wallet_model');
+        $balance = $this->sek_wallet_model->balance($user_id, $currency);
+        $debt = $balance < 0 ? -$balance : 0.0;
+        if ($debt <= 0) {
+            $this->api_response->error('unprocessable', 'Tidak ada hutang yang perlu dibayar.', 422);
+            return;
+        }
+        $amount = (int) round($debt);
+        $merchant_code = (string) ($this->duitku['duitku_merchant_code'] ?? '');
+        $api_key = (string) ($this->duitku['duitku_api_key'] ?? '');
+        if ($merchant_code === '' || $api_key === '') {
+            $this->api_response->error('not_configured', 'Duitku merchant code/API key belum diatur.', 503);
+            return;
+        }
+        $channel = is_array($body) && !empty($body['channel'])
+            ? strtoupper(trim((string) $body['channel'])) : 'DA';
+        if (!preg_match('/^[A-Z0-9]{2}$/', $channel)) {
+            $channel = 'DA';
+        }
+        $existing = $this->db->where('wallet_user_id', $user_id)
+            ->order_by('payment_id', 'DESC')->limit(1)->get('sek_payment')->row_array();
+        if (is_array($existing) && (string) $existing['status'] === 'pending') {
+            if ($this->payment_expired($existing)) {
+                $this->sek_payment_model->set_status((int) $existing['payment_id'], 'expired');
+            } elseif (strtoupper((string) $existing['channel']) === $channel
+                && (float) $existing['amount'] === (float) $amount
+                && $this->payment_has_details($existing)) {
+                $this->api_response->ok(array('payment' => $this->payment_payload($existing)));
+                return;
+            } else {
+                $this->sek_payment_model->set_status((int) $existing['payment_id'], 'cancelled');
+            }
+        }
+        $user = $this->sek_user_model->find($user_id);
+        $email = is_array($user) && !empty($user['email']) ? (string) $user['email'] : '';
+        $merchant_order_id = 'SKW' . $user_id . gmdate('ymdHis') . substr(bin2hex(random_bytes(2)), 0, 4);
+        $signature = hash_hmac('sha256',
+            $merchant_code . $merchant_order_id . $amount . $email . $channel, $api_key);
+        $payload = array(
+            'merchantCode' => $merchant_code,
+            'paymentAmount' => $amount,
+            'paymentMethod' => $channel,
+            'merchantOrderId' => $merchant_order_id,
+            'productDetails' => 'Pelunasan hutang ByDerr',
+            'email' => $email,
+            'customerVaName' => mb_substr((string) ($user['display_name'] ?? 'ByDerr'), 0, 20),
+            'callbackUrl' => (string) $this->duitku['duitku_callback_url'],
+            'returnUrl' => (string) $this->duitku['duitku_return_url'],
+            'expiryPeriod' => 60,
+            'signature' => $signature,
+            'signatureVersion' => '2',
+        );
+        $response = $this->http_json((string) $this->duitku['duitku_inquiry_url'], $payload, 10);
+        if (!is_array($response) || (string) ($response['statusCode'] ?? '') !== '00') {
+            $message = is_array($response)
+                ? (string) ($response['statusMessage'] ?? ($response['Message'] ?? ''))
+                : '';
+            if ($message === '') {
+                $message = 'Metode pembayaran ' . $channel . ' tidak tersedia saat ini. Silakan pilih metode lain.';
+            }
+            $this->api_response->error('gateway_error', $message, 502);
+            return;
+        }
+        $payment_id = $this->sek_payment_model->create(array(
+            'order_id' => NULL,
+            'job_id' => NULL,
+            'market_order_id' => NULL,
+            'wallet_user_id' => $user_id,
+            'wallet_currency' => $currency,
+            'merchant_order_id' => $merchant_order_id,
+            'channel' => $channel,
+            'amount' => $amount,
+            'status' => 'pending',
+            'provider_reference' => isset($response['reference']) ? (string) $response['reference'] : NULL,
+            'payment_url' => isset($response['paymentUrl']) ? (string) $response['paymentUrl'] : NULL,
+            'va_number' => isset($response['vaNumber']) ? (string) $response['vaNumber'] : NULL,
+            'qr_string' => isset($response['qrString']) ? (string) $response['qrString'] : NULL,
+            'expires_at' => gmdate('Y-m-d H:i:s', time() + 3600),
+        ));
+        $payment = $this->sek_payment_model->find($payment_id);
+        $this->api_response->json(array('payment' => $this->payment_payload($payment)), 201);
+    }
+
     /** Latest active payment for a marketplace order (pending or paid). */
     public function for_market_order($order_id = 0)
     {
@@ -655,9 +844,15 @@ class Sek_payments extends Sek_api_base
             $this->api_response->error('not_found', 'Pembayaran tidak ditemukan.', 404);
             return;
         }
+        $wallet_user_id = (int) ($payment['wallet_user_id'] ?? 0);
         $job_id = (int) ($payment['job_id'] ?? 0);
         $market_order_id = (int) ($payment['market_order_id'] ?? 0);
-        if ($job_id > 0) {
+        if ($wallet_user_id > 0) {
+            if ($wallet_user_id !== (int) $this->api_auth->user_id()) {
+                $this->api_response->error('forbidden', 'Tidak berhak melihat pembayaran ini.', 403);
+                return;
+            }
+        } elseif ($job_id > 0) {
             $job = $this->db->where('job_id', $job_id)->limit(1)
                 ->get('sek_broadcast_job')->row_array();
             if (!is_array($job) || (int) $job['requester_user_id'] !== (int) $this->api_auth->user_id()) {
@@ -801,6 +996,42 @@ class Sek_payments extends Sek_api_base
             if (!empty($job['driver_user_id'])) {
                 $this->sek_realtime->publish_user((int) $job['driver_user_id'], 'broadcast.updated', $payload);
             }
+            if ($status === 'paid' && !empty($job['conversation_id'])) {
+                $this->load->model('sek_chat_model');
+                $channel_code = isset($payment['channel']) ? strtoupper(trim((string) $payment['channel'])) : '';
+                $data = array(
+                    'kind' => 'broadcast',
+                    'job_id' => $job_id,
+                    'code' => (string) ($job['code'] ?? ''),
+                    'amount' => isset($job['price']) && $job['price'] !== NULL ? (float) $job['price'] : 0.0,
+                    'currency' => (string) ($job['currency_code'] ?? 'IDR'),
+                    'status' => (string) $job['status'],
+                    'job_kind' => (string) ($job['kind'] ?? 'ride'),
+                    'action' => 'payment',
+                    'payment_status' => 'paid',
+                    'channel' => $channel_code,
+                    'system' => TRUE,
+                );
+                $sender = (int) $job['requester_user_id'];
+                $sender_account = isset($job['requester_account_id']) && $job['requester_account_id'] !== NULL
+                    ? (int) $job['requester_account_id'] : NULL;
+                $mid = $this->sek_chat_model->create_message(
+                    (int) $job['conversation_id'],
+                    $sender,
+                    $sender_account,
+                    array(
+                        'type' => 'order_action',
+                        'body' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    )
+                );
+                if ($mid !== NULL) {
+                    $msg = $this->sek_chat_model->message($mid);
+                    if (is_array($msg)) {
+                        $msg_payload = $this->message_payload($msg, array(), $sender);
+                        $this->sek_realtime->publish((int) $job['conversation_id'], 'message.created', $msg_payload);
+                    }
+                }
+            }
             return;
         }
         $order_id = (int) ($payment['order_id'] ?? 0);
@@ -850,6 +1081,42 @@ class Sek_payments extends Sek_api_base
                 'order_id' => $order_id,
                 'status' => $status,
             ));
+        }
+        if ($status === 'paid') {
+            $this->load->model('sek_chat_model');
+            $this->load->library('sek_realtime');
+            $channel_code = isset($payment['channel']) ? strtoupper(trim((string) $payment['channel'])) : '';
+            $data = array(
+                'kind' => 'chat_order',
+                'order_id' => $order_id,
+                'code' => (string) ($order['code'] ?? ''),
+                'amount' => (float) ($payment['amount'] ?? 0),
+                'currency' => (string) ($order['currency_code'] ?? 'IDR'),
+                'status' => (string) $order['status'],
+                'action' => 'payment',
+                'payment_status' => 'paid',
+                'channel' => $channel_code,
+                'system' => TRUE,
+            );
+            $sender = (int) $order['requester_user_id'];
+            $sender_account = isset($order['requester_account_id']) && $order['requester_account_id'] !== NULL
+                ? (int) $order['requester_account_id'] : NULL;
+            $mid = $this->sek_chat_model->create_message(
+                (int) $order['conversation_id'],
+                $sender,
+                $sender_account,
+                array(
+                    'type' => 'order_action',
+                    'body' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                )
+            );
+            if ($mid !== NULL) {
+                $msg = $this->sek_chat_model->message($mid);
+                if (is_array($msg)) {
+                    $msg_payload = $this->message_payload($msg, array(), $sender);
+                    $this->sek_realtime->publish((int) $order['conversation_id'], 'message.created', $msg_payload);
+                }
+            }
         }
     }
 

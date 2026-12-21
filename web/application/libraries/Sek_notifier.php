@@ -23,11 +23,17 @@ class Sek_notifier
         $lang = $this->CI->sek_i18n->user_locale($user_id);
         list($title, $body) = $this->CI->sek_i18n->localize($lang, $type, $title, $body, $data);
         $json = $data ? json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : NULL;
+        // Chat previews stay out of persisted notifications and push payloads;
+        // the app loads the real message preview locally from the conversation.
+        $stored_body = (string) $body;
+        if ((string) $type === 'chat_message') {
+            $stored_body = $lang === 'id' ? 'Pesan baru' : 'New message';
+        }
         $this->CI->db->insert('sek_notification', array(
             'user_id' => $user_id,
             'type' => (string) $type,
             'title' => mb_substr((string) $title, 0, 150),
-            'body' => mb_substr((string) $body, 0, 500),
+            'body' => mb_substr($stored_body, 0, 500),
             'data_json' => $json,
             'created_at' => $now,
         ));
@@ -41,14 +47,16 @@ class Sek_notifier
             ->where('push_token !=', '')
             ->get('sek_device')
             ->result_array();
+        $push_title = (string) $title;
+        $push_body = $stored_body;
         foreach ($devices as $device) {
             $this->CI->db->insert('sek_push_queue', array(
                 'notification_id' => $notification_id,
                 'user_id' => $user_id,
                 'device_id' => (int) $device['device_id'],
                 'push_token' => (string) $device['push_token'],
-                'title' => mb_substr((string) $title, 0, 150),
-                'body' => mb_substr((string) $body, 0, 500),
+                'title' => mb_substr($push_title, 0, 150),
+                'body' => mb_substr($push_body, 0, 500),
                 'data_json' => $json,
                 'status' => 'pending',
                 'next_attempt_at' => $now,

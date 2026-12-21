@@ -367,6 +367,39 @@ class Sek_chat_model extends CI_Model
         return gmdate('Y-m-d H:i:s', time() - $seconds);
     }
 
+    private function body_cipher()
+    {
+        $this->load->library('sek_message_crypto');
+        return $this->sek_message_crypto;
+    }
+
+    private function encrypt_body($body)
+    {
+        if ($body === NULL) {
+            return NULL;
+        }
+        return $this->body_cipher()->encrypt((string) $body);
+    }
+
+    private function decrypt_message_row($row)
+    {
+        if (is_array($row) && array_key_exists('body', $row)) {
+            $row['body'] = $this->body_cipher()->decrypt($row['body']);
+        }
+        return $row;
+    }
+
+    private function decrypt_message_rows($rows)
+    {
+        if (!is_array($rows)) {
+            return $rows;
+        }
+        foreach ($rows as $index => $row) {
+            $rows[$index] = $this->decrypt_message_row($row);
+        }
+        return $rows;
+    }
+
     public function last_message($conversation_id, $after_message_id = 0, $viewer_user_id = 0)
     {
         $cutoff = $this->disappear_cutoff($conversation_id);
@@ -388,10 +421,11 @@ class Sek_chat_model extends CI_Model
                 FALSE
             );
         }
-        return $this->db->order_by('m.message_id', 'DESC')
+        $row = $this->db->order_by('m.message_id', 'DESC')
             ->limit(1)
             ->get()
             ->row_array();
+        return $this->decrypt_message_row($row);
     }
 
     public function max_message_id($conversation_id)
@@ -452,7 +486,7 @@ class Sek_chat_model extends CI_Model
             $this->db->where('m.message_id >', max((int) $after_id, (int) $cleared_before_id))
                 ->order_by('m.message_id', 'ASC')
                 ->limit($limit);
-            return $this->db->get()->result_array();
+            return $this->decrypt_message_rows($this->db->get()->result_array());
         }
         if ((int) $cleared_before_id > 0) {
             $this->db->where('m.message_id >', (int) $cleared_before_id);
@@ -464,7 +498,7 @@ class Sek_chat_model extends CI_Model
             ->limit($limit)
             ->get()
             ->result_array();
-        return array_reverse($rows);
+        return array_reverse($this->decrypt_message_rows($rows));
     }
 
     public function set_reaction($message_id, $user_id, $reaction)
@@ -568,7 +602,7 @@ class Sek_chat_model extends CI_Model
             'sender_user_id' => (int) $sender_user_id,
             'sender_account_id' => $sender_account_id !== NULL ? (int) $sender_account_id : NULL,
             'type' => (string) $data['type'],
-            'body' => isset($data['body']) ? $data['body'] : NULL,
+            'body' => isset($data['body']) ? $this->encrypt_body($data['body']) : NULL,
             'media_id' => isset($data['media_id']) ? $data['media_id'] : NULL,
             'latitude' => isset($data['latitude']) ? $data['latitude'] : NULL,
             'longitude' => isset($data['longitude']) ? $data['longitude'] : NULL,
@@ -585,7 +619,7 @@ class Sek_chat_model extends CI_Model
 
     public function message($message_id)
     {
-        return $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name')
+        $row = $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name')
             ->from('sek_message m')
             ->join('sek_user su', 'su.user_id = m.sender_user_id', 'left')
             ->join('sek_account sa', 'sa.account_id = m.sender_account_id', 'left')
@@ -593,13 +627,14 @@ class Sek_chat_model extends CI_Model
             ->limit(1)
             ->get()
             ->row_array();
+        return $this->decrypt_message_row($row);
     }
 
     public function update_message($message_id, $body)
     {
         return $this->db->where('message_id', (int) $message_id)
             ->update('sek_message', array(
-                'body' => (string) $body,
+                'body' => $this->encrypt_body((string) $body),
                 'edited_at' => gmdate('Y-m-d H:i:s'),
             ));
     }

@@ -4,7 +4,7 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 /** Shared creation/fan-out for broadcast jobs (ride/delivery). */
 class Sek_broadcast_model extends CI_Model
 {
-    private $driver_types = array('driver_mobil', 'driver_motor', 'kurir_makanan');
+    private $driver_types = array('driver_mobil', 'driver_motor', 'kurir_makanan', 'kurir_barang', 'courier');
 
     public function active_order_courier_count($order_id)
     {
@@ -34,6 +34,7 @@ class Sek_broadcast_model extends CI_Model
         );
         $now = gmdate('Y-m-d H:i:s');
         $this->db->insert('sek_broadcast_job', array(
+            'code' => $this->unique_code(),
             'kind' => 'delivery',
             'vehicle' => 'kurir',
             'order_id' => (int) $order_id,
@@ -59,19 +60,30 @@ class Sek_broadcast_model extends CI_Model
         );
     }
 
+    private function unique_code()
+    {
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $code = 'ORD-' . gmdate('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+            if ($this->db->where('code', $code)->count_all_results('sek_broadcast_job') === 0) {
+                return $code;
+            }
+        }
+        return 'ORD-' . gmdate('ymdHis') . '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
+    }
+
     /** Account types allowed to take a job (vehicle must match). */
     public function types_for_job($job)
     {
         $kind = (string) ($job['kind'] ?? 'ride');
         $vehicle = strtolower((string) ($job['vehicle'] ?? 'motor'));
         if ($kind === 'delivery') {
-            return array('kurir_makanan');
+            return array('kurir_makanan', 'kurir_barang', 'courier');
         }
         if ($vehicle === 'mobil') {
             return array('driver_mobil');
         }
         if ($vehicle === 'kurir') {
-            return array('kurir_makanan');
+            return array('kurir_makanan', 'kurir_barang', 'courier');
         }
         return array('driver_motor');
     }
@@ -89,7 +101,7 @@ class Sek_broadcast_model extends CI_Model
             'order_id' => $job['order_id'] !== NULL ? (int) $job['order_id'] : NULL,
             'status' => (string) $job['status'],
             'requester_user_id' => (int) $job['requester_user_id'],
-            'created_at' => $this->utc($job['created_at']),
+            'created_at' => gmdate('Y-m-d\TH:i:s\Z', strtotime((string) $job['created_at'] . ' UTC')),
         );
         $this->load->library('sek_realtime');
         $fan_types = $this->types_for_job($job);
@@ -102,14 +114,14 @@ class Sek_broadcast_model extends CI_Model
         );
         $rows = $this->db->query(
             'SELECT DISTINCT a.user_id,
-                    ST_Distance_Sphere(l.location, ST_SRID(POINT(?, ?), 4326)) AS distance_m
+                    ST_Distance(l.location::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography) AS distance_m
              FROM sek_account a
              INNER JOIN sek_account_location l ON l.account_id = a.account_id
              WHERE a.type_code IN (' . $type_ph . ')
                AND a.status = ?
                AND a.is_active = 1
                AND a.user_id <> ?
-               AND ST_Distance_Sphere(l.location, ST_SRID(POINT(?, ?), 4326)) <= 15000
+               AND ST_Distance(l.location::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography) <= 15000
              ORDER BY distance_m ASC
              LIMIT 80',
             $fan_params

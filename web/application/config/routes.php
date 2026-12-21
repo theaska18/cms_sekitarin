@@ -119,6 +119,8 @@ $route['api/v1/comments/(:num)'] = 'api/v1/sek_posts/delete_comment/$1';
 $route['api/v1/comments/(:num)/like'] = 'api/v1/sek_posts/like_comment/$1';
 $route['api/v1/chat-orders/estimate'] = 'api/v1/sek_chat_orders/estimate';
 $route['api/v1/me/chat-orders'] = 'api/v1/sek_chat_orders/mine';
+$route['api/v1/me/wallet/pay-debt'] = 'api/v1/sek_payments/create_wallet_debt';
+$route['api/v1/payments/for-wallet-debt'] = 'api/v1/sek_payments/for_wallet_debt';
 $route['api/v1/conversations/(:num)/chat-orders'] = 'api/v1/sek_chat_orders/index/$1';
 $route['api/v1/conversations/(:num)/broadcasts'] = 'api/v1/sek_broadcast/conversation/$1';
 $route['api/v1/conversations/(:num)/market-orders'] = 'api/v1/sek_orders/conversation/$1';
@@ -262,6 +264,7 @@ $route['admin/finance/(:any)'] = 'admin_finance/index/$1';
 // Sekitar account reports (review, block, reactivate).
 $route['admin/ops/payouts/data'] = 'admin_ops/ops_payouts_data';
 $route['admin/ops/payouts/fee'] = 'admin_ops/ops_payout_fee';
+$route['admin/ops/payouts/debt-limit'] = 'admin_ops/ops_payout_debt_limit';
 $route['admin/ops/payouts/(:num)/paid'] = 'admin_ops/ops_payout_paid/$1';
 $route['admin/ops/payouts/(:num)'] = 'admin_ops/ops_payout/$1';
 $route['admin/ops/payouts'] = 'admin_ops/ops_payouts';

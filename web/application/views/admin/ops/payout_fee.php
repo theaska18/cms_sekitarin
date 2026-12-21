@@ -4,6 +4,7 @@ $r = isset($ops_rule) ? $ops_rule : array('percent' => 10, 'fixed' => 0, 'min_fe
 ?>
 <main class="-mx-4 w-[calc(100%+2rem)] px-4 py-6 sm:mx-auto sm:w-full sm:max-w-3xl sm:px-6 sm:py-8 lg:px-8">
     <nav class="mb-5 text-sm text-slate-500"><a class="underline" href="/admin/ops/payouts"><?= html_escape($t('sek_payouts_heading', 'Pencairan')) ?></a> / <span class="font-medium text-slate-800"><?= html_escape($t('sek_payouts_fee', 'Aturan komisi')) ?></span></nav>
+    <div class="mb-4 flex flex-wrap gap-2 text-sm"><a class="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-700" href="/admin/ops/payouts/debt-limit">Limit hutang per mata uang</a></div>
     <header class="mb-6"><h1 class="text-3xl font-bold tracking-tight text-slate-950"><?= html_escape($t('sek_payouts_fee', 'Aturan komisi')) ?></h1><p class="mt-2 text-base leading-7 text-slate-600"><?= html_escape($t('sek_payouts_fee_intro', 'Komisi dipotong dari saldo penjual/driver saat order selesai.')) ?></p></header>
     <?php if ((string) ($ops_status ?? '') === 'fee_saved'): ?><div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><?= html_escape($t('sek_payouts_fee_saved', 'Aturan komisi disimpan.')) ?></div><?php endif; ?>
     <form method="post" action="/admin/ops/payouts/fee" class="space-y-4 rounded-t-2xl rounded-b-none border border-slate-200 bg-white p-5 shadow-sm sm:p-8">

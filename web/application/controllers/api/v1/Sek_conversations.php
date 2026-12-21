@@ -807,6 +807,10 @@ class Sek_conversations extends Sek_api_base
             : 0;
 
         $pinned_list = $this->pinned_messages_for($conversation, $user_id, $cleared_before);
+        $last_order = NULL;
+        if ($is_direct && $account_a !== NULL && $account_b !== NULL) {
+            $last_order = $this->last_order_card($account_a, $account_b);
+        }
         return array(
             'conversation_id' => $conversation_id,
             'type' => (string) $conversation['type'],
@@ -818,6 +822,7 @@ class Sek_conversations extends Sek_api_base
             'member_count' => count($members),
             'members' => $with_members ? $member_list : NULL,
             'last_message' => is_array($last) ? $this->message_payload($last, $last_counts, $user_id) : NULL,
+            'last_order' => $last_order,
             'unread_count' => $unread,
             'active_call' => $active_call,
             'live_location_count' => (int) $live['total'],
@@ -833,6 +838,80 @@ class Sek_conversations extends Sek_api_base
             'created_at' => $this->utc($conversation['created_at']),
             'updated_at' => $this->utc($conversation['updated_at']),
         );
+    }
+
+    /** Latest order/job card tied to a direct account pair, for chat list preview. */
+    private function last_order_card($a, $b)
+    {
+        $a = (int) $a;
+        $b = (int) $b;
+        $cards = array();
+        $order = $this->db->select('order_id, code, status, total, currency, created_at')
+            ->from('sek_order')
+            ->where("(customer_account_id = $a AND provider_account_id = $b) OR (customer_account_id = $b AND provider_account_id = $a)", NULL, FALSE)
+            ->order_by('created_at', 'DESC')->order_by('order_id', 'DESC')->limit(1)
+            ->get()->row_array();
+        if (is_array($order)) {
+            $cards[] = array(
+                'kind' => 'market',
+                'id' => (int) $order['order_id'],
+                'code' => (string) $order['code'],
+                'label' => (string) $order['code'],
+                'status' => (string) $order['status'],
+                'amount' => (float) $order['total'],
+                'currency' => (string) $order['currency'],
+                'created_at_raw' => (string) $order['created_at'],
+                'active' => in_array((string) $order['status'], array('pending', 'accepted', 'in_progress', 'delivering'), TRUE),
+            );
+        }
+        $chat = $this->db->select('order_id, status, end_label, COALESCE(driver_price, requester_price, 0) AS amount, created_at')
+            ->from('sek_chat_order')
+            ->where("(requester_account_id = $a AND driver_account_id = $b) OR (requester_account_id = $b AND driver_account_id = $a)", NULL, FALSE)
+            ->order_by('created_at', 'DESC')->order_by('order_id', 'DESC')->limit(1)
+            ->get()->row_array();
+        if (is_array($chat)) {
+            $cards[] = array(
+                'kind' => 'chat',
+                'id' => (int) $chat['order_id'],
+                'code' => '',
+                'label' => (string) ($chat['end_label'] ?? ''),
+                'status' => (string) $chat['status'],
+                'amount' => (float) $chat['amount'],
+                'currency' => 'IDR',
+                'created_at_raw' => (string) $chat['created_at'],
+                'active' => in_array((string) $chat['status'], array('mengirim', 'terkirim', 'ditawar', 'disetujui'), TRUE),
+            );
+        }
+        $job = $this->db->select('job_id, kind, status, drop_label, price, currency_code, created_at')
+            ->from('sek_broadcast_job')
+            ->where("(requester_account_id = $a AND driver_account_id = $b) OR (requester_account_id = $b AND driver_account_id = $a)", NULL, FALSE)
+            ->order_by('created_at', 'DESC')->order_by('job_id', 'DESC')->limit(1)
+            ->get()->row_array();
+        if (is_array($job)) {
+            $cards[] = array(
+                'kind' => 'broadcast',
+                'job_kind' => (string) $job['kind'],
+                'id' => (int) $job['job_id'],
+                'code' => '',
+                'label' => (string) ($job['drop_label'] ?? ''),
+                'status' => (string) $job['status'],
+                'amount' => $job['price'] !== NULL ? (float) $job['price'] : 0.0,
+                'currency' => (string) $job['currency_code'],
+                'created_at_raw' => (string) $job['created_at'],
+                'active' => in_array((string) $job['status'], array('ditugaskan', 'menuju_pickup', 'diambil', 'mengantar'), TRUE),
+            );
+        }
+        if (!$cards) {
+            return NULL;
+        }
+        usort($cards, function ($x, $y) {
+            return strcmp((string) $y['created_at_raw'], (string) $x['created_at_raw']);
+        });
+        $best = $cards[0];
+        $raw = $best['created_at_raw'];
+        unset($best['created_at_raw']);
+        $best['created_at'] = $this->utc($raw);
+        return $best;
     }
 
     private function pinned_messages_for($conversation, $user_id, $cleared_before)

@@ -18,18 +18,21 @@ $nav_items = array(
     <?php
     $seo_description = isset($page_description) ? (string) $page_description : '';
     $seo_canonical = isset($page_canonical) ? (string) $page_canonical : rtrim((string) config_item('base_url'), '/') . '/';
-    $seo_image = isset($page_image) ? (string) $page_image : rtrim((string) config_item('base_url'), '/') . '/assets/brand_app_icon.png?v=2';
+    $seo_image = isset($page_image) ? (string) $page_image : rtrim((string) config_item('base_url'), '/') . '/assets/og-image.jpg?v=1';
+    $seo_logo = rtrim((string) config_item('base_url'), '/') . '/assets/brand_app_icon.png?v=2';
     $seo_robots = isset($page_robots) ? (string) $page_robots : 'index,follow';
+    $seo_keywords = isset($page_keywords) ? (string) $page_keywords : '';
     $seo_org = array(
         '@context' => 'https://schema.org',
         '@type' => 'Organization',
         'name' => $web_name,
         'url' => rtrim((string) config_item('base_url'), '/') . '/',
-        'logo' => $seo_image,
+        'logo' => $seo_logo,
         'description' => 'ByDerr menghubungkan warga sekitar lewat chat, panggilan, peta, dan order aman.',
     );
     ?>
     <meta name="description" content="<?php echo html_escape($seo_description); ?>">
+    <?php if ($seo_keywords !== ''): ?><meta name="keywords" content="<?php echo html_escape($seo_keywords); ?>"><?php endif; ?>
     <meta name="robots" content="<?php echo html_escape($seo_robots); ?>">
     <?php $google_verification = trim((string) getenv('GOOGLE_SITE_VERIFICATION')); if ($google_verification !== ''): ?>
     <meta name="google-site-verification" content="<?php echo html_escape($google_verification); ?>">
@@ -44,6 +47,8 @@ $nav_items = array(
     <meta property="og:description" content="<?php echo html_escape($seo_description); ?>">
     <meta property="og:url" content="<?php echo html_escape($seo_canonical); ?>">
     <meta property="og:image" content="<?php echo html_escape($seo_image); ?>">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="<?php echo html_escape($page_title . ' — ' . $web_name); ?>">
     <meta name="twitter:description" content="<?php echo html_escape($seo_description); ?>">

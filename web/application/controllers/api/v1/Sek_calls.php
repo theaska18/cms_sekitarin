@@ -34,8 +34,7 @@ class Sek_calls extends Sek_api_base
         $limit = (int) $this->input->get('limit', TRUE);
         $limit = $limit > 0 ? min(100, $limit) : 50;
         $before = (int) $this->input->get('before_id', TRUE);
-        $this->sek_call_model->expire_stale();
-        $this->sek_call_model->expire_abandoned();
+        $this->expire_call_timeouts();
         $rows = $this->sek_call_model->list_for_user(
             $this->api_auth->user_id(),
             $before,
@@ -98,7 +97,7 @@ class Sek_calls extends Sek_api_base
             $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
             return;
         }
-        $this->sek_call_model->expire_abandoned();
+        $this->expire_call_timeouts();
         $call = $this->sek_call_model->find((int) $call_id);
         if ((string) $call['status'] === 'ringing'
             && strtotime((string) $call['created_at']) + Sek_call_model::RING_TIMEOUT < time()) {
@@ -107,6 +106,7 @@ class Sek_calls extends Sek_api_base
                 'ended_at' => gmdate('Y-m-d H:i:s'),
             ));
             $call = $this->sek_call_model->find((int) $call_id);
+            $this->post_call_message($call);
         }
         $payload = array(
             'call' => $this->call_payload($call, $this->api_auth->user_id()),
@@ -165,6 +165,7 @@ class Sek_calls extends Sek_api_base
                 'status' => 'missed',
                 'ended_at' => gmdate('Y-m-d H:i:s'),
             ));
+            $this->post_call_message($this->sek_call_model->find((int) $call_id));
             $this->api_response->error('call_expired', 'Panggilan sudah berakhir.', 410);
             return;
         }
@@ -191,7 +192,15 @@ class Sek_calls extends Sek_api_base
         if (!$this->require_method('POST')) {
             return;
         }
-        if (!$this->require_auth()) {
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $ring_token = is_array($body) && isset($body['ring_token'])
+            ? trim((string) $body['ring_token']) : '';
+        $authed = $this->api_auth->authenticate(FALSE) !== NULL;
+        if (!$authed && $ring_token === '') {
+            $this->require_auth();
             return;
         }
         $call = $this->sek_call_model->find((int) $call_id);
@@ -199,8 +208,14 @@ class Sek_calls extends Sek_api_base
             $this->api_response->error('not_found', 'Panggilan tidak ditemukan.', 404);
             return;
         }
-        $user_id = (int) $this->api_auth->user_id();
-        if ((string) $call['scope'] === 'direct'
+        $user_id = $authed ? (int) $this->api_auth->user_id() : (int) $call['callee_user_id'];
+        if (!$authed) {
+            if (empty($call['ring_token'])
+                || !hash_equals(trim((string) $call['ring_token']), $ring_token)) {
+                $this->api_response->error('forbidden', 'Token panggilan tidak valid.', 403);
+                return;
+            }
+        } elseif ((string) $call['scope'] === 'direct'
             && (int) $call['callee_user_id'] !== $user_id) {
             $this->api_response->error('forbidden', 'Hanya penerima yang dapat menolak.', 403);
             return;
@@ -214,10 +229,21 @@ class Sek_calls extends Sek_api_base
             'ended_at' => gmdate('Y-m-d H:i:s'),
         ));
         $call = $this->sek_call_model->find((int) $call_id);
+        $this->post_call_message($call);
         $this->sek_realtime->publish_user(
             (int) $call['caller_user_id'],
             'call.ended',
             $this->call_payload($call, (int) $call['caller_user_id'])
+        );
+        $this->sek_notifier->push_users(
+            array((int) $call['caller_user_id']),
+            'Panggilan tak terjawab',
+            $this->peer_display_name($call, (int) $call['caller_user_id']),
+            array(
+                'call_event' => 'cancel',
+                'call_id' => (int) $call['call_id'],
+                'conversation_id' => $call['conversation_id'] !== NULL ? (int) $call['conversation_id'] : 0,
+            )
         );
         $this->api_response->ok(array(
             'status' => 'declined',
@@ -290,6 +316,7 @@ class Sek_calls extends Sek_api_base
             return;
         }
         if (in_array((string) $call['status'], array('ended', 'missed', 'canceled', 'declined'), TRUE)) {
+            $this->post_call_message($call);
             $this->api_response->ok(array(
                 'status' => (string) $call['status'],
                 'call' => $this->call_payload($call, $user_id),
@@ -314,6 +341,7 @@ class Sek_calls extends Sek_api_base
         }
         $this->sek_call_model->update((int) $call_id, $fields);
         $call = $this->sek_call_model->find((int) $call_id);
+        $this->post_call_message($call);
         $other_user_id = $is_caller ? (int) $call['callee_user_id'] : (int) $call['caller_user_id'];
         $this->sek_realtime->publish_user(
             $other_user_id,
@@ -571,8 +599,7 @@ class Sek_calls extends Sek_api_base
             );
             return;
         }
-        $this->sek_call_model->expire_stale();
-        $this->sek_call_model->expire_abandoned();
+        $this->expire_call_timeouts();
         if ($this->sek_call_model->active_for_user((int) $callee['user_id'])) {
             $this->api_response->error('busy', 'Penerima sedang dalam panggilan lain.', 409);
             return;
@@ -587,11 +614,34 @@ class Sek_calls extends Sek_api_base
         }
 
         $conversation_id = isset($body['conversation_id']) ? (int) $body['conversation_id'] : 0;
+        if ($conversation_id > 0) {
+            $existing = $this->sek_chat_model->find($conversation_id);
+            if (!is_array($existing)
+                || (string) $existing['type'] !== 'direct'
+                || !is_array($this->sek_chat_model->membership($conversation_id, $user_id))
+                || !is_array($this->sek_chat_model->membership($conversation_id, (int) $callee['user_id']))) {
+                $conversation_id = 0;
+            }
+        }
         if ($conversation_id <= 0) {
             $direct = $this->sek_chat_model->find_direct_accounts(
                 (int) $caller_account['account_id'],
                 $callee_account_id
             );
+            if (!is_array($direct)) {
+                $this->sek_chat_model->create_conversation(
+                    'direct',
+                    $user_id,
+                    NULL,
+                    array((int) $callee['user_id']),
+                    (int) $caller_account['account_id'],
+                    $callee_account_id
+                );
+                $direct = $this->sek_chat_model->find_direct_accounts(
+                    (int) $caller_account['account_id'],
+                    $callee_account_id
+                );
+            }
             if (is_array($direct)) {
                 $conversation_id = (int) $direct['conversation_id'];
             }
@@ -648,6 +698,134 @@ class Sek_calls extends Sek_api_base
     }
 
     // ----- Helpers --------------------------------------------------------
+
+    /** Finalize calls whose ring/activity timed out and log them in chat. */
+    private function expire_call_timeouts()
+    {
+        $rows = array_merge(
+            (array) $this->sek_call_model->expire_stale(),
+            (array) $this->sek_call_model->expire_abandoned()
+        );
+        foreach ($rows as $row) {
+            $fresh = $this->sek_call_model->find((int) $row['call_id']);
+            if (is_array($fresh)) {
+                $this->post_call_message($fresh);
+            }
+        }
+    }
+
+    /** Finds/creates the direct chat where a finished call is logged. */
+    private function ensure_call_conversation($call)
+    {
+        if (!is_array($call)) {
+            return 0;
+        }
+        $conversation_id = isset($call['conversation_id']) && $call['conversation_id'] !== NULL
+            ? (int) $call['conversation_id'] : 0;
+        if ($conversation_id > 0) {
+            $conversation = $this->sek_chat_model->find($conversation_id);
+            if (!is_array($conversation) || (string) $conversation['type'] !== 'direct') {
+                $conversation_id = 0;
+            }
+        }
+        if ($conversation_id <= 0) {
+            $caller_account_id = $call['caller_account_id'] !== NULL
+                ? (int) $call['caller_account_id'] : 0;
+            $callee_account_id = $call['callee_account_id'] !== NULL
+                ? (int) $call['callee_account_id'] : 0;
+            if ($caller_account_id <= 0 || $callee_account_id <= 0) {
+                return 0;
+            }
+            $direct = $this->sek_chat_model->find_direct_accounts($caller_account_id, $callee_account_id);
+            if (!is_array($direct)) {
+                $this->sek_chat_model->create_conversation(
+                    'direct',
+                    (int) $call['caller_user_id'],
+                    NULL,
+                    array((int) $call['callee_user_id']),
+                    $caller_account_id,
+                    $callee_account_id
+                );
+                $direct = $this->sek_chat_model->find_direct_accounts($caller_account_id, $callee_account_id);
+            }
+            if (!is_array($direct)) {
+                return 0;
+            }
+            $conversation_id = (int) $direct['conversation_id'];
+            $this->db->where('call_id', (int) $call['call_id'])
+                ->update('sek_call', array('conversation_id' => $conversation_id));
+        }
+        return $conversation_id;
+    }
+
+    /** Logs a finished direct call as a chat message (once per call). */
+    private function post_call_message($call)
+    {
+        if (!is_array($call) || (string) ($call['scope'] ?? '') !== 'direct') {
+            return NULL;
+        }
+        $call_id = (int) $call['call_id'];
+        $fresh = $this->sek_call_model->find($call_id);
+        if (!is_array($fresh) || !empty($fresh['message_id'])) {
+            return NULL;
+        }
+        $status = (string) $fresh['status'];
+        if (!in_array($status, array('ended', 'missed', 'declined', 'canceled'), TRUE)) {
+            return NULL;
+        }
+        $conversation_id = $this->ensure_call_conversation($fresh);
+        if ($conversation_id <= 0) {
+            return NULL;
+        }
+        $data = array(
+            'kind' => 'call',
+            'call_id' => $call_id,
+            'call_kind' => (string) $fresh['kind'] === 'video' ? 'video' : 'voice',
+            'direction' => 'outgoing',
+            'status' => $status,
+            'duration_seconds' => $status === 'ended'
+                ? max(0, (int) $fresh['duration_seconds']) : 0,
+        );
+        $message_id = $this->sek_chat_model->create_message(
+            $conversation_id,
+            (int) $fresh['caller_user_id'],
+            $fresh['caller_account_id'] !== NULL ? (int) $fresh['caller_account_id'] : NULL,
+            array(
+                'type' => 'call',
+                'body' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            )
+        );
+        if ($message_id === NULL) {
+            return NULL;
+        }
+        $this->db->where('call_id', $call_id)
+            ->where('message_id IS NULL', NULL, FALSE)
+            ->update('sek_call', array('message_id' => (int) $message_id));
+        if ((int) $this->db->affected_rows() === 0) {
+            $this->db->where('message_id', (int) $message_id)->delete('sek_message');
+            return NULL;
+        }
+        $message = $this->sek_chat_model->message((int) $message_id);
+        if (is_array($message)) {
+            $payload = $this->message_payload($message, array(), (int) $fresh['caller_user_id']);
+            $this->sek_realtime->publish($conversation_id, 'message.created', $payload);
+        }
+        $conversation = $this->sek_chat_model->find($conversation_id);
+        if (is_array($conversation) && (string) $conversation['type'] === 'direct') {
+            $revived = $this->sek_chat_model->left_member_ids($conversation_id);
+            if ($revived) {
+                $this->sek_chat_model->reactivate_direct_members($conversation_id);
+                foreach ($revived as $revived_user_id) {
+                    $this->sek_realtime->publish_user(
+                        (int) $revived_user_id,
+                        'conversation.revived',
+                        array('conversation_id' => (int) $conversation_id)
+                    );
+                }
+            }
+        }
+        return (int) $message_id;
+    }
 
     private function may_call($user_id, $callee, $callee_account_id)
     {

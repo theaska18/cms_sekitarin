@@ -351,6 +351,21 @@ class Sek_chat_orders extends Sek_api_base
             $currency = 'IDR';
         }
         $route = $this->sek_route_model->estimate($start_lat, $start_lng, $end_lat, $end_lng);
+        $driver_gap_m = NULL;
+        $driver_here = $this->sek_account_model->presence($driver_id);
+        if (!is_array($driver_here) || !isset($driver_here['lat']) || $driver_here['lat'] === NULL) {
+            $driver_here = $this->sek_account_model->location($driver_id);
+        }
+        if (is_array($driver_here)
+            && isset($driver_here['lat'], $driver_here['lng'])
+            && $driver_here['lat'] !== NULL && $driver_here['lng'] !== NULL) {
+            $driver_gap_m = (int) round($this->sek_route_model->haversine_m(
+                (float) $driver_here['lat'],
+                (float) $driver_here['lng'],
+                (float) $start_lat,
+                (float) $start_lng
+            ));
+        }
         $client_distance = max(0, (int) ($body['distance_m'] ?? 0));
         $route_mismatch = 0;
         if ($client_distance > 0 && (int) $route['distance_m'] > 0) {
@@ -360,6 +375,7 @@ class Sek_chat_orders extends Sek_api_base
         }
         $now = gmdate('Y-m-d H:i:s');
         $this->db->insert('sek_chat_order', array(
+            'code' => $this->unique_code(),
             'conversation_id' => (int) $conversation_id,
             'requester_user_id' => (int) $this->api_auth->user_id(),
             'requester_account_id' => $requester_account_id,
@@ -402,6 +418,10 @@ class Sek_chat_orders extends Sek_api_base
                 'kind' => 'chat_order',
             )
         );
+        $this->post_order_event($order, 'order', NULL, array(
+            'distance_m' => (int) $order['distance_m'],
+            'driver_distance_m' => $driver_gap_m,
+        ));
         $this->api_response->json(array('order' => $this->payload($order)), 201);
     }
 
@@ -458,6 +478,12 @@ class Sek_chat_orders extends Sek_api_base
                 )
             );
         }
+        if (is_array($fresh)) {
+            $this->post_order_event($fresh, 'order_action', 'offer', array(
+                'amount' => $price,
+                'locked' => !empty($body['lock_price']),
+            ));
+        }
         $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
@@ -496,7 +522,9 @@ class Sek_chat_orders extends Sek_api_base
             'last_offer_by' => 'requester',
             'status' => 'ditawar',
         ));
-        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+        $fresh = $this->find((int) $order['order_id']);
+        $this->post_order_event($fresh, 'order_action', 'counter', array('amount' => $price));
+        $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
     public function accept($order_id = 0)
@@ -538,7 +566,9 @@ class Sek_chat_orders extends Sek_api_base
             'trip_phase' => 'pickup',
             'accepted_at' => gmdate('Y-m-d H:i:s'),
         ));
-        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+        $fresh = $this->find((int) $order['order_id']);
+        $this->post_order_event($fresh, 'order_action', 'accept');
+        $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
     public function request_cancel($order_id = 0)
@@ -559,7 +589,9 @@ class Sek_chat_orders extends Sek_api_base
             return;
         }
         $this->update_order($order, array('status' => 'batal_diminta'));
-        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+        $fresh = $this->find((int) $order['order_id']);
+        $this->post_order_event($fresh, 'order_action', 'request_cancel');
+        $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
     public function approve_cancel($order_id = 0)
@@ -567,7 +599,11 @@ class Sek_chat_orders extends Sek_api_base
         $order = $this->cancel_action($order_id, TRUE);
         if ($order === NULL) return;
         $this->update_order($order, array('status' => 'dibatalkan'));
-        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+        $fresh = $this->find((int) $order['order_id']);
+        $this->post_order_event($fresh, 'order_action', 'cancel', array(
+            'reason' => (string) ($fresh['cancel_reason'] ?? ''),
+        ));
+        $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
     public function reject_cancel($order_id = 0)
@@ -575,7 +611,9 @@ class Sek_chat_orders extends Sek_api_base
         $order = $this->cancel_action($order_id, TRUE);
         if ($order === NULL) return;
         $this->update_order($order, array('status' => 'disetujui'));
-        $this->api_response->ok(array('order' => $this->payload($this->find((int) $order['order_id']))));
+        $fresh = $this->find((int) $order['order_id']);
+        $this->post_order_event($fresh, 'order_action', 'cancel_rejected');
+        $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
     public function cancel($order_id = 0)
@@ -612,6 +650,10 @@ class Sek_chat_orders extends Sek_api_base
         ));
         $fresh = $this->find((int) $order['order_id']);
         $this->notify_cancelled($fresh, $actor);
+        $this->post_order_event($fresh, 'order_action', 'cancel', array(
+            'cancelled_by' => $actor,
+            'reason' => $reason,
+        ));
         $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
@@ -639,8 +681,12 @@ class Sek_chat_orders extends Sek_api_base
             'settled_at' => $now,
         ));
         $fee = $this->apply_commission($order);
+        $this->load->model('sek_wallet_model');
+        $this->sek_wallet_model->settle_chat_order((int) $order['order_id']);
+        $fresh = $this->find((int) $order['order_id']);
+        $this->post_order_event($fresh, 'order_action', 'finish');
         $this->api_response->ok(array(
-            'order' => $this->payload($this->find((int) $order['order_id'])),
+            'order' => $this->payload($fresh),
             'platform_fee' => $fee,
         ));
     }
@@ -673,13 +719,20 @@ class Sek_chat_orders extends Sek_api_base
             'updated_at' => $now,
         ));
         $fresh = $this->find((int) $order['order_id']);
+        $this->load->model('sek_wallet_model');
+        $this->sek_wallet_model->settle_chat_order((int) $order['order_id']);
         if ($status === 'paid' && (int) ($fresh['platform_fee'] ?? 0) > 0) {
             $fee = (float) $fresh['platform_fee'];
+            $fresh_id = (int) $fresh['order_id'];
             $this->load->model('sek_ledger_model');
-            $this->sek_ledger_model->post('order_commission', (int) $fresh['order_id'], array(
-                array('account' => 'seller_payable', 'debit' => $fee, 'credit' => 0),
-                array('account' => 'platform_revenue', 'debit' => 0, 'credit' => $fee),
-            ), 'Komisi order #' . (int) $fresh['order_id']);
+            $posted = $this->db->where('ref_type', 'order_commission')
+                ->where('ref_id', $fresh_id)->count_all_results('sek_ledger_entry');
+            if ($posted === 0) {
+                $this->sek_ledger_model->post('order_commission', $fresh_id, array(
+                    array('account' => 'seller_payable', 'debit' => $fee, 'credit' => 0),
+                    array('account' => 'platform_revenue', 'debit' => 0, 'credit' => $fee),
+                ), 'Komisi order #' . $fresh_id);
+            }
         }
         $this->load->library('sek_realtime');
         $payload = array(
@@ -699,6 +752,10 @@ class Sek_chat_orders extends Sek_api_base
         if (is_array($driver) && !empty($driver['user_id'])) {
             $this->sek_realtime->publish_user((int) $driver['user_id'], 'chat_order.updated', $payload);
         }
+        $this->post_order_event($fresh, 'order_action', 'payment', array(
+            'payment_status' => $status,
+            'channel' => 'cash',
+        ));
         $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
@@ -769,6 +826,7 @@ class Sek_chat_orders extends Sek_api_base
         }
         $fresh = $this->find((int) $order['order_id']);
         $this->publish($fresh);
+        $this->post_order_event($fresh, 'order_action', 'rate', array('rating' => $rating));
         $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
@@ -806,6 +864,7 @@ class Sek_chat_orders extends Sek_api_base
         $this->update_order($order, array('trip_phase' => $phase));
         $fresh = $this->find((int) $order['order_id']);
         $this->publish($fresh);
+        $this->post_order_event($fresh, 'order_action', 'phase', array('phase' => $phase));
         $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 
@@ -848,7 +907,89 @@ class Sek_chat_orders extends Sek_api_base
             ->update('sek_account');
         $fresh = $this->find((int) $order['order_id']);
         $this->notify_cancelled($fresh, 'driver');
+        $this->post_order_event($fresh, 'order_action', 'destination_report', array(
+            'reason' => $reason,
+        ));
         $this->api_response->ok(array('order' => $this->payload($fresh)));
+    }
+
+    /** Insert a chat message for a driver order (order bubble or action event). */
+    private function post_order_event($order, $type, $action = NULL, $extra = array(), $actor_user_id = NULL, $actor_account_id = NULL)
+    {
+        if (!is_array($order) || empty($order['conversation_id'])) {
+            return NULL;
+        }
+        $conversation_id = (int) $order['conversation_id'];
+        $requester_user_id = (int) $order['requester_user_id'];
+        $requester_account_id = isset($order['requester_account_id']) && $order['requester_account_id'] !== NULL
+            ? (int) $order['requester_account_id'] : NULL;
+        $driver_account_id = isset($order['driver_account_id']) && $order['driver_account_id'] !== NULL
+            ? (int) $order['driver_account_id'] : NULL;
+        if ($type === 'order') {
+            $sender_user = $requester_user_id;
+            $sender_account = $requester_account_id;
+        } else {
+            $sender_user = $actor_user_id !== NULL ? (int) $actor_user_id : (int) $this->api_auth->user_id();
+            if ($actor_account_id !== NULL) {
+                $sender_account = (int) $actor_account_id;
+            } elseif ($sender_user === $requester_user_id) {
+                $sender_account = $requester_account_id;
+            } else {
+                $sender_account = $driver_account_id;
+            }
+        }
+        $amount = isset($order['driver_price']) && $order['driver_price'] !== NULL
+            ? (float) $order['driver_price']
+            : (isset($order['requester_price']) && $order['requester_price'] !== NULL
+                ? (float) $order['requester_price'] : 0.0);
+        $data = array(
+            'kind' => 'chat_order',
+            'order_id' => (int) $order['order_id'],
+            'code' => isset($order['code']) ? (string) $order['code'] : '',
+            'amount' => $amount,
+            'currency' => (string) ($order['currency_code'] ?? 'IDR'),
+            'status' => (string) ($order['status'] ?? ''),
+            'start_label' => isset($order['start_label']) ? (string) $order['start_label'] : '',
+            'end_label' => isset($order['end_label']) ? (string) $order['end_label'] : '',
+            'distance_m' => isset($order['distance_m']) ? (int) $order['distance_m'] : 0,
+        );
+        if ($action !== NULL) {
+            $data['action'] = (string) $action;
+        }
+        foreach ($extra as $key => $value) {
+            $data[$key] = $value;
+        }
+        $message_id = $this->sek_chat_model->create_message(
+            $conversation_id,
+            $sender_user,
+            $sender_account,
+            array(
+                'type' => $type,
+                'body' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            )
+        );
+        if ($message_id === NULL) {
+            return NULL;
+        }
+        $message = $this->sek_chat_model->message($message_id);
+        if (!is_array($message)) {
+            return NULL;
+        }
+        $payload = $this->message_payload($message, array(), $sender_user);
+        $this->sek_realtime->publish($conversation_id, 'message.created', $payload);
+        return $message_id;
+    }
+
+    private function unique_code()
+    {
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $code = 'ORD-' . gmdate('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+            $existing = $this->db->where('code', $code)->count_all_results('sek_chat_order');
+            if ($existing === 0) {
+                return $code;
+            }
+        }
+        return 'ORD-' . gmdate('ymdHis') . '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
     }
 
     private function cancel_action($order_id, $driver_only)
@@ -983,14 +1124,20 @@ class Sek_chat_orders extends Sek_api_base
         if (!in_array((string) $order['status'], array('terkirim', 'ditawar'), TRUE)) {
             return;
         }
-        $this->db->where('order_id', $order_id)->update('sek_chat_order', array(
-            'status' => 'dibatalkan',
-            'cancel_reason' => 'Tidak dijawab dalam 5 menit',
-            'cancelled_by' => 'system',
-            'updated_at' => $now,
-        ));
+        $this->db->where('order_id', $order_id)
+            ->where_in('status', array('terkirim', 'ditawar'))
+            ->update('sek_chat_order', array(
+                'status' => 'dibatalkan',
+                'cancel_reason' => 'Tidak dijawab dalam 5 menit',
+                'cancelled_by' => 'system',
+                'updated_at' => $now,
+            ));
+        if ((int) $this->db->affected_rows() !== 1) {
+            return;
+        }
         $fresh = $this->find($order_id);
         $this->publish($fresh);
+        $this->post_order_event($fresh, 'order_action', 'expired', array('system' => TRUE));
         $this->notify_cancelled($fresh, 'system');
     }
 
@@ -1060,14 +1207,19 @@ class Sek_chat_orders extends Sek_api_base
         $fee = max(0, min($amount, $fee));
         $this->db->where('order_id', (int) $order['order_id'])
             ->update('sek_chat_order', array('platform_fee' => $fee));
-        if ($fee <= 0 || (string) ($order['payment_status'] ?? 'unpaid') !== 'paid') {
+        $order_id = (int) $order['order_id'];
+        if ($fee <= 0) {
             return $fee;
         }
-        $this->load->model('sek_ledger_model');
-        $this->sek_ledger_model->post('order_commission', (int) $order['order_id'], array(
-            array('account' => 'seller_payable', 'debit' => $fee, 'credit' => 0),
-            array('account' => 'platform_revenue', 'debit' => 0, 'credit' => $fee),
-        ), 'Komisi order #' . (int) $order['order_id']);
+        $posted = $this->db->where('ref_type', 'order_commission')
+            ->where('ref_id', $order_id)->count_all_results('sek_ledger_entry');
+        if ($posted === 0) {
+            $this->load->model('sek_ledger_model');
+            $this->sek_ledger_model->post('order_commission', $order_id, array(
+                array('account' => 'seller_payable', 'debit' => $fee, 'credit' => 0),
+                array('account' => 'platform_revenue', 'debit' => 0, 'credit' => $fee),
+            ), 'Komisi order #' . $order_id);
+        }
         return $fee;
     }
 
@@ -1098,6 +1250,7 @@ class Sek_chat_orders extends Sek_api_base
         if (!is_array($order)) return NULL;
         return array(
             'order_id' => (int) $order['order_id'],
+            'code' => isset($order['code']) ? (string) $order['code'] : NULL,
             'conversation_id' => (int) $order['conversation_id'],
             'status' => (string) $order['status'],
             'trip_phase' => isset($order['trip_phase']) && $order['trip_phase'] !== NULL

@@ -512,10 +512,11 @@ requested skills.
 Repo-specific rules always take precedence, and keep small tasks fast: do not
 spin up subagents or git worktrees unless the task justifies it.
 
-## Domain skills (project-local farmage subset)
+## Domain skills (global farmage subset)
 
-These project-local skills live in `.opencode/skills/` and load automatically
-when their domain matches. Use these boundaries so they do not overlap:
+These skills are installed globally in `~/.config/opencode/skills/` and load
+automatically when their domain matches. Use these boundaries so they do not
+overlap:
 
 - `postgres-pro` — PostgreSQL-specific work: PostGIS/spatial SQL, `EXPLAIN
   (ANALYZE, BUFFERS)`, JSONB, extensions, VACUUM/autovacuum, replication, and

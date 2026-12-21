@@ -11,7 +11,7 @@
             <li><a class="transition hover:text-white" href="/refund">Pengembalian dana</a></li>
             <li><a class="transition hover:text-white" href="/product-policy">Kebijakan produk</a></li>
         </ul></nav>
-        <div class="md:text-right"><p>© <?php echo date('Y'); ?> <strong class="font-semibold text-white">PT Sekitarin Digital</strong>.</p><p class="mt-1 text-xs text-slate-500"><?php echo html_escape($web_name); ?> adalah produk PT Sekitarin Digital.</p></div>
+        <div class="md:text-right"><p>© <?php echo date('Y'); ?> <strong class="font-semibold text-white">PT. Dreamcaster Technology</strong>.</p><p class="mt-1 text-xs text-slate-500"><?php echo html_escape($web_name); ?> adalah produk PT. Dreamcaster Technology.</p></div>
     </div>
 </footer>
 <script>

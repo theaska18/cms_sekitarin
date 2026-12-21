@@ -855,6 +855,46 @@ class Admin_ops extends Admin
         ));
     }
 
+    public function ops_payout_debt_limit()
+    {
+        if (!$this->access('sek_payouts')) return;
+        if (strtoupper((string) $this->input->method(TRUE)) === 'POST') {
+            if ($this->has_admin_access_code('sek_payouts_update')) {
+                $action = (string) $this->input->post('action', TRUE);
+                $code = strtoupper(trim((string) $this->input->post('currency_code', TRUE)));
+                if ($action === 'delete' && strlen($code) === 3) {
+                    $this->db->where('currency_code', $code)->delete('sek_debt_limit');
+                } else {
+                    if (!preg_match('/^[A-Z]{3}$/', $code)) {
+                        $this->session->set_flashdata('admin_ops_status', 'debt_invalid');
+                        redirect('/admin/ops/payouts/debt-limit');
+                        return;
+                    }
+                    $max = max(0, (float) $this->input->post('max_debt', TRUE));
+                    $active = $this->input->post('active', TRUE) ? 1 : 0;
+                    $now = gmdate('Y-m-d H:i:s');
+                    $row = $this->db->where('currency_code', $code)->limit(1)
+                        ->get('sek_debt_limit')->row_array();
+                    $fields = array('max_debt' => $max, 'active' => $active, 'updated_at' => $now);
+                    if (is_array($row)) {
+                        $this->db->where('currency_code', $code)->update('sek_debt_limit', $fields);
+                    } else {
+                        $fields['currency_code'] = $code;
+                        $this->db->insert('sek_debt_limit', $fields);
+                    }
+                }
+                $this->session->set_flashdata('admin_ops_status', 'debt_saved');
+            }
+            redirect('/admin/ops/payouts/debt-limit');
+        }
+        $rows = $this->db->order_by('currency_code', 'ASC')->get('sek_debt_limit')->result_array();
+        $this->render_admin('admin/ops/payout_debt_limit', 'sek_payouts_heading', '/admin/ops/payouts', array(
+            'ops_limits' => is_array($rows) ? $rows : array(),
+            'ops_can_update' => $this->has_admin_access_code('sek_payouts_update'),
+            'ops_status' => (string) $this->session->flashdata('admin_ops_status'),
+        ));
+    }
+
     // ---------------------------------------------------------------- payments
 
     private function payments_config_filters()

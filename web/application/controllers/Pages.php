@@ -20,7 +20,7 @@ class Pages extends CI_Controller
         if (!$this->redirect_if_public_landing_disabled()) {
             return;
         }
-        $this->render_page('features', 'Features');
+        $this->render_page('features', 'Fitur Aplikasi Usaha, UMKM, Ojek, Warung & Kasir Gratis');
     }
 
     public function about()
@@ -448,14 +448,19 @@ class Pages extends CI_Controller
             'product_policy' => '/product-policy',
         );
         $descriptions = array(
-            'home' => 'ByDerr menghubungkan warga sekitar lewat chat, panggilan, peta, dan order aman. Temukan bisnis terdekat, berbagi lokasi, dan bertransaksi dengan verifikasi identitas.',
-            'features' => 'Fitur ByDerr: chat realtime, panggilan suara dan video, peta bisnis sekitar, order dengan jarak dihitung server, verifikasi identitas, dan pengingat lokasi.',
-            'about' => 'Kenali ByDerr: aplikasi sekitar yang membantu warga menemukan bisnis lokal, bertukar pesan, dan bertransaksi dengan aman.',
+            'home' => 'ByDerr adalah aplikasi usaha, UMKM, ojek, dan warung dengan kasir gratis: chat, peta, order, laporan penjualan, struk, dan verifikasi identitas.',
+            'features' => 'Fitur ByDerr: aplikasi usaha & UMKM dengan kasir gratis, struk thermal, laporan penjualan, peta bisnis, order ojek/kurir, chat, dan verifikasi identitas.',
+            'about' => 'Kenali ByDerr, aplikasi usaha dan UMKM untuk warung, ojek, kurir, dan jasa dengan kasir gratis, peta bisnis sekitar, dan transaksi aman.',
             'contact' => 'Hubungi tim ByDerr untuk pertanyaan, masukan, atau bantuan. Kirim pesan lewat formulir kontak resmi.',
             'privacy' => 'Kebijakan privasi ByDerr: data yang dikumpulkan, tujuan pemrosesan, masa simpan, dan hak pengguna.',
             'terms' => 'Syarat dan ketentuan penggunaan aplikasi ByDerr.',
             'refund' => 'Kebijakan pengembalian dana ByDerr untuk layanan dan order.',
             'product_policy' => 'Kebijakan produk dan layanan ByDerr.',
+        );
+        $keywords = array(
+            'home' => 'aplikasi usaha, aplikasi UMKM, aplikasi ojek, aplikasi warung, aplikasi kasir gratis, aplikasi kurir, aplikasi driver, peta UMKM',
+            'features' => 'fitur aplikasi usaha, fitur UMKM, aplikasi kasir gratis, struk thermal, laporan penjualan UMKM, aplikasi ojek, aplikasi warung',
+            'about' => 'tentang ByDerr, aplikasi usaha, aplikasi UMKM, aplikasi ojek, aplikasi warung, kasir gratis',
         );
         $data = array(
             'web_name' => $this->web_name,
@@ -463,6 +468,7 @@ class Pages extends CI_Controller
             'current_page' => $page,
             'admin_user' => $this->admin_user,
             'page_description' => isset($descriptions[$page]) ? $descriptions[$page] : $descriptions['home'],
+            'page_keywords' => isset($keywords[$page]) ? $keywords[$page] : '',
             'page_canonical' => $base . (isset($paths[$page]) ? $paths[$page] : '/'),
             'page_image' => $base . '/assets/brand_app_icon.png?v=2',
             'page_robots' => isset($paths[$page]) ? 'index,follow' : 'noindex,nofollow',
@@ -471,8 +477,17 @@ class Pages extends CI_Controller
             $data = array_merge($data, $extra);
         }
 
+        $this->cache_public_page(300);
         $this->load->view('pages/header', $data);
         $this->load->view('pages/' . $page, $data);
         $this->load->view('pages/footer', $data);
+    }
+
+    private function cache_public_page($seconds = 300)
+    {
+        $seconds = max(60, (int) $seconds);
+        $this->output->set_header('Cache-Control: public, max-age=' . $seconds . ', stale-while-revalidate=60');
+        $this->output->set_header('Pragma: public');
+        $this->output->set_header('Expires: ' . gmdate('D, d M Y H:i:s', time() + $seconds) . ' GMT');
     }
 }

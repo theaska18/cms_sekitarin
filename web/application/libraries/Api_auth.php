@@ -12,7 +12,12 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 class Api_auth
 {
     const ACCESS_TTL = 3600;
-    const REFRESH_TTL = 315360000;
+    // Sliding 90-day refresh window (was 10 years); each successful refresh
+    // extends it by another 90 days while revoked/inactive devices stop.
+    const REFRESH_TTL = 7776000;
+    // A lost-response retry of the immediately previous token is accepted for
+    // this many seconds; older reuse revokes every session for the user.
+    const REFRESH_GRACE = 60;
 
     private $CI;
     private $user = NULL;
@@ -130,6 +135,8 @@ class Api_auth
             'access_token_hash' => $this->hash_token($access),
             'access_expires_at' => gmdate('Y-m-d H:i:s', time() + self::ACCESS_TTL),
             'refresh_token_hash' => $this->hash_token($refresh),
+            'refresh_prev_hash' => NULL,
+            'refresh_rotated_at' => NULL,
             'refresh_expires_at' => gmdate('Y-m-d H:i:s', time() + self::REFRESH_TTL),
             'login_key_hash' => $this->hash_token($login_key),
             'active_account_id' => $active_account_id !== NULL ? (int) $active_account_id : NULL,
@@ -172,23 +179,55 @@ class Api_auth
     }
 
     /**
-     * Exchange a refresh token for a new access token. The refresh token is
-     * intentionally kept stable (only its expiry slides forward) so retries,
-     * app restarts, and multiple in-flight requests can never invalidate the
-     * session by presenting an already-rotated token.
+     * Rotate the refresh token and issue a new access token. Repeating the
+     * immediately previous token within REFRESH_GRACE seconds is tolerated for
+     * lost responses/retries; replaying an older rotated token revokes every
+     * session for the user (reuse detection).
      */
     public function rotate($refresh_token, $device_uuid)
     {
+        $now = gmdate('Y-m-d H:i:s');
+        $now_ts = time();
+        $hash = $this->hash_token($refresh_token);
         $row = $this->CI->db
-            ->select('device_id, user_id, active_account_id, refresh_expires_at, revoked_at')
+            ->select('device_id, user_id, active_account_id, refresh_token_hash, refresh_prev_hash, '
+                . 'refresh_rotated_at, refresh_expires_at, revoked_at')
             ->from('sek_device')
-            ->where('refresh_token_hash', $this->hash_token($refresh_token))
+            ->where('refresh_token_hash', $hash)
             ->where('device_uuid', (string) $device_uuid)
             ->limit(2)
             ->get()
             ->row_array();
-
-        $now = gmdate('Y-m-d H:i:s');
+        $reused_previous = FALSE;
+        if (!is_array($row)) {
+            $previous = $this->CI->db
+                ->select('device_id, user_id, active_account_id, refresh_token_hash, refresh_prev_hash, '
+                    . 'refresh_rotated_at, refresh_expires_at, revoked_at')
+                ->from('sek_device')
+                ->where('refresh_prev_hash', $hash)
+                ->where('device_uuid', (string) $device_uuid)
+                ->limit(2)
+                ->get()
+                ->row_array();
+            if (!is_array($previous)) {
+                return NULL;
+            }
+            $rotated_ts = $previous['refresh_rotated_at'] !== NULL
+                ? strtotime((string) $previous['refresh_rotated_at']) : FALSE;
+            $within_grace = $rotated_ts !== FALSE
+                && ($now_ts - $rotated_ts) <= self::REFRESH_GRACE;
+            if (empty($previous['revoked_at'])
+                && (string) $previous['refresh_expires_at'] > $now
+                && $within_grace) {
+                $row = $previous;
+                $reused_previous = TRUE;
+            } else {
+                // Reuse of an old rotated token (or revoked device): treat as
+                // compromise and kill all sessions for this user.
+                $this->revoke_all_for_user((int) $previous['user_id']);
+                return NULL;
+            }
+        }
         if (!is_array($row) || !empty($row['revoked_at']) || (string) $row['refresh_expires_at'] <= $now) {
             return NULL;
         }
@@ -199,10 +238,15 @@ class Api_auth
         }
 
         $access = $this->random_token();
+        $refresh = $this->random_token();
+        $previous_hash = (string) $row['refresh_token_hash'];
         $data = array(
             'access_token_hash' => $this->hash_token($access),
-            'access_expires_at' => gmdate('Y-m-d H:i:s', time() + self::ACCESS_TTL),
-            'refresh_expires_at' => gmdate('Y-m-d H:i:s', time() + self::REFRESH_TTL),
+            'access_expires_at' => gmdate('Y-m-d H:i:s', $now_ts + self::ACCESS_TTL),
+            'refresh_token_hash' => $this->hash_token($refresh),
+            'refresh_prev_hash' => $previous_hash,
+            'refresh_rotated_at' => $now,
+            'refresh_expires_at' => gmdate('Y-m-d H:i:s', $now_ts + self::REFRESH_TTL),
             'last_seen_at' => $now,
         );
         $this->CI->db->where('device_id', (int) $row['device_id'])
@@ -213,9 +257,10 @@ class Api_auth
             'device_id' => (int) $row['device_id'],
             'access_token' => $access,
             'access_expires_at' => $data['access_expires_at'],
-            'refresh_token' => (string) $refresh_token,
+            'refresh_token' => $refresh,
             'refresh_expires_at' => $data['refresh_expires_at'],
             'active_account_id' => $row['active_account_id'] !== NULL ? (int) $row['active_account_id'] : NULL,
+            'refresh_reused_grace' => $reused_previous,
         );
     }
 
@@ -278,6 +323,8 @@ class Api_auth
             'access_token_hash' => $this->hash_token($access),
             'access_expires_at' => gmdate('Y-m-d H:i:s', time() + self::ACCESS_TTL),
             'refresh_token_hash' => $this->hash_token($refresh),
+            'refresh_prev_hash' => NULL,
+            'refresh_rotated_at' => NULL,
             'refresh_expires_at' => gmdate('Y-m-d H:i:s', time() + self::REFRESH_TTL),
             'revoked_at' => NULL,
             'last_seen_at' => $now,
