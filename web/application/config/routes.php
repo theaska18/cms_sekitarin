@@ -93,6 +93,7 @@ $route['api/v1/notifications/(:num)/read'] = 'api/v1/sek_notifications/read/$1';
 $route['api/v1/notifications'] = 'api/v1/sek_notifications/index';
 $route['api/v1/account-types'] = 'api/v1/sek_account_types/index';
 $route['api/v1/gifs/search'] = 'api/v1/sek_gifs/search';
+$route['api/v1/links/preview'] = 'api/v1/sek_links/preview';
 $route['api/v1/media'] = 'api/v1/sek_media/index';
 $route['api/v1/media/(:num)'] = 'api/v1/sek_media/show/$1';
 $route['api/v1/contacts'] = 'api/v1/sek_contacts/index';
