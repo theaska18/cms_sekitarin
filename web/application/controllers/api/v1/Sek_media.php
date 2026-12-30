@@ -44,7 +44,7 @@ class Sek_media extends Sek_api_base
         $mime = finfo_file($finfo, $file['tmp_name']);
         finfo_close($finfo);
 
-        $image_types = array('image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp');
+        $image_types = array('image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif');
         $video_types = array('video/mp4' => 'mp4', 'video/quicktime' => 'mov');
         $document_types = array(
             'application/pdf' => 'pdf',
