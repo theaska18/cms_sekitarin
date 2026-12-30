@@ -1,6 +1,6 @@
-# CMSNivo
+# ByDerr
 
-CMSNivo adalah aplikasi web berbasis CodeIgniter 3 (CI3), dengan halaman publik dan antarmuka dashboard admin. Proyek ini memuat aplikasi CI3, konfigurasi Docker Compose, sumber CSS Tailwind, aset hasil build, dan tes kontrak berbasis Python.
+ByDerr adalah aplikasi web berbasis CodeIgniter 3 (CI3), dengan halaman publik dan antarmuka dashboard admin. Proyek ini memuat aplikasi CI3, konfigurasi Docker Compose, sumber CSS Tailwind, aset hasil build, dan tes kontrak berbasis Python.
 
 > **Status fitur:** halaman publik tersedia di `/`, `/features`, `/about`, dan `/contact`. Fitur login `/login` dan guard sesi admin tersedia; aplikasi tidak membuat akun bawaan. Kredensial admin tidak disertakan atau diteruskan oleh Compose bawaan. Beberapa modul admin memiliki operasi CRUD yang bergantung pada backend/database, sedangkan bagian lain masih berupa placeholder. Fitur ini belum siap sebagai autentikasi admin produksi.
 

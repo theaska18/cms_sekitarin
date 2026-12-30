@@ -82,6 +82,48 @@ class Sek_account_model extends CI_Model
         return is_array($row) ? (string) $row['role'] : NULL;
     }
 
+    public function permission_keys()
+    {
+        return array('orders', 'catalog', 'finance', 'outlets', 'staff', 'shifts', 'bookings');
+    }
+
+    public function default_permissions($role)
+    {
+        if (in_array((string) $role, array('owner', 'manager'), TRUE)) {
+            return $this->permission_keys();
+        }
+        if ((string) $role === 'cashier') return array('orders', 'catalog', 'shifts', 'bookings');
+        if ((string) $role === 'courier') return array('orders');
+        return array('orders', 'catalog', 'bookings');
+    }
+
+    public function member_permissions($account_id, $user_id)
+    {
+        $row = $this->db->select('role, permissions')
+            ->where('account_id', (int) $account_id)
+            ->where('user_id', (int) $user_id)
+            ->where('status', 'active')->limit(1)
+            ->get('sek_account_member')->row_array();
+        if (!is_array($row)) return array();
+        $role = (string) $row['role'];
+        if ($role === 'owner' || $role === 'manager') return $this->permission_keys();
+        if (isset($row['permissions']) && trim((string) $row['permissions']) !== '') {
+            $allowed = $this->permission_keys();
+            $out = array();
+            foreach (explode(',', (string) $row['permissions']) as $key) {
+                $key = trim($key);
+                if (in_array($key, $allowed, TRUE) && !in_array($key, $out, TRUE)) $out[] = $key;
+            }
+            return $out;
+        }
+        return $this->default_permissions($role);
+    }
+
+    public function member_can($account_id, $user_id, $permission)
+    {
+        return in_array((string) $permission, $this->member_permissions($account_id, $user_id), TRUE);
+    }
+
     public function primary_account($user_id)
     {
         $row = $this->db->select('a.account_id')
@@ -390,7 +432,7 @@ class Sek_account_model extends CI_Model
 
     public function members($account_id)
     {
-        return $this->db->select('m.account_id, m.user_id, m.role, m.status, m.created_at, '
+        return $this->db->select('m.account_id, m.user_id, m.role, m.status, m.commission_percent, m.permissions, m.created_at, '
                 . 'u.email, u.display_name')
             ->from('sek_account_member m')
             ->join('sek_user u', 'u.user_id = m.user_id', 'inner')
@@ -403,7 +445,7 @@ class Sek_account_model extends CI_Model
 
     public function member_detail($account_id, $user_id)
     {
-        return $this->db->select('m.account_id, m.user_id, m.role, m.status, m.created_at, '
+        return $this->db->select('m.account_id, m.user_id, m.role, m.status, m.commission_percent, m.permissions, m.created_at, '
                 . 'u.email, u.display_name')
             ->from('sek_account_member m')
             ->join('sek_user u', 'u.user_id = m.user_id', 'inner')

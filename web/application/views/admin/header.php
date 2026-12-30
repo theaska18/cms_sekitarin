@@ -87,6 +87,8 @@ $menu_icons = array(
     'shield-check' => '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6l8-3Z"/><path stroke-linecap="round" stroke-linejoin="round" d="m9 12 2 2 4-4"/>',
     'sparkles' => '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8m0-12.8-2.8 2.8m-7.2 7.2-2.8 2.8"/>',
     'user-round' => '<circle cx="12" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 21a8 8 0 0 1 16 0"/>',
+    'ticket' => '<path stroke-linecap="round" stroke-linejoin="round" d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8Z"/><path stroke-linecap="round" d="M10 6v12"/>',
+    'plug' => '<path stroke-linecap="round" stroke-linejoin="round" d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0V8ZM12 16v5"/>',
     'default' => '<circle cx="12" cy="12" r="8"/>',
 );
 $admin_theme = isset($current_user['theme']) && $current_user['theme'] === 'dark' ? 'dark' : 'light';
@@ -100,7 +102,12 @@ $admin_theme = isset($current_user['theme']) && $current_user['theme'] === 'dark
     <script>window.APP_TIMEZONE = <?= json_encode(date_default_timezone_get()) ?>;</script>
     <script src="/assets/js/app-time.js?v=<?= is_file(FCPATH . 'assets/js/app-time.js') ? filemtime(FCPATH . 'assets/js/app-time.js') : '1' ?>"></script>
     <title><?php echo html_escape($page_title); ?> — <?php echo html_escape($web_name); ?></title>
-    <link rel="icon" type="image/png" href="/assets/logo_box.png">
+    <link rel="icon" type="image/png" href="/assets/brand_app_icon.png">
+    <style>
+        @font-face { font-family: 'ByDerrBrand'; src: url('/assets/fonts/plus-jakarta-sans.ttf') format('truetype'); font-weight: 100 900; font-display: swap; }
+        .brand-wordmark { font-family: 'ByDerrBrand', Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 800; letter-spacing: -.035em; color: #0f172a; }
+        html[data-theme="dark"] #admin-app-shell .admin-topbar .brand-wordmark { color: #f8fafc; }
+    </style>
     <link rel="stylesheet" href="/assets/css/tailwind.css?v=<?= is_file(FCPATH . 'assets/css/tailwind.css') ? filemtime(FCPATH . 'assets/css/tailwind.css') : '1' ?>">
 <?php $admin_theme_path = FCPATH . 'assets/css/admin-theme.css'; ?>
     <link rel="stylesheet" href="/assets/css/admin-theme.css?v=<?= is_file($admin_theme_path) ? filemtime($admin_theme_path) + 3 : '1' ?>">
@@ -129,8 +136,8 @@ html[data-theme="dark"] .profile-page,body[data-theme="dark"] .profile-page{--pr
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16" /></svg>
             </button>
             <a href="/admin" class="flex min-w-0 items-center gap-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" aria-label="<?php echo html_escape($web_name . ' ' . $labels['dashboard']); ?>">
-                <img src="<?php echo base_url('assets/logo_text.png'); ?>" alt="" aria-hidden="true" class="h-8 max-w-36 shrink-0 object-contain">
-                <span class="sr-only"><?php echo html_escape($web_name); ?></span>
+                <img src="/assets/logo_box.png" alt="" aria-hidden="true" class="h-8 w-8 shrink-0 rounded-lg object-contain">
+                <span class="brand-wordmark text-base font-extrabold tracking-tight"><?php echo html_escape($web_name); ?></span>
             </a>
         </div>
     <nav aria-label="<?php echo html_escape($labels['topbar_navigation']); ?>" class="admin-quick-actions shrink-0">

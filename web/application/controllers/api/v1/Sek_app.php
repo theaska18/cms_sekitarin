@@ -28,6 +28,25 @@ class Sek_app extends Sek_api_base
         $this->api_response->ok(array('app' => $data));
     }
 
+    public function download_linux()
+    {
+        if (!$this->require_method('GET')) {
+            return;
+        }
+        $path = FCPATH . 'data/app/byderr-linux-x64.tar.gz';
+        if (!is_file($path) || !is_readable($path)) {
+            $this->api_response->error('not_found', 'Paket Linux belum tersedia.', 404);
+            return;
+        }
+        header('Content-Type: application/gzip');
+        header('Content-Disposition: attachment; filename="byderr-linux-x64.tar.gz"');
+        header('Content-Length: ' . (string) filesize($path));
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('X-Content-Type-Options: nosniff');
+        readfile($path);
+        exit;
+    }
+
     public function download()
     {
         if (!$this->require_method('GET')) {

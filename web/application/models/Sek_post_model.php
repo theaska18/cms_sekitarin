@@ -20,8 +20,10 @@ class Sek_post_model extends CI_Model
             ->row_array();
     }
 
-    public function create($user_id, $account_id, $caption, $media_ids, $is_promo = FALSE, $promo_text = NULL, $visibility = 'nearby')
+    public function create($user_id, $account_id, $caption, $media_ids, $is_promo = FALSE, $promo_text = NULL, $visibility = 'nearby', $filter = 'none')
     {
+        $allowed_filters = array('none', 'warm', 'cool', 'mono', 'retro', 'vivid');
+        $filter = in_array((string) $filter, $allowed_filters, TRUE) ? (string) $filter : 'none';
         $now = gmdate('Y-m-d H:i:s');
         $this->db->trans_start();
         $this->db->insert('sek_post', array(
@@ -32,6 +34,7 @@ class Sek_post_model extends CI_Model
             'promo_text' => $promo_text !== NULL && trim((string) $promo_text) !== '' ? trim((string) $promo_text) : NULL,
             'visibility' => in_array($visibility, array('public', 'nearby', 'contacts'), TRUE)
                 ? $visibility : 'nearby',
+            'filter' => $filter,
             'status' => 'active',
             'created_at' => $now,
             'updated_at' => $now,
@@ -49,8 +52,9 @@ class Sek_post_model extends CI_Model
         return $this->db->trans_status() ? $post_id : NULL;
     }
 
-    public function update($post_id, $caption, $media_ids = NULL, $is_promo = NULL, $promo_text = NULL, $visibility = NULL)
+    public function update($post_id, $caption, $media_ids = NULL, $is_promo = NULL, $promo_text = NULL, $visibility = NULL, $filter = NULL)
     {
+        $allowed_filters = array('none', 'warm', 'cool', 'mono', 'retro', 'vivid');
         $now = gmdate('Y-m-d H:i:s');
         $this->db->trans_start();
         $fields = array(
@@ -65,6 +69,9 @@ class Sek_post_model extends CI_Model
         }
         if ($visibility !== NULL && in_array($visibility, array('public', 'nearby', 'contacts'), TRUE)) {
             $fields['visibility'] = $visibility;
+        }
+        if ($filter !== NULL && in_array((string) $filter, $allowed_filters, TRUE)) {
+            $fields['filter'] = (string) $filter;
         }
         $this->db->where('post_id', (int) $post_id)->update('sek_post', $fields);
         if (is_array($media_ids)) {
@@ -98,6 +105,8 @@ class Sek_post_model extends CI_Model
         }
         $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
                 . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id, '
+                . '(SELECT MAX(b.end_at) FROM sek_post_boost b WHERE b.post_id = p.post_id '
+                . "AND b.status = 'active' AND b.end_at > CURRENT_TIMESTAMP) AS boosted_until, "
                 . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng')
             ->from('sek_post p')
             ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
@@ -110,10 +119,74 @@ class Sek_post_model extends CI_Model
         if ($before_id !== NULL && (int) $before_id > 0) {
             $this->db->where('p.post_id <', (int) $before_id);
         }
-        return $this->db->order_by('p.post_id', 'DESC')
-            ->limit(max(1, min(50, (int) $limit)) + 1)
+        $boost_order = "(SELECT MAX(b.end_at) FROM sek_post_boost b WHERE b.post_id = p.post_id AND b.status = 'active' AND b.end_at > CURRENT_TIMESTAMP) DESC NULLS LAST";
+        $this->db->order_by($boost_order, '', FALSE)
+            ->order_by('p.post_id', 'DESC');
+        return $this->db->limit(max(1, min(50, (int) $limit)) + 1)
             ->get()
             ->result_array();
+    }
+
+    /** Public/own video posts for the Reels viewer. */
+    public function video_feed($account_ids, $before_id, $limit)
+    {
+        $allowed = array_values(array_map('intval', (array) $account_ids));
+        $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
+                . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id, '
+                . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng')
+            ->from('sek_post p')
+            ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
+            ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
+            ->join('sek_account_location l', 'l.account_id = a.account_id', 'left')
+            ->where('p.status', 'active')
+            ->where('a.status', 'active')
+            ->group_start()
+            ->where('p.visibility', 'public')
+            ->or_group_start()
+            ->where_in('p.account_id', $allowed ? $allowed : array(-1))
+            ->where_in('p.visibility', array('public', 'nearby', 'contacts'))
+            ->group_end()
+            ->group_end()
+            ->where("EXISTS (SELECT 1 FROM sek_post_media pm JOIN sek_media m ON m.media_id = pm.media_id WHERE pm.post_id = p.post_id AND m.mime LIKE 'video/%' AND m.status = 'ready')", NULL, FALSE);
+        if ($before_id !== NULL && (int) $before_id > 0) {
+            $this->db->where('p.post_id <', (int) $before_id);
+        }
+        return $this->db->order_by('p.post_id', 'DESC')
+            ->limit(max(1, min(30, (int) $limit)) + 1)
+            ->get()->result_array();
+    }
+
+    /** Search posts/reels by caption or promo text within visible accounts. */
+    public function search_posts($query, $limit, $reels_only, $allowed_accounts)
+    {
+        $allowed = array_values(array_filter(array_map('intval', (array) $allowed_accounts)));
+        if (!$allowed) $allowed = array(-1);
+        $this->db->select('p.*, a.type_code, a.handle, a.display_name, a.avatar_media_id, '
+                . 'a.status AS account_status, a.verified_at, u.identity_status, t.label_id, '
+                . geo_lat_expr('l.location') . ' AS lat, ' . geo_lng_expr('l.location') . ' AS lng')
+            ->from('sek_post p')
+            ->join('sek_account a', 'a.account_id = p.account_id', 'inner')
+            ->join('sek_account_type t', 't.type_code = a.type_code', 'inner')
+            ->join('sek_user u', 'u.user_id = a.user_id', 'inner')
+            ->join('sek_account_location l', 'l.account_id = a.account_id', 'left')
+            ->where('p.status', 'active')
+            ->where('a.status', 'active')
+            ->group_start()
+            ->like('p.caption', $query)
+            ->or_like('p.promo_text', $query)
+            ->or_like('a.display_name', $query)
+            ->or_like('a.handle', $query)
+            ->group_end()
+            ->group_start()
+            ->where('p.visibility', 'public')
+            ->or_where_in('p.account_id', $allowed)
+            ->group_end();
+        if ($reels_only) {
+            $this->db->where("EXISTS (SELECT 1 FROM sek_post_media pm JOIN sek_media m ON m.media_id = pm.media_id WHERE pm.post_id = p.post_id AND m.mime LIKE 'video/%' AND m.status = 'ready')", NULL, FALSE);
+        }
+        return $this->db->order_by('p.post_id', 'DESC')
+            ->limit(max(1, min(30, (int) $limit)))->get()->result_array();
     }
 
     public function public_account_ids($limit = 500)

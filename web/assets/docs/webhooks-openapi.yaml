@@ -1,0 +1,358 @@
+openapi: "3.1.0"
+info:
+  title: ByDerr Business Webhooks API
+  version: "1.0.0"
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+  description: |
+    Public API v1 for managing ByDerr business webhook subscriptions and
+    reading delivery history. Webhook deliveries are signed with
+    HMAC-SHA256 over the raw JSON body using the per-webhook `secret`.
+servers:
+  - url: https://byderr.com/api/v1
+    description: Production
+tags:
+  - name: Webhooks
+    description: Business webhook subscriptions
+  - name: Deliveries
+    description: Webhook delivery history and testing
+security:
+  - BearerAuth: []
+webhooks:
+  byDerrEvent:
+    post:
+      operationId: receiveByDerrWebhookEvent
+      summary: Signed event delivery to your webhook URL
+      description: |
+        ByDerr sends this POST to your subscribed URL. Verify
+        X-ByDerr-Signature = sha256=hex(HMAC_SHA256(secret, raw_body));
+        reply 2xx within 8 seconds; deliveries are retried up to 6 times.
+      parameters:
+        - name: X-ByDerr-Event
+          in: header
+          required: true
+          schema: { $ref: "#/components/schemas/EventName" }
+        - name: X-ByDerr-Delivery
+          in: header
+          required: true
+          description: Unique delivery ID for idempotency.
+          schema: { type: string }
+        - name: X-ByDerr-Signature
+          in: header
+          required: true
+          description: sha256=<hex hmac-sha256 of raw body with webhook secret>
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookEvent" }
+      responses:
+        "200":
+          description: Event accepted (any 2xx is treated as success)
+paths:
+  /accounts/{account_id}/webhooks:
+    parameters:
+      - name: account_id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      summary: List webhooks for a business account
+      operationId: listAccountWebhooks
+      tags: [Webhooks]
+      responses:
+        "200":
+          description: Webhooks owned by the account
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, available_events]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Webhook" }
+                  available_events:
+                    type: array
+                    items: { $ref: "#/components/schemas/EventName" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: Create a webhook
+      operationId: createAccountWebhook
+      tags: [Webhooks]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookCreate" }
+      responses:
+        "201":
+          description: Webhook created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [webhook]
+                properties:
+                  webhook: { $ref: "#/components/schemas/Webhook" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /webhooks/{webhook_id}:
+    parameters:
+      - name: webhook_id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      summary: Get webhook and recent deliveries
+      operationId: getWebhook
+      tags: [Webhooks, Deliveries]
+      responses:
+        "200":
+          description: Webhook detail with last 50 deliveries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [webhook, deliveries]
+                properties:
+                  webhook: { $ref: "#/components/schemas/Webhook" }
+                  deliveries:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/Delivery" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Enable or disable a webhook
+      operationId: updateWebhook
+      tags: [Webhooks]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                active: { type: boolean }
+      responses:
+        "200":
+          description: Webhook updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [webhook]
+                properties:
+                  webhook: { $ref: "#/components/schemas/Webhook" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      summary: Delete a webhook and its delivery history
+      operationId: deleteWebhook
+      tags: [Webhooks]
+      responses:
+        "200":
+          description: Webhook deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: boolean, const: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /webhooks/{webhook_id}/test:
+    parameters:
+      - name: webhook_id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    post:
+      summary: Queue a test delivery
+      operationId: testWebhook
+      tags: [Deliveries]
+      responses:
+        "201":
+          description: Test event queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [queued]
+                properties:
+                  queued: { type: boolean, const: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /webhooks/{webhook_id}/rotate-secret:
+    parameters:
+      - name: webhook_id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    post:
+      summary: Rotate the webhook signing secret
+      operationId: rotateWebhookSecret
+      tags: [Webhooks]
+      responses:
+        "200":
+          description: Webhook with new secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [webhook]
+                properties:
+                  webhook: { $ref: "#/components/schemas/Webhook" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /webhooks/{webhook_id}/deliveries/{delivery_id}/redeliver:
+    parameters:
+      - name: webhook_id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+      - name: delivery_id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    post:
+      summary: Queue a copy of an earlier delivery
+      operationId: redeliverWebhookDelivery
+      tags: [Deliveries]
+      responses:
+        "201":
+          description: Redelivery queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [queued, delivery_id]
+                properties:
+                  queued: { type: boolean, const: true }
+                  delivery_id: { type: integer, example: 346 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque access token
+  schemas:
+    EventName:
+      type: string
+      enum:
+        - order.created
+        - order.updated
+        - order.completed
+        - payment.paid
+        - self_order.created
+        - event.ticket_paid
+        - test
+    Webhook:
+      type: object
+      required: [webhook_id, account_id, url, secret, events, active, created_at]
+      properties:
+        webhook_id: { type: integer, example: 12 }
+        account_id: { type: integer, example: 123 }
+        url:
+          type: string
+          format: uri
+          maxLength: 500
+          example: https://integrasi.example.com/byderr/webhook
+        secret:
+          type: string
+          description: HMAC-SHA256 signing secret. Keep confidential.
+          example: whsec_8f2c9a7d6e5b4c3a2f1e0d9c8b7a6f5e
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/EventName" }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time }
+    WebhookCreate:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 500
+          description: Public http(s) endpoint. localhost/private IP literals are rejected.
+        events:
+          type: array
+          description: Omit or send empty to subscribe to all real events.
+          items: { $ref: "#/components/schemas/EventName" }
+        active:
+          type: boolean
+          default: true
+    Delivery:
+      type: object
+      required: [delivery_id, event, status, attempts, created_at]
+      properties:
+        delivery_id: { type: integer, example: 345 }
+        event: { $ref: "#/components/schemas/EventName" }
+        status:
+          type: string
+          enum: [pending, delivered, failed]
+        attempts: { type: integer, example: 1 }
+        response_code: { type: [integer, "null"], example: 200 }
+        created_at: { type: string, format: date-time }
+        delivered_at: { type: [string, "null"], format: date-time }
+    WebhookEvent:
+      type: object
+      required: [id, event, account_id, data, created_at]
+      properties:
+        id: { type: string, example: evt_9a7c2f10b3de4c11 }
+        event: { $ref: "#/components/schemas/EventName" }
+        account_id: { type: integer, example: 123 }
+        data:
+          type: object
+          description: Event-specific payload.
+          additionalProperties: true
+        created_at: { type: string, format: date-time }
+    Problem:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: validation_error }
+            message: { type: string, example: URL webhook tidak valid (http/https). }
+            fields:
+              type: object
+              additionalProperties: { type: string }
+  responses:
+    Unauthorized:
+      description: Missing or invalid bearer token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: Account access denied
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: Webhook not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ValidationError:
+      description: Invalid request parameters
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Problem" }

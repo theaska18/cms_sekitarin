@@ -600,12 +600,21 @@ class Sek_calls extends Sek_api_base
             return;
         }
         $this->expire_call_timeouts();
-        if ($this->sek_call_model->active_for_user((int) $callee['user_id'])) {
-            $this->api_response->error('busy', 'Penerima sedang dalam panggilan lain.', 409);
+        $callee_user_id = (int) $callee['user_id'];
+        if ($this->user_is_busy($callee_user_id)) {
+            $this->api_response->error(
+                'busy',
+                'Penerima sedang sibuk (dalam panggilan atau siaran langsung).',
+                409
+            );
             return;
         }
-        if ($this->sek_call_model->active_for_user($user_id)) {
-            $this->api_response->error('busy', 'Anda masih dalam panggilan lain.', 409);
+        if ($this->user_is_busy($user_id)) {
+            $this->api_response->error(
+                'busy',
+                'Anda sedang sibuk (dalam panggilan atau siaran langsung).',
+                409
+            );
             return;
         }
         if ($this->sek_call_model->recent_by_caller($user_id, 60) >= 5) {
@@ -868,6 +877,45 @@ class Sek_calls extends Sek_api_base
             'avatar_url' => $avatar,
             'moderator' => TRUE,
         );
+    }
+
+    /**
+     * True when the user is already in any ByDerr call (direct voice/video,
+     * ringing or answered, or an active group call) or currently live
+     * streaming (host or live guest).
+     */
+    private function user_is_busy($user_id)
+    {
+        $user_id = (int) $user_id;
+        if ($user_id <= 0) {
+            return FALSE;
+        }
+        if ($this->sek_call_model->active_for_user($user_id)) {
+            return TRUE;
+        }
+        if ($this->sek_call_model->active_group_for_user($user_id)) {
+            return TRUE;
+        }
+        $host = $this->db->select('live_id')
+            ->where('host_user_id', $user_id)
+            ->where('status', 'live')
+            ->limit(1)
+            ->get('sek_live')
+            ->row_array();
+        if (is_array($host)) {
+            return TRUE;
+        }
+        $guest = $this->db->select('g.guest_id')
+            ->from('sek_live_guest g')
+            ->join('sek_live l', 'l.live_id = g.live_id', 'inner')
+            ->where('g.user_id', $user_id)
+            ->where('g.status', 'live')
+            ->where('l.status', 'live')
+            ->where('g.last_seen_at >= ' . db_ago_expr(45, 'SECOND'), NULL, FALSE)
+            ->limit(1)
+            ->get()
+            ->row_array();
+        return is_array($guest);
     }
 
     private function livekit_room_name()

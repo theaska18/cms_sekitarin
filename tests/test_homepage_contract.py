@@ -16,7 +16,7 @@ class HomepageContractTests(unittest.TestCase):
         for controller in ("Admin.php", "Auth.php", "Welcome.php", "Pages.php"):
             with self.subTest(controller=controller):
                 source = (ROOT / "web/application/controllers" / controller).read_text()
-                self.assertIn("property_store->web_name('CMSNivo')", source)
+                self.assertIn("property_store->web_name('ByDerr')", source)
                 self.assertNotIn("getenv('WEB_NAME')", source)
 
     def test_tailwind_stylesheet_is_built_locally(self):
@@ -52,7 +52,7 @@ class HomepageContractTests(unittest.TestCase):
 
     def test_brand_is_rendered_from_property_value(self):
         welcome = (ROOT / "web/application/controllers/Welcome.php").read_text()
-        self.assertIn("property_store->web_name('CMSNivo')", welcome)
+        self.assertIn("property_store->web_name('ByDerr')", welcome)
         self.assertIn("html_escape($web_name)", VIEW.read_text())
 
 

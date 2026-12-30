@@ -678,6 +678,268 @@ class Admin_ops extends Admin
         redirect('/admin/ops/orders/' . (int) $order_id);
     }
 
+    public function ops_disputes()
+    {
+        if (!$this->access('sek_orders')) return;
+        $rows = $this->db->select('d.*, o.code AS order_code, o.total, o.currency, o.provider_account_id, o.customer_user_id, o.payment_method, o.payment_status, pa.display_name AS provider_name, cu.display_name AS customer_name, cu.email AS customer_email')
+            ->from('sek_order_dispute d')
+            ->join('sek_order o', 'o.order_id = d.order_id', 'inner')
+            ->join('sek_account pa', 'pa.account_id = o.provider_account_id', 'left')
+            ->join('sek_user cu', 'cu.user_id = o.customer_user_id', 'left')
+            ->order_by('d.dispute_id', 'DESC')->limit(200)
+            ->get()->result_array();
+        $this->render_admin('admin/ops/disputes', 'sek_orders_heading', '/admin/ops/orders', array(
+            'ops_disputes' => $rows,
+            'ops_can_update' => $this->has_admin_access_code('sek_orders_update'),
+            'ops_status' => (string) $this->session->flashdata('admin_ops_status'),
+        ));
+    }
+
+    public function ops_dispute_resolve($dispute_id = 0)
+    {
+        if (!$this->access('sek_orders', 'sek_orders_update') || !$this->require_post()) return;
+        $dispute = $this->db->where('dispute_id', (int) $dispute_id)->limit(1)
+            ->get('sek_order_dispute')->row_array();
+        if (!is_array($dispute)) {
+            show_404();
+            return;
+        }
+        $action = strtolower(trim((string) $this->input->post('action', TRUE)));
+        if (!in_array($action, array('refund', 'reject', 'complete_refund'), TRUE)) {
+            redirect('/admin/ops/disputes');
+            return;
+        }
+        $note = trim((string) $this->input->post('note', TRUE));
+        $order = $this->db->where('order_id', (int) $dispute['order_id'])->limit(1)
+            ->get('sek_order')->row_array();
+        if (!is_array($order)) {
+            show_404();
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->load->library('sek_notifier');
+        if ($action === 'complete_refund') {
+            if ((string) ($dispute['refund_status'] ?? '') === 'completed') {
+                redirect('/admin/ops/disputes');
+                return;
+            }
+            $ref = trim((string) $this->input->post('refund_reference', TRUE));
+            $update = array(
+                'refund_status' => 'completed',
+                'refunded_at' => $now,
+                'updated_at' => $now,
+            );
+            if ($ref !== '') $update['refund_reference'] = mb_substr($ref, 0, 120);
+            if ($note !== '') {
+                $update['response_note'] = mb_substr(
+                    trim(((string) ($dispute['response_note'] ?? '')) . "\nSelesai: " . $note),
+                    0, 500
+                );
+            }
+            $this->db->where('dispute_id', (int) $dispute_id)->update('sek_order_dispute', $update);
+            $amount = (float) ($dispute['refund_amount'] ?? $order['total']);
+            $msg = 'Refund order ' . (string) $order['code'] . ' sebesar '
+                . number_format($amount, 0, ',', '.') . ' ' . (string) $order['currency']
+                . ' sudah dikembalikan.';
+            $this->sek_notifier->notify_users(
+                array((int) $order['customer_user_id']),
+                'order_status',
+                'Refund selesai',
+                $msg,
+                array('order_id' => (int) $order['order_id'], 'dispute_id' => (int) $dispute_id)
+            );
+            $provider = $this->db->select('user_id')->where('account_id', (int) $order['provider_account_id'])
+                ->limit(1)->get('sek_account')->row_array();
+            if (is_array($provider) && !empty($provider['user_id'])) {
+                $this->sek_notifier->notify_users(
+                    array((int) $provider['user_id']),
+                    'order_status',
+                    'Refund selesai',
+                    $msg,
+                    array('order_id' => (int) $order['order_id'], 'dispute_id' => (int) $dispute_id)
+                );
+            }
+            $this->session->set_flashdata('admin_ops_status', 'refund_completed');
+            redirect('/admin/ops/disputes');
+            return;
+        }
+        $update = array(
+            'status' => $action === 'refund' ? 'resolved' : 'rejected',
+            'response_note' => $note !== '' ? mb_substr($note, 0, 500) : ($action === 'refund' ? 'Refund disetujui admin.' : 'Ditolak admin.'),
+            'responded_by_user_id' => $this->user_id(),
+            'updated_at' => $now,
+        );
+        if ($action === 'refund') {
+            $order_total = round((float) $order['total'], 2);
+            $posted_amount = trim((string) $this->input->post('refund_amount', TRUE));
+            $amount = $posted_amount !== '' && is_numeric($posted_amount)
+                ? round((float) $posted_amount, 2)
+                : (isset($dispute['requested_refund_amount']) && $dispute['requested_refund_amount'] !== NULL
+                    ? round((float) $dispute['requested_refund_amount'], 2) : $order_total);
+            $amount = max(0.01, min($order_total, $amount));
+            $update['refund_amount'] = $amount;
+            $method = trim((string) $this->input->post('refund_method', TRUE));
+            if (!in_array($method, array('transfer_manual', 'cash_return', 'other'), TRUE)) {
+                $method = 'transfer_manual';
+            }
+            $update['refund_method'] = $method;
+            $ref = trim((string) $this->input->post('refund_reference', TRUE));
+            $update['refund_reference'] = $ref !== '' ? mb_substr($ref, 0, 120) : NULL;
+            $update['refund_status'] = 'pending_transfer';
+            $update['refunded_at'] = NULL;
+            if ($amount >= $order_total - 0.005
+                && (string) $order['payment_method'] === 'transfer'
+                && (string) $order['payment_status'] === 'paid') {
+                $this->db->where('order_id', (int) $order['order_id'])
+                    ->update('sek_order', array('payment_status' => 'refunded', 'updated_at' => $now));
+            }
+            $this->db->where('order_id', (int) $order['order_id'])->update('sek_order_event', array('note' => 'Refund disetujui admin'));
+        }
+        $this->db->where('dispute_id', (int) $dispute_id)->update('sek_order_dispute', $update);
+        $msg = $action === 'refund'
+            ? 'Komplain order ' . (string) $order['code'] . ' disetujui admin. Refund sedang diproses manual.'
+            : 'Komplain order ' . (string) $order['code'] . ' ditolak admin.';
+        $this->sek_notifier->notify_users(
+            array((int) $order['customer_user_id']),
+            'order_status',
+            'Keputusan komplain',
+            $msg,
+            array('order_id' => (int) $order['order_id'], 'dispute_id' => (int) $dispute_id)
+        );
+        $provider = $this->db->select('user_id')->where('account_id', (int) $order['provider_account_id'])
+            ->limit(1)->get('sek_account')->row_array();
+        if (is_array($provider) && !empty($provider['user_id'])) {
+            $this->sek_notifier->notify_users(
+                array((int) $provider['user_id']),
+                'order_status',
+                'Keputusan komplain',
+                $msg,
+                array('order_id' => (int) $order['order_id'], 'dispute_id' => (int) $dispute_id)
+            );
+        }
+        $this->session->set_flashdata('admin_ops_status', $action === 'refund' ? 'dispute_refunded' : 'dispute_rejected');
+        redirect('/admin/ops/disputes');
+    }
+
+    public function ops_safety()
+    {
+        if (!$this->access('sek_orders')) return;
+        if (!$this->db->table_exists('sek_safety_alert')) {
+            $rows = array();
+        } else {
+            $rows = $this->db->select('a.*, u.display_name AS user_name, u.email AS user_email, o.code AS order_code')
+                ->from('sek_safety_alert a')
+                ->join('sek_user u', 'u.user_id = a.user_id', 'left')
+                ->join('sek_order o', 'o.order_id = a.order_id', 'left')
+                ->order_by('a.alert_id', 'DESC')->limit(200)
+                ->get()->result_array();
+        }
+        $this->render_admin('admin/ops/safety', 'sek_orders_heading', '/admin/ops/orders', array(
+            'ops_safety' => $rows,
+            'ops_can_update' => $this->has_admin_access_code('sek_orders_update'),
+            'ops_status' => (string) $this->session->flashdata('admin_ops_status'),
+        ));
+    }
+
+    public function ops_safety_resolve($alert_id = 0)
+    {
+        if (!$this->access('sek_orders', 'sek_orders_update') || !$this->require_post()) return;
+        if ($this->db->table_exists('sek_safety_alert')) {
+            $this->db->where('alert_id', (int) $alert_id)->update('sek_safety_alert', array(
+                'status' => 'resolved',
+                'resolved_at' => gmdate('Y-m-d H:i:s'),
+            ));
+        }
+        $this->session->set_flashdata('admin_ops_status', 'safety_resolved');
+        redirect('/admin/ops/safety');
+    }
+
+    public function ops_support()
+    {
+        if (!$this->access('sek_orders')) return;
+        $rows = array();
+        if ($this->db->table_exists('sek_support_ticket')) {
+            $rows = $this->db->select('t.*, u.display_name AS user_name, u.email AS user_email')
+                ->from('sek_support_ticket t')
+                ->join('sek_user u', 'u.user_id = t.user_id', 'left')
+                ->order_by('COALESCE(t.last_message_at, t.created_at)', 'DESC', FALSE)
+                ->limit(200)->get()->result_array();
+        }
+        $this->render_admin('admin/ops/support', 'sek_orders_heading', '/admin/ops/orders', array(
+            'ops_tickets' => $rows,
+        ));
+    }
+
+    public function ops_support_ticket($ticket_id = 0)
+    {
+        if (!$this->access('sek_orders')) return;
+        $ticket = $this->db->select('t.*, u.display_name AS user_name, u.email AS user_email')
+            ->from('sek_support_ticket t')
+            ->join('sek_user u', 'u.user_id = t.user_id', 'left')
+            ->where('t.ticket_id', (int) $ticket_id)->limit(1)->get()->row_array();
+        if (!is_array($ticket)) {
+            show_404();
+            return;
+        }
+        if ($this->require_post() && $this->has_admin_access_code('sek_orders_update')) {
+            $action = strtolower(trim((string) $this->input->post('action', TRUE)));
+            $note = trim((string) $this->input->post('message', TRUE));
+            $now = gmdate('Y-m-d H:i:s');
+            if ($action === 'reply' && $note !== '') {
+                $this->db->insert('sek_support_message', array(
+                    'ticket_id' => (int) $ticket_id,
+                    'sender_type' => 'admin',
+                    'sender_user_id' => $this->user_id(),
+                    'body' => mb_substr($note, 0, 4000),
+                    'created_at' => $now,
+                ));
+                $this->db->where('ticket_id', (int) $ticket_id)->update('sek_support_ticket', array(
+                    'status' => 'pending',
+                    'last_message_at' => $now,
+                    'updated_at' => $now,
+                ));
+                $this->load->library('sek_notifier');
+                $this->sek_notifier->notify_user(
+                    (int) $ticket['user_id'],
+                    'support_reply',
+                    'Balasan bantuan ByDerr',
+                    mb_substr($note, 0, 150),
+                    array('ticket_id' => (int) $ticket_id)
+                );
+            } elseif (in_array($action, array('resolved', 'closed', 'open'), TRUE)) {
+                $this->db->where('ticket_id', (int) $ticket_id)->update('sek_support_ticket', array(
+                    'status' => $action,
+                    'updated_at' => $now,
+                ));
+            }
+            redirect('/admin/ops/support/' . (int) $ticket_id);
+            return;
+        }
+        $messages = $this->db->where('ticket_id', (int) $ticket_id)
+            ->order_by('message_id', 'ASC')->get('sek_support_message')->result_array();
+        $this->render_admin('admin/ops/support_ticket', 'sek_orders_heading', '/admin/ops/orders', array(
+            'ticket' => $ticket,
+            'messages' => $messages,
+            'can_update' => $this->has_admin_access_code('sek_orders_update'),
+        ));
+    }
+
+    public function ops_moderation()
+    {
+        if (!$this->access('sek_orders')) return;
+        $rows = array();
+        if ($this->db->table_exists('sek_moderation_log')) {
+            $rows = $this->db->select('m.*, u.display_name AS user_name, u.email AS user_email')
+                ->from('sek_moderation_log m')
+                ->join('sek_user u', 'u.user_id = m.user_id', 'left')
+                ->order_by('m.log_id', 'DESC')->limit(200)
+                ->get()->result_array();
+        }
+        $this->render_admin('admin/ops/moderation', 'sek_orders_heading', '/admin/ops/orders', array(
+            'ops_moderation' => $rows,
+        ));
+    }
+
     // ---------------------------------------------------------------- payouts
 
     private function payouts_config_filters()
@@ -911,10 +1173,15 @@ class Admin_ops extends Admin
     private function payments_query($filters, $search = '', $length = NULL, $start = 0, $order = 'p.payment_id', $direction = 'DESC')
     {
         $this->db->select('p.*, o.requester_user_id, o.payment_status AS order_payment_status, '
-                . 'u.display_name AS requester_name, u.email AS requester_email')
+                . 'u.display_name AS requester_name, u.email AS requester_email, '
+                . 'et.code AS ticket_code, et.event_id AS ticket_event_id, '
+                . 'ev.title AS event_title, eu.display_name AS ticket_user_name, eu.email AS ticket_user_email')
             ->from('sek_payment p')
             ->join('sek_chat_order o', 'o.order_id = p.order_id', 'left')
-            ->join('sek_user u', 'u.user_id = o.requester_user_id', 'left');
+            ->join('sek_user u', 'u.user_id = o.requester_user_id', 'left')
+            ->join('sek_event_ticket et', 'et.ticket_id = p.event_ticket_id', 'left')
+            ->join('sek_event ev', 'ev.event_id = et.event_id', 'left')
+            ->join('sek_user eu', 'eu.user_id = et.user_id', 'left');
         $this->apply_date($filters, 'p.');
         $status = $this->field($filters, 'status');
         if ($status !== '') $this->db->where('p.status', $status);
@@ -926,6 +1193,8 @@ class Admin_ops extends Admin
             $this->db->group_start()
                 ->like('p.merchant_order_id', $search)->or_like('p.provider_reference', $search)
                 ->or_like('u.display_name', $search)->or_like('u.email', $search)
+                ->or_like('et.code', $search)->or_like('ev.title', $search)
+                ->or_like('eu.display_name', $search)->or_like('eu.email', $search)
                 ->group_end();
         }
         if ($length === NULL) return (int) $this->db->count_all_results();
@@ -964,10 +1233,17 @@ class Admin_ops extends Admin
                 $rows = $this->payments_query($filters, $search, $length, $start, $order, $direction);
                 foreach ($rows as &$row) {
                     $row['status_html'] = $this->badge($row['status']);
-                    $row['order_html'] = $row['order_id'] !== NULL
-                        ? '<a class="underline" href="/admin/ops/orders/' . (int) $row['order_id'] . '">#' . (int) $row['order_id'] . '</a>'
-                        : '<span class="text-slate-400">—</span>';
-                    $row['requester_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['requester_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['requester_email'] ?? '') . '</div>';
+                    if (!empty($row['event_ticket_id'])) {
+                        $row['order_html'] = '<a class="underline" href="/admin/ops/events/' . (int) ($row['ticket_event_id'] ?? 0) . '">Tiket Event #' . (int) $row['event_ticket_id'] . '</a>'
+                            . (!empty($row['ticket_code']) ? '<div class="text-slate-400">' . $this->esc($row['ticket_code']) . '</div>' : '');
+                        $row['requester_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['ticket_user_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['ticket_user_email'] ?? '') . '</div>'
+                            . (!empty($row['event_title']) ? '<div class="text-slate-500">' . $this->esc($row['event_title']) . '</div>' : '');
+                    } else {
+                        $row['order_html'] = $row['order_id'] !== NULL
+                            ? '<a class="underline" href="/admin/ops/orders/' . (int) $row['order_id'] . '">#' . (int) $row['order_id'] . '</a>'
+                            : '<span class="text-slate-400">—</span>';
+                        $row['requester_html'] = '<div class="font-medium text-slate-900">' . $this->esc($row['requester_name'] ?? '') . '</div><div class="text-slate-400">' . $this->esc($row['requester_email'] ?? '') . '</div>';
+                    }
                     $row['actions_html'] = $this->action_menu('payment-' . (int) $row['payment_id'], array(
                         '<a href="/admin/ops/payments/' . (int) $row['payment_id'] . '" role="menuitem" class="flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none">Lihat detail</a>',
                     ));
@@ -983,10 +1259,15 @@ class Admin_ops extends Admin
     {
         if (!$this->access('sek_payments')) return;
         $payment = $this->db->select('p.*, o.requester_user_id, o.status AS order_status, o.payment_status AS order_payment_status, '
-                . 'o.driver_account_id, u.display_name AS requester_name, u.email AS requester_email')
+                . 'o.driver_account_id, u.display_name AS requester_name, u.email AS requester_email, '
+                . 'et.code AS ticket_code, et.event_id AS ticket_event_id, et.quantity AS ticket_quantity, '
+                . 'ev.title AS event_title, eu.display_name AS ticket_user_name, eu.email AS ticket_user_email')
             ->from('sek_payment p')
             ->join('sek_chat_order o', 'o.order_id = p.order_id', 'left')
             ->join('sek_user u', 'u.user_id = o.requester_user_id', 'left')
+            ->join('sek_event_ticket et', 'et.ticket_id = p.event_ticket_id', 'left')
+            ->join('sek_event ev', 'ev.event_id = et.event_id', 'left')
+            ->join('sek_user eu', 'eu.user_id = et.user_id', 'left')
             ->where('p.payment_id', (int) $payment_id)
             ->limit(1)->get()->row_array();
         if (!is_array($payment)) { show_404(); return; }
@@ -1669,5 +1950,129 @@ class Admin_ops extends Admin
         $this->session->set_flashdata('admin_ops_status', 'sent');
         $this->session->set_flashdata('admin_ops_sent', count($users));
         redirect('/admin/ops/broadcast');
+    }
+
+    // ---------------------------------------------------------------- events admin
+
+    public function ops_events()
+    {
+        if (!$this->access('sek_events_admin')) return;
+        $rows = array();
+        if ($this->db->table_exists('sek_event')) {
+            $rows = $this->db->select("e.*, a.display_name AS account_name, a.handle, u.display_name AS host_name, "
+                    . "(SELECT COALESCE(SUM(t.quantity),0) FROM sek_event_ticket t WHERE t.event_id = e.event_id AND t.status = 'registered') AS registered_count, "
+                    . "(SELECT COALESCE(SUM(t.quantity),0) FROM sek_event_ticket t WHERE t.event_id = e.event_id AND t.status = 'registered' AND t.checked_in_at IS NOT NULL) AS checked_in_count, "
+                    . "(SELECT COALESCE(SUM(t.total),0) FROM sek_event_ticket t WHERE t.event_id = e.event_id AND t.payment_status = 'paid') AS paid_total, "
+                    . "(SELECT COUNT(*) FROM sek_event_ticket t WHERE t.event_id = e.event_id AND t.status = 'registered') AS tickets_count", FALSE)
+                ->from('sek_event e')
+                ->join('sek_account a', 'a.account_id = e.account_id', 'left')
+                ->join('sek_user u', 'u.user_id = e.user_id', 'left')
+                ->order_by('e.start_at', 'DESC')->limit(300)->get()->result_array();
+        }
+        $this->render_admin('admin/ops/events', 'sek_events_admin_heading', '/admin/ops/events', array(
+            'ops_events' => $rows,
+        ));
+    }
+
+    public function ops_event($event_id = 0)
+    {
+        if (!$this->access('sek_events_admin')) return;
+        $event = NULL;
+        if ($this->db->table_exists('sek_event')) {
+            $event = $this->db->select('e.*, a.display_name AS account_name, a.handle, u.display_name AS host_name, u.email AS host_email')
+                ->from('sek_event e')
+                ->join('sek_account a', 'a.account_id = e.account_id', 'left')
+                ->join('sek_user u', 'u.user_id = e.user_id', 'left')
+                ->where('e.event_id', (int) $event_id)->limit(1)->get()->row_array();
+        }
+        if (!is_array($event)) { show_404(); return; }
+        $tickets = array();
+        if ($this->db->table_exists('sek_event_ticket')) {
+            $tickets = $this->db->select('t.*, u.display_name AS user_name, u.email AS user_email')
+                ->from('sek_event_ticket t')
+                ->join('sek_user u', 'u.user_id = t.user_id', 'left')
+                ->where('t.event_id', (int) $event_id)
+                ->order_by('t.ticket_id', 'ASC')->limit(500)->get()->result_array();
+        }
+        $summary = array('tickets' => 0, 'registered' => 0, 'checked_in' => 0, 'paid' => 0, 'paid_total' => 0.0);
+        foreach ($tickets as $ticket) {
+            if ((string) $ticket['status'] === 'registered') {
+                $summary['tickets']++;
+                $summary['registered'] += (int) $ticket['quantity'];
+                if ($ticket['checked_in_at'] !== NULL) $summary['checked_in'] += (int) $ticket['quantity'];
+                if ((string) $ticket['payment_status'] === 'paid') {
+                    $summary['paid']++;
+                    $summary['paid_total'] += (float) $ticket['total'];
+                }
+            }
+        }
+        $this->render_admin('admin/ops/event_detail', 'sek_events_admin_heading', '/admin/ops/events', array(
+            'ops_event' => $event,
+            'ops_tickets' => $tickets,
+            'ops_summary' => $summary,
+        ));
+    }
+
+    // ---------------------------------------------------------------- integrations admin
+
+    public function ops_integrations()
+    {
+        if (!$this->access('sek_integrations_admin')) return;
+        $webhooks = array();
+        $deliveries = array();
+        $keys = array();
+        if ($this->db->table_exists('sek_webhook')) {
+            $webhooks = $this->db->select("w.webhook_id, w.account_id, w.url, w.events, w.active, w.created_at, w.updated_at, a.display_name AS account_name, "
+                    . "(SELECT COUNT(*) FROM sek_webhook_delivery d WHERE d.webhook_id = w.webhook_id) AS deliveries_count, "
+                    . "(SELECT COUNT(*) FROM sek_webhook_delivery d WHERE d.webhook_id = w.webhook_id AND d.status = 'failed') AS failed_count, "
+                    . "(SELECT COUNT(*) FROM sek_webhook_delivery d WHERE d.webhook_id = w.webhook_id AND d.status = 'pending') AS pending_count", FALSE)
+                ->from('sek_webhook w')
+                ->join('sek_account a', 'a.account_id = w.account_id', 'left')
+                ->order_by('w.webhook_id', 'DESC')->limit(200)->get()->result_array();
+            if ($this->db->table_exists('sek_webhook_delivery')) {
+                $deliveries = $this->db->select('d.delivery_id, d.webhook_id, d.event, d.status, d.attempts, d.response_code, d.created_at, d.delivered_at, w.url, a.display_name AS account_name')
+                    ->from('sek_webhook_delivery d')
+                    ->join('sek_webhook w', 'w.webhook_id = d.webhook_id', 'left')
+                    ->join('sek_account a', 'a.account_id = w.account_id', 'left')
+                    ->order_by('d.delivery_id', 'DESC')->limit(100)->get()->result_array();
+            }
+        }
+        if ($this->db->table_exists('sek_api_key')) {
+            $keys = $this->db->select('k.key_id, k.account_id, k.name, k.key_prefix, k.scopes, k.active, k.last_used_at, k.created_at, k.revoked_at, a.display_name AS account_name')
+                ->from('sek_api_key k')
+                ->join('sek_account a', 'a.account_id = k.account_id', 'left')
+                ->order_by('k.key_id', 'DESC')->limit(100)->get()->result_array();
+        }
+        $this->render_admin('admin/ops/integrations', 'sek_integrations_admin_heading', '/admin/ops/integrations', array(
+            'ops_webhooks' => $webhooks,
+            'ops_deliveries' => $deliveries,
+            'ops_api_keys' => $keys,
+            'ops_status' => (string) $this->session->flashdata('admin_ops_status'),
+        ));
+    }
+
+    public function ops_integration_redeliver($delivery_id = 0)
+    {
+        if (!$this->access('sek_integrations_admin') || !$this->require_post()) return;
+        if (!$this->db->table_exists('sek_webhook_delivery')) { redirect('/admin/ops/integrations'); return; }
+        $delivery = $this->db->where('delivery_id', (int) $delivery_id)->limit(1)
+            ->get('sek_webhook_delivery')->row_array();
+        if (!is_array($delivery)) {
+            $this->session->set_flashdata('admin_ops_status', 'not_found');
+            redirect('/admin/ops/integrations');
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->insert('sek_webhook_delivery', array(
+            'webhook_id' => (int) $delivery['webhook_id'],
+            'event' => (string) $delivery['event'],
+            'payload' => (string) $delivery['payload'],
+            'status' => 'pending',
+            'attempts' => 0,
+            'next_attempt_at' => $now,
+            'created_at' => $now,
+        ));
+        $this->session->set_flashdata('admin_ops_status', 'redelivered');
+        redirect('/admin/ops/integrations');
     }
 }

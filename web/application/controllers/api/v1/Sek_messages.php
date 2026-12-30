@@ -21,6 +21,7 @@ class Sek_messages extends Sek_api_base
             $this->send_message((int) $conversation_id);
             return;
         }
+        $this->dispatch_due_scheduled((int) $conversation_id);
         $this->list_messages((int) $conversation_id);
     }
 
@@ -123,6 +124,10 @@ class Sek_messages extends Sek_api_base
         $options = is_array($data) && isset($data['options']) && is_array($data['options'])
             ? $data['options'] : array();
         $multiple = is_array($data) && !empty($data['multiple']);
+        if (is_array($data) && (!empty($data['closed']) || (!empty($data['closes_at']) && strtotime((string) $data['closes_at']) <= time()))) {
+            $this->api_response->error('unprocessable', 'Poll sudah ditutup.', 422);
+            return;
+        }
         $body = $this->body();
         if ($body === NULL) {
             return;
@@ -165,6 +170,263 @@ class Sek_messages extends Sek_api_base
             'poll' => $payload,
         ));
         $this->api_response->ok(array('poll' => $payload));
+    }
+
+    /** POST /messages/{id}/translate — translate a text message via AI. */
+    public function translate($message_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) return;
+        $message = $this->sek_chat_model->message((int) $message_id);
+        if (!is_array($message)) {
+            $this->api_response->error('not_found', 'Pesan tidak ditemukan.', 404);
+            return;
+        }
+        if ($this->conversation_membership((int) $message['conversation_id']) === NULL) return;
+        if (!empty($message['deleted_at']) || (string) $message['type'] !== 'text') {
+            $this->api_response->error('unprocessable', 'Hanya pesan teks yang dapat diterjemahkan.', 422);
+            return;
+        }
+        $body_text = (string) ($message['body'] ?? '');
+        if (strpos($body_text, 'e2ee:v1:') === 0) {
+            $this->api_response->error('unprocessable', 'Pesan terenkripsi tidak dapat diterjemahkan server.', 422);
+            return;
+        }
+        $body = $this->body();
+        $lang = is_array($body) && isset($body['lang']) ? preg_replace('/[^A-Za-z-]/', '', (string) $body['lang']) : 'en';
+        if ($lang === '') $lang = 'en';
+        $this->load->model('sek_ai_model');
+        $result = $this->sek_ai_model->translate_text($body_text, $lang);
+        if (!is_array($result) || ($result['status'] ?? '') !== 'ok') {
+            $this->api_response->error('unprocessable', 'Terjemahan tidak tersedia saat ini.', 422);
+            return;
+        }
+        $this->api_response->ok(array(
+            'message_id' => (int) $message_id,
+            'lang' => $lang,
+            'translation' => (string) $result['translation'],
+        ));
+    }
+
+    /** POST /conversations/{id}/messages/schedule — schedule a text message. */
+    public function schedule($conversation_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) return;
+        if ($this->conversation_membership((int) $conversation_id) === NULL) return;
+        $body = $this->body();
+        if ($body === NULL) return;
+        $text = isset($body['body']) ? trim((string) $body['body']) : '';
+        if ($text === '' || mb_strlen($text) > 4000) {
+            $this->api_response->error('validation_error', 'Isi pesan 1–4000 karakter.', 422);
+            return;
+        }
+        $send_at_raw = isset($body['send_at']) ? trim((string) $body['send_at']) : '';
+        $ts = $send_at_raw !== '' ? strtotime($send_at_raw) : FALSE;
+        if ($ts === FALSE || $ts <= time()) {
+            $this->api_response->error('validation_error', 'Waktu kirim harus di masa depan.', 422);
+            return;
+        }
+        if ($ts > time() + 30 * 86400) {
+            $this->api_response->error('validation_error', 'Jadwal maksimal 30 hari ke depan.', 422);
+            return;
+        }
+        $reply_to = NULL;
+        if (!empty($body['reply_to_message_id'])) {
+            $reply = $this->sek_chat_model->message((int) $body['reply_to_message_id']);
+            if (!is_array($reply) || (int) $reply['conversation_id'] !== (int) $conversation_id) {
+                $this->api_response->error('validation_error', 'reply_to_message_id tidak valid.', 422);
+                return;
+            }
+            $reply_to = (int) $reply['message_id'];
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->insert('sek_scheduled_message', array(
+            'conversation_id' => (int) $conversation_id,
+            'sender_user_id' => (int) $this->api_auth->user_id(),
+            'sender_account_id' => $this->sender_account_id(),
+            'body' => $text,
+            'reply_to_message_id' => $reply_to,
+            'send_at' => gmdate('Y-m-d H:i:s', $ts),
+            'status' => 'pending',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ));
+        $id = (int) $this->db->insert_id();
+        $row = $this->db->where('scheduled_id', $id)->get('sek_scheduled_message')->row_array();
+        $this->api_response->json(array('scheduled' => $this->scheduled_payload($row)), 201);
+    }
+
+    /** GET /messages/scheduled?conversation_id= — pending scheduled messages. */
+    public function scheduled()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) return;
+        $this->db->where('sender_user_id', (int) $this->api_auth->user_id())
+            ->where('status', 'pending');
+        $conv = (int) $this->input->get('conversation_id', TRUE);
+        if ($conv > 0) $this->db->where('conversation_id', $conv);
+        $rows = $this->db->order_by('send_at', 'ASC')->limit(100)
+            ->get('sek_scheduled_message')->result_array();
+        $data = array();
+        foreach ($rows as $row) $data[] = $this->scheduled_payload($row);
+        $this->api_response->ok(array('data' => $data));
+    }
+
+    /** POST/DELETE /messages/scheduled/{id} — cancel a pending scheduled message. */
+    public function cancel_scheduled($scheduled_id = 0)
+    {
+        if (!$this->require_method(array('DELETE', 'POST')) || !$this->require_auth()) return;
+        $row = $this->db->where('scheduled_id', (int) $scheduled_id)->limit(1)
+            ->get('sek_scheduled_message')->row_array();
+        if (!is_array($row) || (int) $row['sender_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('not_found', 'Pesan terjadwal tidak ditemukan.', 404);
+            return;
+        }
+        if ((string) $row['status'] !== 'pending') {
+            $this->api_response->error('unprocessable', 'Pesan sudah diproses.', 422);
+            return;
+        }
+        $this->db->where('scheduled_id', (int) $scheduled_id)->update('sek_scheduled_message', array(
+            'status' => 'cancelled',
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        $this->api_response->ok(array('status' => 'cancelled'));
+    }
+
+    private function dispatch_due_scheduled($conversation_id)
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $rows = $this->db->where('conversation_id', (int) $conversation_id)
+            ->where('status', 'pending')->where('send_at <=', $now)
+            ->order_by('scheduled_id', 'ASC')->limit(20)
+            ->get('sek_scheduled_message')->result_array();
+        if (!$rows) return;
+        $this->load->library('sek_realtime');
+        foreach ($rows as $row) {
+            $this->db->where('scheduled_id', (int) $row['scheduled_id'])
+                ->where('status', 'pending')->update('sek_scheduled_message', array('status' => 'sending'));
+            if ($this->db->affected_rows() < 1) continue;
+            $payload = array('type' => 'text', 'body' => (string) $row['body']);
+            if (!empty($row['reply_to_message_id'])) $payload['reply_to_message_id'] = (int) $row['reply_to_message_id'];
+            $message_id = $this->sek_chat_model->create_message(
+                (int) $row['conversation_id'],
+                (int) $row['sender_user_id'],
+                $row['sender_account_id'] !== NULL ? (int) $row['sender_account_id'] : NULL,
+                $payload
+            );
+            if ($message_id === NULL) continue;
+            $this->db->where('scheduled_id', (int) $row['scheduled_id'])->update('sek_scheduled_message', array(
+                'status' => 'sent',
+                'message_id' => $message_id,
+                'updated_at' => gmdate('Y-m-d H:i:s'),
+            ));
+            $message = $this->sek_chat_model->message($message_id);
+            if (is_array($message)) {
+                $out = $this->message_payload($message, array(), (int) $row['sender_user_id']);
+                $this->sek_realtime->publish((int) $row['conversation_id'], 'message.created', $out);
+            }
+        }
+    }
+
+    private function scheduled_payload($row)
+    {
+        return array(
+            'scheduled_id' => (int) $row['scheduled_id'],
+            'conversation_id' => (int) $row['conversation_id'],
+            'body' => (string) $row['body'],
+            'send_at' => $this->utc($row['send_at']),
+            'status' => (string) $row['status'],
+            'created_at' => $this->utc($row['created_at']),
+        );
+    }
+
+    /** GET /messages/search?q= — global message search for the current user. */
+    public function search()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $query = trim((string) $this->input->get('q', TRUE));
+        if (mb_strlen($query) < 2) {
+            $this->api_response->ok(array('data' => array()));
+            return;
+        }
+        $rows = $this->sek_chat_model->search_messages(
+            (int) $this->api_auth->user_id(),
+            mb_substr($query, 0, 100),
+            80
+        );
+        $data = array();
+        foreach ($rows as $row) {
+            $payload = $this->message_payload($row, array(), $this->api_auth->user_id());
+            $data[] = $payload;
+        }
+        $this->api_response->ok(array('data' => $data));
+    }
+
+    /** POST /messages/{id}/remove-media — remove the attachment only. */
+    public function remove_media($message_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $message = $this->sek_chat_model->message((int) $message_id);
+        if (!is_array($message)) {
+            $this->api_response->error('not_found', 'Pesan tidak ditemukan.', 404);
+            return;
+        }
+        if ($this->conversation_membership((int) $message['conversation_id']) === NULL) {
+            return;
+        }
+        if ((int) $message['sender_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya pengirim yang dapat menghapus media.', 403);
+            return;
+        }
+        if (!in_array((string) $message['type'], array('image', 'file', 'audio'), TRUE)
+            || !empty($message['deleted_at'])) {
+            $this->api_response->error('unprocessable', 'Pesan ini tidak memiliki media.', 422);
+            return;
+        }
+        $this->sek_chat_model->clear_message_media((int) $message_id);
+        $fresh = $this->sek_chat_model->message((int) $message_id);
+        $payload = $this->message_payload($fresh, array(), $this->api_auth->user_id());
+        $this->sek_realtime->publish((int) $message['conversation_id'], 'message.updated', $payload);
+        $this->api_response->ok(array('message' => $payload));
+    }
+
+    /** POST /messages/{id}/poll/close — creator closes a poll. */
+    public function poll_close($message_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $message = $this->sek_chat_model->message((int) $message_id);
+        if (!is_array($message) || (string) $message['type'] !== 'poll'
+            || !empty($message['deleted_at'])) {
+            $this->api_response->error('not_found', 'Poll tidak ditemukan.', 404);
+            return;
+        }
+        if ($this->conversation_membership((int) $message['conversation_id']) === NULL) {
+            return;
+        }
+        if ((int) $message['sender_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya pembuat poll yang dapat menutupnya.', 403);
+            return;
+        }
+        $data = json_decode((string) $message['body'], TRUE);
+        if (!is_array($data)) {
+            $this->api_response->error('unprocessable', 'Poll tidak valid.', 422);
+            return;
+        }
+        $data['closed'] = TRUE;
+        $this->sek_chat_model->update_message((int) $message_id, json_encode($data, JSON_UNESCAPED_UNICODE));
+        $fresh = $this->sek_chat_model->message((int) $message_id);
+        $poll = $this->poll_payload($fresh, (int) $this->api_auth->user_id());
+        $this->sek_realtime->publish((int) $message['conversation_id'], 'message.poll', array(
+            'message_id' => (int) $message_id,
+            'conversation_id' => (int) $message['conversation_id'],
+            'user_id' => (int) $this->api_auth->user_id(),
+            'poll' => $poll,
+        ));
+        $this->api_response->ok(array('poll' => $poll));
     }
 
     private function list_messages($conversation_id)
@@ -286,10 +548,19 @@ class Sek_messages extends Sek_api_base
                     'Poll butuh pertanyaan (maks 200) dan 2–10 opsi.', 422);
                 return;
             }
+            $closes_at = NULL;
+            if (!empty($body['closes_at'])) {
+                $ts = strtotime((string) $body['closes_at']);
+                if ($ts !== FALSE && $ts > time()) {
+                    $closes_at = gmdate('Y-m-d H:i:s', $ts);
+                }
+            }
             $payload['body'] = json_encode(array(
                 'question' => $question,
                 'options' => array_values($options),
                 'multiple' => !empty($body['multiple']),
+                'anonymous' => !empty($body['anonymous']),
+                'closes_at' => $closes_at,
             ), JSON_UNESCAPED_UNICODE);
         }
 
@@ -316,6 +587,9 @@ class Sek_messages extends Sek_api_base
         $message = $this->sek_chat_model->message($message_id);
         $payload_out = $this->message_payload($message, array(), $this->api_auth->user_id());
         $this->sek_realtime->publish($conversation_id, 'message.created', $payload_out);
+        if ($type === 'text') {
+            $this->maybe_auto_reply($conversation_id, (string) ($payload['body'] ?? ''), $sender_account_id);
+        }
 
         // A direct chat the other side deleted must come back with this
         // message (groups keep their leave semantics).
@@ -349,8 +623,9 @@ class Sek_messages extends Sek_api_base
             $recipients[] = (int) $member['user_id'];
         }
         if ($recipients) {
+            $is_e2ee = $type === 'text' && strpos((string) $payload['body'], 'e2ee:v1:') === 0;
             $preview = $type === 'text'
-                ? mb_substr((string) $payload['body'], 0, 160)
+                ? ($is_e2ee ? 'Pesan terenkripsi' : mb_substr((string) $payload['body'], 0, 160))
                 : ($type === 'image' ? 'Mengirim gambar'
                     : ($type === 'audio' ? 'Mengirim audio'
                     : ($type === 'location' ? 'Membagikan lokasi'
@@ -371,6 +646,54 @@ class Sek_messages extends Sek_api_base
             );
         }
         $this->api_response->json(array('message' => $payload_out), 201);
+    }
+
+    /** Reply automatically when a direct chat message hits a business keyword. */
+    private function maybe_auto_reply($conversation_id, $text, $sender_account_id)
+    {
+        $text = trim((string) $text);
+        if ($text === '' || strpos($text, 'e2ee:v1:') === 0) return;
+        try {
+            if (!$this->db->table_exists('sek_auto_reply')) return;
+            $conv = $this->sek_chat_model->find((int) $conversation_id);
+            if (!is_array($conv) || (string) ($conv['type'] ?? '') !== 'direct') return;
+            $a = (int) ($conv['direct_account_a_id'] ?? 0);
+            $b = (int) ($conv['direct_account_b_id'] ?? 0);
+            $sender = (int) $sender_account_id;
+            $other = $sender === $a ? $b : ($sender === $b ? $a : 0);
+            if ($other <= 0 || $other === $sender) return;
+            $account = $this->sek_account_model->find($other);
+            if (!is_array($account) || (string) $account['type_code'] === 'personal') return;
+            $rules = $this->db->where('account_id', $other)->where('active', 1)
+                ->order_by('reply_id', 'ASC')->get('sek_auto_reply')->result_array();
+            if (!$rules) return;
+            $lower = mb_strtolower($text);
+            $matched = NULL;
+            foreach ($rules as $rule) {
+                $keyword = mb_strtolower(trim((string) $rule['keyword']));
+                if ($keyword === '') continue;
+                if ((int) $rule['exact_match'] === 1) {
+                    if ($lower === $keyword) { $matched = $rule; break; }
+                } elseif (mb_strpos($lower, $keyword) !== FALSE) {
+                    $matched = $rule; break;
+                }
+            }
+            if ($matched === NULL) return;
+            $owner_user_id = (int) $account['user_id'];
+            if ($owner_user_id === (int) $this->api_auth->user_id()) return;
+            $message_id = $this->sek_chat_model->create_message(
+                (int) $conversation_id,
+                $owner_user_id,
+                $other,
+                array('type' => 'text', 'body' => (string) $matched['reply_text'])
+            );
+            if ($message_id === NULL) return;
+            $reply = $this->sek_chat_model->message($message_id);
+            $payload = $this->message_payload($reply, array(), $owner_user_id);
+            $payload['auto_reply'] = TRUE;
+            $this->sek_realtime->publish((int) $conversation_id, 'message.created', $payload);
+        } catch (Exception $e) {
+        }
     }
 
     private function edit_message($message)

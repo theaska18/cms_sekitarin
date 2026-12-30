@@ -37,8 +37,8 @@ class Sek_auth extends Sek_api_base
         if ($device_uuid === '' || strlen($device_uuid) > 64) {
             $errors['device.device_uuid'] = 'device_uuid wajib diisi (maks 64 karakter).';
         }
-        if (!in_array($platform, array('ios', 'android'), TRUE)) {
-            $errors['device.platform'] = 'platform harus ios atau android.';
+        if (!in_array($platform, array('ios', 'android', 'web', 'macos', 'windows', 'linux'), TRUE)) {
+            $errors['device.platform'] = 'platform harus ios, android, web, macos, windows, atau linux.';
         }
         if ($errors) {
             $this->api_response->error('validation_error', 'Data registrasi tidak valid.', 422, $errors);
@@ -74,6 +74,24 @@ class Sek_auth extends Sek_api_base
             return;
         }
 
+        $ref_code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($body['referral_code'] ?? '')));
+        if ($ref_code !== '') {
+            $referrer = $this->db->where('referral_code', $ref_code)->limit(1)->get('sek_user')->row_array();
+            if (is_array($referrer) && (int) $referrer['user_id'] !== (int) $created['user_id']) {
+                $this->db->where('user_id', (int) $created['user_id'])->update('sek_user', array(
+                    'referred_by_user_id' => (int) $referrer['user_id'],
+                ));
+                $this->db->insert('sek_referral', array(
+                    'referrer_user_id' => (int) $referrer['user_id'],
+                    'referred_user_id' => (int) $created['user_id'],
+                    'code' => $ref_code,
+                    'status' => 'pending',
+                    'reward_amount' => 0,
+                    'currency' => 'IDR',
+                    'created_at' => gmdate('Y-m-d H:i:s'),
+                ));
+            }
+        }
         $verify_token = $this->sek_user_model->create_token($created['user_id'], 'verify_email', 86400);
         $this->sek_mailer->send_token($email, 'verify_email', $verify_token, 86400);
 
@@ -116,8 +134,8 @@ class Sek_auth extends Sek_api_base
         if ($device_uuid === '' || strlen($device_uuid) > 64) {
             $errors['device.device_uuid'] = 'device_uuid wajib diisi (maks 64 karakter).';
         }
-        if (!in_array($platform, array('ios', 'android'), TRUE)) {
-            $errors['device.platform'] = 'platform harus ios atau android.';
+        if (!in_array($platform, array('ios', 'android', 'web', 'macos', 'windows', 'linux'), TRUE)) {
+            $errors['device.platform'] = 'platform harus ios, android, web, macos, windows, atau linux.';
         }
         if ($errors) {
             $this->api_response->error('validation_error', 'Data login tidak valid.', 422, $errors);
@@ -138,6 +156,37 @@ class Sek_auth extends Sek_api_base
         if ((string) $user['status'] !== 'active') {
             $this->api_response->error('forbidden', 'Akun tidak aktif.', 403);
             return;
+        }
+        if (!empty($user['totp_enabled']) && trim((string) ($user['totp_secret'] ?? '')) !== '') {
+            $totp = isset($body['totp']) ? trim((string) $body['totp']) : '';
+            if ($totp === '') {
+                $this->api_response->error('totp_required', 'Masukkan kode autentikator 2FA.', 401);
+                return;
+            }
+            require_once APPPATH . 'libraries/Totp.php';
+            $totp_ok = Totp::verify((string) $user['totp_secret'], $totp);
+            if (!$totp_ok && preg_match('/^[A-Za-z0-9]{6,12}$/', $totp)) {
+                $codes = json_decode((string) ($user['totp_backup_codes'] ?? '[]'), TRUE);
+                $codes = is_array($codes) ? $codes : array();
+                $remain = array();
+                $used = FALSE;
+                foreach ($codes as $hash) {
+                    if (!$used && password_verify(strtoupper($totp), $hash)) {
+                        $used = TRUE;
+                        continue;
+                    }
+                    $remain[] = $hash;
+                }
+                if ($used) {
+                    $this->db->where('user_id', (int) $user['user_id'])
+                        ->update('sek_user', array('totp_backup_codes' => json_encode($remain)));
+                    $totp_ok = TRUE;
+                }
+            }
+            if (!$totp_ok) {
+                $this->api_response->error('totp_invalid', 'Kode autentikator/backup salah.', 401);
+                return;
+            }
         }
 
         $this->sek_user_model->touch_login((int) $user['user_id']);
@@ -245,6 +294,208 @@ class Sek_auth extends Sek_api_base
      * Keeps the stored notification language in sync with the app language
      * sent through Accept-Language.
      */
+    /** Create a short-lived QR login session for the web client. */
+    public function qr_start()
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $ip = (string) $this->input->ip_address();
+        if (!$this->api_auth->rate_limit('qr_start|' . $ip, 30, 900, 60)) {
+            $this->api_response->error('rate_limited', 'Terlalu banyak permintaan QR. Coba lagi nanti.', 429);
+            return;
+        }
+        $device = isset($body['device']) && is_array($body['device']) ? $body['device'] : array();
+        $device_uuid = isset($device['device_uuid']) ? trim((string) $device['device_uuid']) : '';
+        if ($device_uuid === '' || strlen($device_uuid) > 64) {
+            $device_uuid = 'web-' . bin2hex(random_bytes(12));
+        }
+        $app_version = isset($device['app_version']) ? substr((string) $device['app_version'], 0, 32) : NULL;
+        $platform = isset($device['platform']) ? strtolower(trim((string) $device['platform'])) : 'web';
+        if (!in_array($platform, array('web', 'macos', 'windows', 'linux'), TRUE)) {
+            $platform = 'web';
+        }
+        $qr_id = bin2hex(random_bytes(16));
+        $claim = bin2hex(random_bytes(32));
+        $approve = bin2hex(random_bytes(32));
+        $now = gmdate('Y-m-d H:i:s');
+        $expires = gmdate('Y-m-d H:i:s', time() + 120);
+        $this->db->where('expires_at <', gmdate('Y-m-d H:i:s', time() - 86400))->delete('sek_qr_login');
+        $this->db->insert('sek_qr_login', array(
+            'qr_id' => $qr_id,
+            'claim_hash' => hash('sha256', $claim),
+            'approve_hash' => hash('sha256', $approve),
+            'status' => 'pending',
+            'device_uuid' => $device_uuid,
+            'platform' => $platform,
+            'app_version' => $app_version,
+            'user_agent' => substr((string) $this->input->user_agent(), 0, 255),
+            'ip_address' => substr($ip, 0, 64),
+            'created_at' => $now,
+            'expires_at' => $expires,
+        ));
+        $this->api_response->ok(array(
+            'qr_id' => $qr_id,
+            'claim_token' => $claim,
+            'qr_data' => 'byderr://qr-login?id=' . $qr_id . '&token=' . $approve,
+            'expires_in' => 120,
+            'expires_at' => $this->utc($expires),
+        ));
+    }
+
+    /** Web polls this endpoint until the phone approves; tokens are issued once. */
+    public function qr_poll()
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $qr_id = isset($body['qr_id']) ? trim((string) $body['qr_id']) : '';
+        $claim = isset($body['claim_token']) ? trim((string) $body['claim_token']) : '';
+        if ($qr_id === '' || $claim === '') {
+            $this->api_response->error('validation_error', 'qr_id dan claim_token wajib diisi.', 422);
+            return;
+        }
+        $row = $this->db->where('qr_id', $qr_id)->limit(1)->get('sek_qr_login')->row_array();
+        if (!is_array($row) || !hash_equals((string) $row['claim_hash'], hash('sha256', $claim))) {
+            $this->api_response->error('not_found', 'Sesi QR tidak ditemukan.', 404);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $status = (string) $row['status'];
+        if ($status === 'pending' && (string) $row['expires_at'] < $now) {
+            $this->db->where('qr_id', $qr_id)->update('sek_qr_login', array('status' => 'expired'));
+            $status = 'expired';
+        }
+        if ($status !== 'approved') {
+            $this->api_response->ok(array('status' => $status, 'expires_at' => $this->utc($row['expires_at'])));
+            return;
+        }
+        if (!empty($row['consumed_at'])) {
+            $this->api_response->error('conflict', 'Sesi QR sudah dipakai.', 409);
+            return;
+        }
+        $user_id = (int) $row['user_id'];
+        $user = $this->sek_user_model->find($user_id);
+        if (!is_array($user) || (string) $user['status'] !== 'active') {
+            $this->api_response->error('forbidden', 'Akun tidak aktif.', 403);
+            return;
+        }
+        $claimed = $this->db->where('qr_id', $qr_id)
+            ->where('consumed_at IS NULL', NULL, FALSE)
+            ->update('sek_qr_login', array('status' => 'consumed', 'consumed_at' => $now));
+        if (!$claimed) {
+            $this->api_response->error('conflict', 'Sesi QR sudah dipakai.', 409);
+            return;
+        }
+        $tokens = $this->api_auth->issue_tokens(
+            $user_id,
+            (string) $row['device_uuid'],
+            (string) $row['platform'],
+            $row['app_version'] !== NULL ? (string) $row['app_version'] : NULL,
+            NULL,
+            $row['active_account_id'] !== NULL ? (int) $row['active_account_id'] : NULL
+        );
+        $this->sek_user_model->touch_login($user_id);
+        $this->sync_locale($user_id);
+        $payload = $this->session_payload($user_id, $tokens);
+        $payload = $this->login_payload($payload, $tokens);
+        $payload['email_verified'] = !empty($user['email_verified_at']);
+        $payload['status'] = 'approved';
+        $this->api_response->ok($payload);
+    }
+
+    /** Phone (already signed in) approves a QR login from the web. */
+    public function qr_approve()
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $qr_id = isset($body['qr_id']) ? trim((string) $body['qr_id']) : '';
+        $token = isset($body['token']) ? trim((string) $body['token']) : '';
+        if ($qr_id === '' || $token === '') {
+            $this->api_response->error('validation_error', 'qr_id dan token wajib diisi.', 422);
+            return;
+        }
+        $row = $this->db->where('qr_id', $qr_id)->limit(1)->get('sek_qr_login')->row_array();
+        if (!is_array($row) || !hash_equals((string) $row['approve_hash'], hash('sha256', $token))) {
+            $this->api_response->error('not_found', 'QR tidak valid.', 404);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        if ((string) $row['status'] !== 'pending' || (string) $row['expires_at'] < $now) {
+            if ((string) $row['status'] === 'pending') {
+                $this->db->where('qr_id', $qr_id)->update('sek_qr_login', array('status' => 'expired'));
+            }
+            $this->api_response->error('conflict', 'QR sudah kedaluwarsa atau dipakai.', 409);
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $account_id = NULL;
+        if (isset($body['account_id']) && is_numeric($body['account_id'])) {
+            $candidate = (int) $body['account_id'];
+            if ($this->sek_account_model->member_role($candidate, $user_id) !== NULL) {
+                $account_id = $candidate;
+            }
+        }
+        if ($account_id === NULL) {
+            $account_id = $this->active_account_id();
+        }
+        $updated = $this->db->where('qr_id', $qr_id)
+            ->where('status', 'pending')
+            ->update('sek_qr_login', array(
+                'status' => 'approved',
+                'user_id' => $user_id,
+                'active_account_id' => $account_id,
+                'approved_at' => $now,
+            ));
+        if (!$updated) {
+            $this->api_response->error('conflict', 'QR sudah diproses.', 409);
+            return;
+        }
+        $this->api_response->ok(array('status' => 'approved'));
+    }
+
+    /** Phone rejects a QR login request. */
+    public function qr_deny()
+    {
+        if (!$this->require_method('POST')) {
+            return;
+        }
+        if (!$this->require_auth()) {
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $qr_id = isset($body['qr_id']) ? trim((string) $body['qr_id']) : '';
+        $token = isset($body['token']) ? trim((string) $body['token']) : '';
+        $row = $this->db->where('qr_id', $qr_id)->limit(1)->get('sek_qr_login')->row_array();
+        if (!is_array($row) || !hash_equals((string) $row['approve_hash'], hash('sha256', $token))) {
+            $this->api_response->error('not_found', 'QR tidak valid.', 404);
+            return;
+        }
+        if ((string) $row['status'] === 'pending') {
+            $this->db->where('qr_id', $qr_id)->update('sek_qr_login', array('status' => 'denied'));
+        }
+        $this->api_response->ok(array('status' => 'denied'));
+    }
+
     private function sync_locale($user_id)
     {
         $this->load->library('sek_i18n');

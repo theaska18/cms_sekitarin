@@ -46,6 +46,61 @@ class Sek_mailer
         return $sent;
     }
 
+    /** Sends a 6-digit verification code for a sensitive account action. */
+    public function send_otp($email, $purpose, $code, $ttl_seconds)
+    {
+        $email = trim((string) $email);
+        $code = (string) $code;
+        $lang = $this->request_language();
+        $minutes = max(1, (int) round(((int) $ttl_seconds) / 60));
+        $purpose = (string) $purpose;
+        $labels_id = array(
+            'payout_account' => 'mengubah rekening pencairan',
+            'payout' => 'mengajukan pencairan saldo',
+            'delete_account' => 'menghapus akun',
+        );
+        $labels_en = array(
+            'payout_account' => 'change your payout account',
+            'payout' => 'request a payout',
+            'delete_account' => 'delete your account',
+        );
+        if ($lang === 'id') {
+            $what = isset($labels_id[$purpose]) ? $labels_id[$purpose] : 'memverifikasi tindakan keamanan';
+            $subject = 'Kode verifikasi ByDerr';
+            $intro = 'Gunakan kode di bawah untuk ' . $what . '.';
+            $outro = 'Kode berlaku ' . $minutes . ' menit. Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku pihak ByDerr.';
+            $automatic = 'Email otomatis dari ByDerr. Jika Anda tidak meminta kode ini, abaikan email ini dan ganti password.';
+        } else {
+            $what = isset($labels_en[$purpose]) ? $labels_en[$purpose] : 'verify a security action';
+            $subject = 'Your ByDerr verification code';
+            $intro = 'Use the code below to ' . $what . '.';
+            $outro = 'This code is valid for ' . $minutes . ' minutes. Never share it with anyone, even someone claiming to be from ByDerr.';
+            $automatic = 'Automatic email from ByDerr. If you did not request this code, ignore this email and change your password.';
+        }
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return FALSE;
+        }
+        $safe_code = html_escape($code);
+        $html = '<!doctype html><html lang="' . ($lang === 'id' ? 'id' : 'en') . '"><head><meta charset="utf-8">'
+            . '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' . html_escape($subject) . '</title></head>'
+            . '<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">'
+            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:28px 12px;"><tr><td align="center">'
+            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:20px;overflow:hidden;">'
+            . '<tr><td style="background:#1d4ed8;padding:22px 28px;color:#ffffff;font-size:20px;font-weight:800;">ByDerr</td></tr>'
+            . '<tr><td style="padding:30px 28px 8px;"><h1 style="margin:0 0 12px;font-size:22px;">' . html_escape($subject) . '</h1>'
+            . '<p style="margin:0;font-size:15px;line-height:1.65;color:#334155;">' . html_escape($intro) . '</p>'
+            . '<p style="margin:22px 0;font-size:34px;letter-spacing:8px;font-weight:800;color:#1d4ed8;">' . $safe_code . '</p>'
+            . '<p style="margin:0;font-size:13px;line-height:1.6;color:#64748b;">' . html_escape($outro) . '</p></td></tr>'
+            . '<tr><td style="padding:18px 28px 28px;"><p style="margin:0;font-size:11px;color:#94a3b8;">' . html_escape($automatic) . '</p></td></tr>'
+            . '</table></td></tr></table></body></html>';
+        $text = $subject . "\n\n" . $intro . "\n\n" . $code . "\n\n" . $outro;
+        $sent = $this->send_html($email, $subject, $html, $text);
+        if (!$sent) {
+            $this->log_token($email, 'otp_' . $purpose, $code, $ttl_seconds);
+        }
+        return $sent;
+    }
+
     /** Returns 'id' or 'en' from the request's Accept-Language header. */
     private function request_language()
     {

@@ -1,4 +1,4 @@
--- CMSNivo baseline database schema.
+-- ByDerr baseline database schema.
 -- Snapshot schema only; does not contain application data.
 -- Regenerate after intentional schema changes:
 --   mysqldump --no-data ... cmsdb > database/schema.sql

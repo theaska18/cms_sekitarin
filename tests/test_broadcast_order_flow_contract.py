@@ -72,7 +72,7 @@ class OrderFlowContractTests(unittest.TestCase):
         self.assertIn("$delivery_fee = isset($data['delivery_fee'])", MODEL)
         self.assertIn("'delivery_fee' => $delivery_fee,", MODEL)
         self.assertIn(
-            "'total' => round(max(0.0, $subtotal - $discount_total + $delivery_fee), 2)",
+            "'total' => round(max(0.0, $subtotal - $discount_total - $loyalty_discount + $delivery_fee), 2)",
             MODEL,
         )
 

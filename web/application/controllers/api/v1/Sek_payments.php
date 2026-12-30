@@ -99,6 +99,10 @@ class Sek_payments extends Sek_api_base
                         'payment_status' => 'failed',
                         'updated_at' => $now,
                     ));
+            } elseif (!empty($payment['event_ticket_id'])) {
+                $this->db->where('ticket_id', (int) $payment['event_ticket_id'])
+                    ->where('payment_status !=', 'paid')
+                    ->update('sek_event_ticket', array('payment_status' => 'failed'));
             } else {
                 $this->db->where('order_id', (int) ($payment['order_id'] ?? 0))
                     ->update('sek_chat_order', array(
@@ -138,6 +142,46 @@ class Sek_payments extends Sek_api_base
             }
             return;
         }
+        $event_ticket_id = (int) ($payment['event_ticket_id'] ?? 0);
+        $ticket_amount = (float) ($payment['amount'] ?? 0);
+        if ($event_ticket_id > 0) {
+            $ticket = $this->db->where('ticket_id', $event_ticket_id)->limit(1)
+                ->get('sek_event_ticket')->row_array();
+            if (is_array($ticket)) {
+                $now = gmdate('Y-m-d H:i:s');
+                $this->db->where('ticket_id', $event_ticket_id)->update('sek_event_ticket', array(
+                    'payment_status' => 'paid',
+                    'payment_channel' => (string) ($payment['channel'] ?? ''),
+                    'paid_at' => $now,
+                ));
+                $event = $this->db->where('event_id', (int) $ticket['event_id'])->limit(1)
+                    ->get('sek_event')->row_array();
+                try {
+                    $this->sek_notifier->notify_user(
+                        (int) $ticket['user_id'],
+                        'event_ticket_paid',
+                        'Pembayaran tiket berhasil',
+                        'Tiket ' . (string) $ticket['code'] . ' sudah lunas.',
+                        array('event_id' => (int) $ticket['event_id'], 'ticket_id' => $event_ticket_id)
+                    );
+                } catch (Exception $e) {
+                }
+                if (is_array($event)) {
+                    $this->dispatch_webhooks((int) $event['account_id'], 'event.ticket_paid', array(
+                        'ticket_id' => $event_ticket_id,
+                        'event_id' => (int) $ticket['event_id'],
+                        'event_title' => (string) $event['title'],
+                        'code' => (string) $ticket['code'],
+                        'quantity' => (int) $ticket['quantity'],
+                        'amount' => $ticket_amount,
+                        'currency' => (string) ($event['currency_code'] ?? 'IDR'),
+                        'channel' => (string) ($payment['channel'] ?? ''),
+                        'reference' => (string) $reference,
+                    ));
+                }
+            }
+            return;
+        }
         $job_id = (int) ($payment['job_id'] ?? 0);
         $amount = (int) ($payment['amount'] ?? 0);
         if ($job_id > 0 && $amount > 0) {
@@ -150,6 +194,14 @@ class Sek_payments extends Sek_api_base
             ));
             $this->load->model('sek_wallet_model');
             $this->sek_wallet_model->settle_broadcast_job($job_id);
+            $job = $this->db->where('job_id', $job_id)->limit(1)->get('sek_broadcast_job')->row_array();
+            if (is_array($job) && !empty($job['driver_account_id'])) {
+                $this->dispatch_webhooks((int) $job['driver_account_id'], 'payment.paid', array(
+                    'kind' => 'broadcast_job', 'job_id' => $job_id, 'code' => (string) ($job['code'] ?? ''),
+                    'amount' => (float) ($payment['amount'] ?? 0), 'channel' => (string) ($payment['channel'] ?? ''),
+                    'reference' => (string) $reference,
+                ));
+            }
             return;
         }
         $market_order_id = (int) ($payment['market_order_id'] ?? 0);
@@ -162,6 +214,15 @@ class Sek_payments extends Sek_api_base
             ));
             $this->load->model('sek_wallet_model');
             $this->sek_wallet_model->settle_market_order($market_order_id);
+            $paid_order = $this->db->where('order_id', $market_order_id)->limit(1)->get('sek_order')->row_array();
+            if (is_array($paid_order) && !empty($paid_order['provider_account_id'])) {
+                $this->dispatch_webhooks((int) $paid_order['provider_account_id'], 'payment.paid', array(
+                    'kind' => 'market_order', 'order_id' => $market_order_id,
+                    'code' => (string) ($paid_order['code'] ?? ''),
+                    'amount' => (float) ($payment['amount'] ?? 0), 'channel' => (string) ($payment['channel'] ?? ''),
+                    'reference' => (string) $reference,
+                ));
+            }
             try {
                 $morder = $this->db->where('order_id', $market_order_id)->limit(1)
                     ->get('sek_order')->row_array();
@@ -229,6 +290,15 @@ class Sek_payments extends Sek_api_base
         ));
         $this->load->model('sek_wallet_model');
         $this->sek_wallet_model->settle_chat_order($order_id);
+        $chat_order = $this->db->where('order_id', $order_id)->limit(1)->get('sek_chat_order')->row_array();
+        if (is_array($chat_order) && !empty($chat_order['driver_account_id'])) {
+            $this->dispatch_webhooks((int) $chat_order['driver_account_id'], 'payment.paid', array(
+                'kind' => 'chat_order', 'order_id' => $order_id,
+                'code' => (string) ($chat_order['code'] ?? ''),
+                'amount' => (float) ($payment['amount'] ?? 0), 'channel' => (string) ($payment['channel'] ?? ''),
+                'reference' => (string) $reference,
+            ));
+        }
         $this->sek_ledger_model->post('order_payment', $order_id, array(
             array('account' => 'escrow', 'debit' => $amount, 'credit' => 0),
             array('account' => 'seller_payable', 'debit' => 0, 'credit' => $amount),
@@ -580,6 +650,126 @@ class Sek_payments extends Sek_api_base
         $this->api_response->json(array('payment' => $this->payment_payload($payment)), 201);
     }
 
+    /** POST /payments/event-ticket/{ticket_id} — create Duitku intent for a paid event ticket. */
+    public function event_ticket($ticket_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) return;
+        $ticket = $this->db->where('ticket_id', (int) $ticket_id)->limit(1)
+            ->get('sek_event_ticket')->row_array();
+        if (!is_array($ticket)) {
+            $this->api_response->error('not_found', 'Tiket tidak ditemukan.', 404);
+            return;
+        }
+        if ((int) $ticket['user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya pemilik tiket yang dapat membayar.', 403);
+            return;
+        }
+        if ((string) $ticket['status'] !== 'registered') {
+            $this->api_response->error('unprocessable', 'Tiket tidak aktif.', 422);
+            return;
+        }
+        if ((string) ($ticket['payment_status'] ?? 'unpaid') === 'paid') {
+            $this->api_response->error('conflict', 'Tiket sudah dibayar.', 409);
+            return;
+        }
+        $event = $this->db->where('event_id', (int) $ticket['event_id'])->limit(1)
+            ->get('sek_event')->row_array();
+        if (!is_array($event) || (string) $event['status'] !== 'active') {
+            $this->api_response->error('unprocessable', 'Event tidak aktif.', 422);
+            return;
+        }
+        $amount = (int) round((float) $ticket['total']);
+        if ($amount <= 0) {
+            $this->api_response->error('unprocessable', 'Tiket gratis tidak perlu dibayar.', 422);
+            return;
+        }
+        $merchant_code = (string) ($this->duitku['duitku_merchant_code'] ?? '');
+        $api_key = (string) ($this->duitku['duitku_api_key'] ?? '');
+        if ($merchant_code === '' || $api_key === '') {
+            $this->api_response->error('not_configured', 'Duitku merchant code/API key belum diatur.', 503);
+            return;
+        }
+        $body = $this->body();
+        $channel = is_array($body) && !empty($body['channel']) ? strtoupper(trim((string) $body['channel'])) : 'DA';
+        if (!preg_match('/^[A-Z0-9]{2}$/', $channel)) $channel = 'DA';
+        $existing = $this->sek_payment_model->for_event_ticket((int) $ticket_id);
+        if (is_array($existing) && (string) $existing['status'] === 'pending') {
+            if ($this->payment_expired($existing)) {
+                $this->sek_payment_model->set_status((int) $existing['payment_id'], 'expired');
+            } elseif (strtoupper((string) $existing['channel']) === $channel
+                && $this->payment_has_details($existing)) {
+                $this->api_response->ok(array('payment' => $this->payment_payload($existing)));
+                return;
+            } else {
+                $this->sek_payment_model->set_status((int) $existing['payment_id'], 'cancelled');
+            }
+        }
+        $user = $this->sek_user_model->find((int) $this->api_auth->user_id());
+        $email = is_array($user) && !empty($user['email']) ? (string) $user['email'] : '';
+        $merchant_order_id = 'EVT' . (int) $ticket_id . gmdate('ymdHis') . substr(bin2hex(random_bytes(2)), 0, 4);
+        $signature = hash_hmac('sha256',
+            $merchant_code . $merchant_order_id . $amount . $email . $channel, $api_key);
+        $payload = array(
+            'merchantCode' => $merchant_code,
+            'paymentAmount' => $amount,
+            'paymentMethod' => $channel,
+            'merchantOrderId' => $merchant_order_id,
+            'productDetails' => 'Tiket Event ' . (string) $event['title'],
+            'email' => $email,
+            'customerVaName' => mb_substr((string) ($user['display_name'] ?? 'Sekitarin'), 0, 20),
+            'callbackUrl' => (string) $this->duitku['duitku_callback_url'],
+            'returnUrl' => (string) $this->duitku['duitku_return_url'],
+            'expiryPeriod' => 60,
+            'signature' => $signature,
+            'signatureVersion' => '2',
+        );
+        $response = $this->http_json((string) $this->duitku['duitku_inquiry_url'], $payload, 10);
+        if (!is_array($response) || (string) ($response['statusCode'] ?? '') !== '00') {
+            $message = is_array($response)
+                ? (string) ($response['statusMessage'] ?? ($response['Message'] ?? '')) : '';
+            if ($message === '') {
+                $message = 'Metode pembayaran ' . $channel . ' tidak tersedia saat ini. Silakan pilih metode lain.';
+            }
+            $this->api_response->error('gateway_error', $message, 502);
+            return;
+        }
+        $payment_id = $this->sek_payment_model->create(array(
+            'order_id' => NULL,
+            'job_id' => NULL,
+            'market_order_id' => NULL,
+            'event_ticket_id' => (int) $ticket_id,
+            'merchant_order_id' => $merchant_order_id,
+            'channel' => $channel,
+            'amount' => $amount,
+            'status' => 'pending',
+            'provider_reference' => isset($response['reference']) ? (string) $response['reference'] : NULL,
+            'payment_url' => isset($response['paymentUrl']) ? (string) $response['paymentUrl'] : NULL,
+            'va_number' => isset($response['vaNumber']) ? (string) $response['vaNumber'] : NULL,
+            'qr_string' => isset($response['qrString']) ? (string) $response['qrString'] : NULL,
+            'expires_at' => gmdate('Y-m-d H:i:s', time() + 3600),
+        ));
+        $payment = $this->sek_payment_model->find($payment_id);
+        $this->api_response->json(array('payment' => $this->payment_payload($payment)), 201);
+    }
+
+    /** GET /payments/for-event-ticket/{ticket_id} — latest active ticket payment. */
+    public function for_event_ticket($ticket_id = 0)
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) return;
+        $ticket = $this->db->where('ticket_id', (int) $ticket_id)->limit(1)
+            ->get('sek_event_ticket')->row_array();
+        if (!is_array($ticket)) {
+            $this->api_response->error('not_found', 'Tiket tidak ditemukan.', 404);
+            return;
+        }
+        if ((int) $ticket['user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Tidak berhak melihat pembayaran ini.', 403);
+            return;
+        }
+        $payment = $this->sek_payment_model->for_event_ticket((int) $ticket_id);
+        $this->api_response->ok(array('payment' => $this->active_payment_payload($payment)));
+    }
+
     /** GET /payments/for-wallet-debt — latest active debt payment for current user. */
     public function for_wallet_debt()
     {
@@ -778,6 +968,12 @@ class Sek_payments extends Sek_api_base
     private function owns_payment(array $payment)
     {
         $user_id = (int) $this->api_auth->user_id();
+        $event_ticket_id = (int) ($payment['event_ticket_id'] ?? 0);
+        if ($event_ticket_id > 0) {
+            $ticket = $this->db->where('ticket_id', $event_ticket_id)->limit(1)
+                ->get('sek_event_ticket')->row_array();
+            return is_array($ticket) && (int) $ticket['user_id'] === $user_id;
+        }
         $job_id = (int) ($payment['job_id'] ?? 0);
         if ($job_id > 0) {
             $job = $this->db->where('job_id', $job_id)->limit(1)
@@ -847,7 +1043,15 @@ class Sek_payments extends Sek_api_base
         $wallet_user_id = (int) ($payment['wallet_user_id'] ?? 0);
         $job_id = (int) ($payment['job_id'] ?? 0);
         $market_order_id = (int) ($payment['market_order_id'] ?? 0);
-        if ($wallet_user_id > 0) {
+        $event_ticket_id = (int) ($payment['event_ticket_id'] ?? 0);
+        if ($event_ticket_id > 0) {
+            $ticket = $this->db->where('ticket_id', $event_ticket_id)->limit(1)
+                ->get('sek_event_ticket')->row_array();
+            if (!is_array($ticket) || (int) $ticket['user_id'] !== (int) $this->api_auth->user_id()) {
+                $this->api_response->error('forbidden', 'Tidak berhak melihat pembayaran ini.', 403);
+                return;
+            }
+        } elseif ($wallet_user_id > 0) {
             if ($wallet_user_id !== (int) $this->api_auth->user_id()) {
                 $this->api_response->error('forbidden', 'Tidak berhak melihat pembayaran ini.', 403);
                 return;
@@ -1164,6 +1368,8 @@ class Sek_payments extends Sek_api_base
             'job_id' => isset($payment['job_id']) && $payment['job_id'] !== NULL ? (int) $payment['job_id'] : NULL,
             'market_order_id' => isset($payment['market_order_id']) && $payment['market_order_id'] !== NULL
                 ? (int) $payment['market_order_id'] : NULL,
+            'event_ticket_id' => isset($payment['event_ticket_id']) && $payment['event_ticket_id'] !== NULL
+                ? (int) $payment['event_ticket_id'] : NULL,
             'provider' => (string) $payment['provider'],
             'channel' => $payment['channel'] !== NULL ? (string) $payment['channel'] : NULL,
             'amount' => (float) $payment['amount'],

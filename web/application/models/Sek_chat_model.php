@@ -630,6 +630,44 @@ class Sek_chat_model extends CI_Model
         return $this->decrypt_message_row($row);
     }
 
+    public function clear_message_media($message_id)
+    {
+        return $this->db->where('message_id', (int) $message_id)
+            ->update('sek_message', array(
+                'type' => 'text',
+                'media_id' => NULL,
+                'body' => $this->encrypt_body('[media dihapus]'),
+                'edited_at' => gmdate('Y-m-d H:i:s'),
+            ));
+    }
+
+    /** Search message bodies across all conversations of a user. */
+    public function search_messages($user_id, $query, $limit = 80)
+    {
+        $q = mb_strtolower(trim((string) $query));
+        if ($q === '') return array();
+        $rows = $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name')
+            ->from('sek_message m')
+            ->join('sek_conversation_member cm', 'cm.conversation_id = m.conversation_id', 'inner')
+            ->join('sek_user su', 'su.user_id = m.sender_user_id', 'left')
+            ->join('sek_account sa', 'sa.account_id = m.sender_account_id', 'left')
+            ->where('cm.user_id', (int) $user_id)
+            ->where('cm.left_at IS NULL', NULL, FALSE)
+            ->where('m.deleted_at IS NULL', NULL, FALSE)
+            ->where_in('m.type', array('text', 'image', 'file', 'audio', 'location', 'poll'))
+            ->order_by('m.message_id', 'DESC')
+            ->limit(600)
+            ->get()->result_array();
+        $out = array();
+        foreach ($this->decrypt_message_rows($rows) as $row) {
+            $body = (string) ($row['body'] ?? '');
+            if (mb_strpos(mb_strtolower($body), $q) === FALSE) continue;
+            $out[] = $row;
+            if (count($out) >= $limit) break;
+        }
+        return $out;
+    }
+
     public function update_message($message_id, $body)
     {
         return $this->db->where('message_id', (int) $message_id)

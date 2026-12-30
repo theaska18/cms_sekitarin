@@ -43,31 +43,50 @@ class Auth extends CI_Controller
         }
 
         $error = NULL;
+        $two_factor = $this->admin_identity->has_pending_two_factor();
+        $two_factor_label = $locale === 'indonesian' || $locale === 'arabic' || $locale === 'japanese'
+            || $locale === 'korean' || $locale === 'chinese' ? null : null;
         if ($this->input->method(TRUE) === 'POST') {
-            $username = $this->input->post('username', TRUE);
-            $password = $this->input->post('password', FALSE);
-            $username = is_string($username) ? trim($username) : '';
-            $valid_username = $username !== ''
-                && strlen($username) <= 254
-                && preg_match('/\A[\p{L}\p{N}._@+\-]+\z/u', $username);
-            $valid_password = is_string($password)
-                && $password !== ''
-                && strlen($password) <= 4096
-                && strpos($password, "\0") === FALSE;
-
-            if ($valid_username && $valid_password
-                && $this->admin_identity->authenticate($username, $password) !== FALSE) {
-                $this->redirect_local('/admin');
-                return;
+            if ($two_factor) {
+                $totp = trim((string) $this->input->post('totp', TRUE));
+                if ($this->admin_identity->complete_two_factor($totp) !== FALSE) {
+                    $this->redirect_local('/admin');
+                    return;
+                }
+                $this->output->set_status_header(401);
+                $error = 'Invalid verification or backup code. / Kode verifikasi atau backup salah.';
+            } else {
+                $username = $this->input->post('username', TRUE);
+                $password = $this->input->post('password', FALSE);
+                $username = is_string($username) ? trim($username) : '';
+                $valid_username = $username !== ''
+                    && strlen($username) <= 254
+                    && preg_match('/\A[\p{L}\p{N}._@+\-]+\z/u', $username);
+                $valid_password = is_string($password)
+                    && $password !== ''
+                    && strlen($password) <= 4096
+                    && strpos($password, "\0") === FALSE;
+                $result = ($valid_username && $valid_password)
+                    ? $this->admin_identity->authenticate($username, $password) : FALSE;
+                if ($result === '2fa_required') {
+                    $two_factor = TRUE;
+                } elseif ($result !== FALSE) {
+                    $this->redirect_local('/admin');
+                    return;
+                } else {
+                    $this->output->set_status_header(401);
+                    $error = $labels['auth_invalid'];
+                }
             }
-
-            $this->output->set_status_header(401);
-            $error = $labels['auth_invalid'];
         }
+        $labels['auth_two_factor'] = 'Two-factor verification';
+        $labels['auth_two_factor_intro'] = 'Enter the 6-digit authenticator code or an 8-character backup code.';
+        $labels['auth_totp_label'] = 'Authenticator or backup code';
+        $labels['auth_totp_submit'] = 'Verify';
 
         $this->load->library('property_store');
         $this->load->view('auth/login', array(
-            'web_name' => $this->property_store->web_name('CMSNivo'),
+            'web_name' => $this->property_store->web_name('ByDerr'),
             'labels' => $labels,
             'error_message' => $error,
             'locale' => $locale,
@@ -75,6 +94,7 @@ class Auth extends CI_Controller
             'text_direction' => $this->admin_languages[$locale]['direction'],
             'csrf_token_name' => $this->security->get_csrf_token_name(),
             'csrf_hash' => $this->security->get_csrf_hash(),
+            'two_factor' => $two_factor,
         ));
     }
 
@@ -111,7 +131,7 @@ class Auth extends CI_Controller
         $requested_locale = $this->input->get('lang', TRUE);
         if (is_string($requested_locale) && isset($this->admin_languages[$requested_locale])) {
             $this->input->set_cookie(
-                'cmsnivo_admin_locale',
+                'byderr_admin_locale',
                 $requested_locale,
                 31536000,
                 '',
@@ -124,7 +144,7 @@ class Auth extends CI_Controller
             return $requested_locale;
         }
 
-        $stored_locale = $this->input->cookie('cmsnivo_admin_locale', TRUE);
+        $stored_locale = $this->input->cookie('byderr_admin_locale', TRUE);
         if (is_string($stored_locale) && isset($this->admin_languages[$stored_locale])) {
             return $stored_locale;
         }

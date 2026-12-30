@@ -136,7 +136,7 @@ class Admin extends CI_Controller
         $db = $this->load->database('default', TRUE);
         $user_id = (int) $this->current_user['user_id'];
         $tenant_id = (int) $this->current_user['tenant_id'];
-        $user_query = $db->select('user_id, tenant_id, username, full_name, password')
+        $user_query = $db->select('user_id, tenant_id, username, full_name, password, totp_secret, totp_enabled, totp_backup_codes')
             ->from('app_user')->where('user_id', $user_id)->where('tenant_id', $tenant_id)->limit(2)->get();
         if ($user_query === FALSE || $user_query->num_rows() !== 1) {
             show_error('Profile is unavailable.', 503);
@@ -200,6 +200,59 @@ class Admin extends CI_Controller
                     }
                     $errors[] = 'save';
                 }
+            } elseif ($action === 'totp_start') {
+                require_once APPPATH . 'libraries/Totp.php';
+                $secret = Totp::generate_secret();
+                $db->where('user_id', $user_id)->where('tenant_id', $tenant_id)
+                    ->update('app_user', array('totp_secret' => $secret, 'totp_enabled' => 0));
+                $this->session->set_flashdata('profile_notice', 'two_factor_started');
+                redirect('/admin/profile', 'location', 303); return;
+            } elseif ($action === 'totp_confirm') {
+                require_once APPPATH . 'libraries/Totp.php';
+                $code = trim((string) $this->input->post('totp_code', TRUE));
+                $secret = trim((string) ($record['totp_secret'] ?? ''));
+                if ($secret === '' || !Totp::verify($secret, $code)) {
+                    $errors[] = 'totp_invalid';
+                } else {
+                    $plain = array();
+                    $hashes = array();
+                    for ($i = 0; $i < 8; $i++) {
+                        $c = strtoupper(substr(bin2hex(random_bytes(5)), 0, 8));
+                        $plain[] = $c;
+                        $hashes[] = password_hash($c, PASSWORD_DEFAULT);
+                    }
+                    $db->where('user_id', $user_id)->where('tenant_id', $tenant_id)
+                        ->update('app_user', array(
+                            'totp_enabled' => 1,
+                            'totp_backup_codes' => json_encode($hashes),
+                        ));
+                    $this->session->set_flashdata('profile_notice', 'two_factor_enabled');
+                    $this->session->set_flashdata('admin_backup_codes', $plain);
+                    redirect('/admin/profile', 'location', 303); return;
+                }
+            } elseif ($action === 'totp_backup_regenerate') {
+                $current = (string) $this->input->post('current_password', FALSE);
+                if (!password_verify($current, (string) $record['password'])) {
+                    $errors[] = 'current_password';
+                } else {
+                    $plain = array();
+                    $hashes = array();
+                    for ($i = 0; $i < 8; $i++) {
+                        $c = strtoupper(substr(bin2hex(random_bytes(5)), 0, 8));
+                        $plain[] = $c;
+                        $hashes[] = password_hash($c, PASSWORD_DEFAULT);
+                    }
+                    $db->where('user_id', $user_id)->where('tenant_id', $tenant_id)
+                        ->update('app_user', array('totp_backup_codes' => json_encode($hashes)));
+                    $this->session->set_flashdata('profile_notice', 'backup_regenerated');
+                    $this->session->set_flashdata('admin_backup_codes', $plain);
+                    redirect('/admin/profile', 'location', 303); return;
+                }
+            } elseif ($action === 'totp_disable') {
+                $db->where('user_id', $user_id)->where('tenant_id', $tenant_id)
+                    ->update('app_user', array('totp_secret' => NULL, 'totp_enabled' => 0, 'totp_backup_codes' => NULL));
+                $this->session->set_flashdata('profile_notice', 'two_factor_disabled');
+                redirect('/admin/profile', 'location', 303); return;
             } elseif ($action === 'photo' && !$has_employee) {
                 show_404(); return;
             } elseif ($action === 'photo') {
@@ -250,6 +303,7 @@ class Admin extends CI_Controller
         $employee_name = $has_employee ? (string) $profile_employee['employee_name'] : NULL;
         $this->render_admin('admin/profile', 'profile', '/admin/profile', array(
             'profile_record' => $record, 'profile_errors' => $errors, 'profile_notice' => $notice,
+            'admin_backup_codes' => $this->session->flashdata('admin_backup_codes'),
             'profile_image' => $profile_image,
             'profile_employee_name' => $employee_name,
             'has_employee' => $has_employee, 'profile_employee' => $profile_employee,
@@ -710,7 +764,7 @@ class Admin extends CI_Controller
             ? $labels[$title_key]
             : (isset($labels['dashboard']) ? $labels['dashboard'] : 'Dashboard');
         $data = array(
-            'web_name' => $this->property_store->web_name('CMSNivo'),
+            'web_name' => $this->property_store->web_name('ByDerr'),
             'landing_page_enabled' => $this->property_store->landing_page_enabled(),
             'page_title' => $page_title,
             'current_path' => $current_path,

@@ -151,6 +151,8 @@ class Sek_order_model extends CI_Model
         $discount_total = isset($data['discount_total']) ? max(0.0, (float) $data['discount_total']) : 0.0;
         $discount_total = min($discount_total, max(0.0, $subtotal));
         $delivery_fee = isset($data['delivery_fee']) ? round((float) $data['delivery_fee'], 2) : 0.0;
+        $loyalty_discount = isset($data['loyalty_discount']) ? max(0.0, (float) $data['loyalty_discount']) : 0.0;
+        $points_redeemed = isset($data['points_redeemed']) ? max(0, (int) $data['points_redeemed']) : 0;
         $this->db->trans_start();
         $this->db->insert('sek_order', array(
             'code' => $this->unique_code(),
@@ -162,8 +164,11 @@ class Sek_order_model extends CI_Model
             'subtotal' => round($subtotal, 2),
             'discount_total' => round($discount_total, 2),
             'voucher_code' => isset($data['voucher_code']) ? $data['voucher_code'] : NULL,
+            'loyalty_discount' => round($loyalty_discount, 2),
+            'points_redeemed' => $points_redeemed,
+            'outlet_id' => isset($data['outlet_id']) ? $data['outlet_id'] : NULL,
             'delivery_fee' => $delivery_fee,
-            'total' => round(max(0.0, $subtotal - $discount_total + $delivery_fee), 2),
+            'total' => round(max(0.0, $subtotal - $discount_total - $loyalty_discount + $delivery_fee), 2),
             'currency' => isset($data['currency']) ? strtoupper((string) $data['currency']) : 'IDR',
             'payment_method' => isset($data['payment_method']) ? (string) $data['payment_method'] : 'cash',
             'notes' => isset($data['notes']) ? $data['notes'] : NULL,
@@ -183,6 +188,22 @@ class Sek_order_model extends CI_Model
             'updated_at' => $now,
         ));
         $order_id = (int) $this->db->insert_id();
+        if ($points_redeemed > 0) {
+            $loyalty_user = (int) $customer_user_id;
+            $this->db->set('points', 'GREATEST(0, points - ' . $points_redeemed . ')', FALSE)
+                ->set('updated_at', $now)
+                ->where('account_id', (int) $provider_account_id)
+                ->where('user_id', $loyalty_user)
+                ->update('sek_loyalty');
+            $this->db->insert('sek_loyalty_entry', array(
+                'account_id' => (int) $provider_account_id,
+                'user_id' => $loyalty_user,
+                'order_id' => $order_id,
+                'delta' => -$points_redeemed,
+                'note' => 'Poin dipakai untuk order',
+                'created_at' => $now,
+            ));
+        }
         foreach ($items as $item) {
             $this->db->insert('sek_order_item', array(
                 'order_id' => $order_id,
@@ -324,7 +345,98 @@ class Sek_order_model extends CI_Model
             'created_at' => $now,
         ));
         $this->db->trans_complete();
+        if ($this->db->trans_status() && (string) $status === 'completed') {
+            $this->award_loyalty((int) $order_id);
+        }
         return $this->db->trans_status();
+    }
+
+    /** Awards loyalty points once per completed order (idempotent). */
+    public function award_loyalty($order_id)
+    {
+        $order = $this->db->where('order_id', (int) $order_id)->limit(1)->get('sek_order')->row_array();
+        if (!is_array($order) || (string) $order['status'] !== 'completed') return 0;
+        if ((int) ($order['points_earned'] ?? 0) > 0) return (int) $order['points_earned'];
+        $account = $this->db->where('account_id', (int) $order['provider_account_id'])->limit(1)
+            ->get('sek_account')->row_array();
+        if (!is_array($account) || (int) ($account['loyalty_enabled'] ?? 0) !== 1) return 0;
+        $rate = max(0, (int) ($account['loyalty_points_per_100'] ?? 1));
+        if ($rate <= 0) return 0;
+        $base = max(0.0, (float) $order['subtotal'] - (float) ($order['discount_total'] ?? 0)
+            - (float) ($order['loyalty_discount'] ?? 0));
+        $now = gmdate('Y-m-d H:i:s');
+        $user_id = (int) $order['customer_user_id'];
+        $existing = $this->db->where('order_id', (int) $order_id)->where('delta >', 0)
+            ->count_all_results('sek_loyalty_entry');
+        if ($existing > 0) return 0;
+        $existing_points_row = $this->db->select('points')->where('account_id', (int) $order['provider_account_id'])
+            ->where('user_id', $user_id)->limit(1)->get('sek_loyalty')->row_array();
+        $current_points = is_array($existing_points_row) ? max(0, (int) $existing_points_row['points']) : 0;
+        $tier_bonus = $current_points >= 2000 ? 5.0 : ($current_points >= 500 ? 2.0 : 0.0);
+        $cashback = max(0.0, (float) ($account['loyalty_cashback_percent'] ?? 0));
+        $multiplier = 1.0 + (($tier_bonus + $cashback) / 100.0);
+        $points = (int) floor($base * $rate / 100.0 * $multiplier);
+        if ($points <= 0) return 0;
+        $this->db->where('order_id', (int) $order_id)->update('sek_order', array('points_earned' => $points));
+        $row = $this->db->where('account_id', (int) $order['provider_account_id'])
+            ->where('user_id', $user_id)->limit(1)->get('sek_loyalty')->row_array();
+        if (is_array($row)) {
+            $this->db->set('points', 'points + ' . $points, FALSE)
+                ->set('updated_at', $now)
+                ->where('account_id', (int) $order['provider_account_id'])
+                ->where('user_id', $user_id)->update('sek_loyalty');
+        } else {
+            $this->db->insert('sek_loyalty', array(
+                'account_id' => (int) $order['provider_account_id'],
+                'user_id' => $user_id,
+                'points' => $points,
+                'updated_at' => $now,
+            ));
+        }
+        $this->db->insert('sek_loyalty_entry', array(
+            'account_id' => (int) $order['provider_account_id'],
+            'user_id' => $user_id,
+            'order_id' => (int) $order_id,
+            'delta' => $points,
+            'note' => 'Poin dari order',
+            'created_at' => $now,
+        ));
+        return $points;
+    }
+
+    public function stock_move($account_id, $service_id, $delta, $type, $note = NULL, $actor_user_id = NULL, $order_id = NULL)
+    {
+        if ((int) $delta === 0) return;
+        $this->db->insert('sek_stock_movement', array(
+            'account_id' => (int) $account_id,
+            'service_id' => (int) $service_id,
+            'delta' => (int) $delta,
+            'type' => in_array($type, array('order', 'pos', 'void', 'in', 'out', 'adjust', 'opname'), TRUE) ? $type : 'adjust',
+            'note' => $note !== NULL ? mb_substr((string) $note, 0, 255) : NULL,
+            'order_id' => $order_id !== NULL ? (int) $order_id : NULL,
+            'actor_user_id' => $actor_user_id !== NULL ? (int) $actor_user_id : NULL,
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ));
+    }
+
+    public function low_stock_notify($provider_account_id, $service_id, $account = NULL)
+    {
+        $service = $this->find_service((int) $service_id);
+        if (!is_array($service) || (int) ($service['track_stock'] ?? 0) !== 1) return;
+        $stock = $service['stock_quantity'] !== NULL ? (int) $service['stock_quantity'] : NULL;
+        $min = (int) ($service['stock_min'] ?? 0);
+        if ($stock === NULL || $min <= 0 || $stock > $min) return;
+        $store = is_array($account) ? $account : $this->db->where('account_id', (int) $provider_account_id)
+            ->limit(1)->get('sek_account')->row_array();
+        if (!is_array($store) || empty($store['user_id'])) return;
+        $this->load->library('sek_notifier');
+        $this->sek_notifier->notify_users(
+            array((int) $store['user_id']),
+            'stock_low',
+            'Stok menipis',
+            (string) $service['name'] . ' tersisa ' . $stock . '.',
+            array('account_id' => (int) $provider_account_id, 'service_id' => (int) $service_id)
+        );
     }
 
     public function set_payment($order_id, $status)

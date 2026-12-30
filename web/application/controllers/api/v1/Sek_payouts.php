@@ -15,6 +15,7 @@ class Sek_payouts extends Sek_api_base
     {
         parent::__construct();
         $this->load->model('sek_ledger_model');
+        $this->load->model('sek_security_model');
     }
 
     /** Supported payout banks (code => display name). */
@@ -194,6 +195,7 @@ class Sek_payouts extends Sek_api_base
                 'account_number' => (string) $bank['account_number'],
                 'account_name' => (string) $bank['account_name'],
             ) : NULL,
+            'cooling_until' => ($cooling = $this->sek_security_model->payout_cooling_until($user_id)) !== NULL ? $this->utc($cooling) : NULL,
             'min_payout' => 10000,
         ));
     }
@@ -219,6 +221,17 @@ class Sek_payouts extends Sek_api_base
         if (!is_array($body)) {
             return;
         }
+        $user_id = (int) $this->api_auth->user_id();
+        $otp = isset($body['otp']) ? trim((string) $body['otp']) : '';
+        if ($otp === '' || !$this->sek_security_model->verify_otp($user_id, 'payout', $otp)) {
+            $this->api_response->error('otp_required', 'Masukkan kode verifikasi email yang benar untuk mencairkan saldo.', 422);
+            return;
+        }
+        $cooling_until = $this->sek_security_model->payout_cooling_until($user_id);
+        if ($cooling_until !== NULL) {
+            $this->api_response->error('payout_cooling', 'Rekening baru diubah. Pencairan dapat dilakukan 24 jam setelah perubahan terakhir.', 422);
+            return;
+        }
         $bank_code = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', (string) ($body['bank_code'] ?? '')), 0, 16));
         $banks = $this->bank_list();
         if (!isset($banks[$bank_code])) {
@@ -232,7 +245,6 @@ class Sek_payouts extends Sek_api_base
             $this->api_response->error('validation_error', 'Data rekening tidak valid.', 422);
             return;
         }
-        $user_id = (int) $this->api_auth->user_id();
         $accounts = $this->business_accounts($user_id);
         if (!$accounts) {
             $this->api_response->error('unprocessable', 'Tidak ada akun bisnis.', 422);
@@ -333,12 +345,16 @@ class Sek_payouts extends Sek_api_base
         if ($method === 'GET') {
             $bank = $this->db->where('user_id', $user_id)->limit(1)
                 ->get('sek_payout_account')->row_array();
-            $this->api_response->ok(array('bank' => is_array($bank) ? array(
-                'bank_code' => (string) $bank['bank_code'],
-                'bank_name' => (string) $bank['bank_name'],
-                'account_number' => (string) $bank['account_number'],
-                'account_name' => (string) $bank['account_name'],
-            ) : NULL));
+            $cooling = $this->sek_security_model->payout_cooling_until($user_id);
+            $this->api_response->ok(array(
+                'bank' => is_array($bank) ? array(
+                    'bank_code' => (string) $bank['bank_code'],
+                    'bank_name' => (string) $bank['bank_name'],
+                    'account_number' => (string) $bank['account_number'],
+                    'account_name' => (string) $bank['account_name'],
+                ) : NULL,
+                'cooling_until' => $cooling !== NULL ? $this->utc($cooling) : NULL,
+            ));
             return;
         }
         if ($method === 'DELETE') {
@@ -352,6 +368,11 @@ class Sek_payouts extends Sek_api_base
         }
         $body = $this->body();
         if (!is_array($body)) {
+            return;
+        }
+        $otp = isset($body['otp']) ? trim((string) $body['otp']) : '';
+        if ($otp === '' || !$this->sek_security_model->verify_otp($user_id, 'payout_account', $otp)) {
+            $this->api_response->error('otp_required', 'Masukkan kode verifikasi email yang benar untuk mengubah rekening.', 422);
             return;
         }
         $bank_code = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', (string) ($body['bank_code'] ?? '')), 0, 16));
@@ -384,12 +405,16 @@ class Sek_payouts extends Sek_api_base
             $bank_row['created_at'] = $now;
             $this->db->insert('sek_payout_account', $bank_row);
         }
-        $this->api_response->ok(array('bank' => array(
-            'bank_code' => $bank_code,
-            'bank_name' => $banks[$bank_code],
-            'account_number' => $number,
-            'account_name' => $name,
-        )));
+        $cooling = $this->sek_security_model->payout_cooling_until($user_id);
+        $this->api_response->ok(array(
+            'bank' => array(
+                'bank_code' => $bank_code,
+                'bank_name' => $banks[$bank_code],
+                'account_number' => $number,
+                'account_name' => $name,
+            ),
+            'cooling_until' => $cooling !== NULL ? $this->utc($cooling) : NULL,
+        ));
     }
 
     /** Cancel a payout that is still waiting for admin processing. */

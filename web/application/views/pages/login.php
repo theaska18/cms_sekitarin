@@ -6,7 +6,7 @@
     <div class="mx-auto flex w-full max-w-7xl justify-center px-5 py-12 sm:px-8 sm:py-20">
         <section class="w-full max-w-xl min-w-0 rounded-3xl border border-white/10 bg-panel/80 p-6 shadow-2xl shadow-black/20 backdrop-blur sm:p-10" aria-labelledby="login-title">
             <div class="mb-8 text-center">
-                <p class="text-sm font-semibold uppercase tracking-[.2em] text-cyanbright">CMSNivo workspace</p>
+                <p class="text-sm font-semibold uppercase tracking-[.2em] text-cyanbright">ByDerr workspace</p>
                 <h1 id="login-title" class="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Login</h1>
                 <p class="mt-3 text-sm leading-6 text-slate-400">Enter your account details to preview the sign-in screen.</p>
             </div>

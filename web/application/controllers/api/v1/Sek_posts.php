@@ -76,6 +76,35 @@ class Sek_posts extends Sek_api_base
         ));
     }
 
+    /** GET /reels — vertical video feed (public + own/followed). */
+    public function reels()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) {
+            return;
+        }
+        $limit = (int) $this->input->get('limit', TRUE);
+        $limit = $limit > 0 ? min(30, $limit) : 12;
+        $before = (int) $this->input->get('before_id', TRUE);
+        $user_id = (int) $this->api_auth->user_id();
+        $allowed = array();
+        foreach ($this->sek_account_model->list_for_user($user_id) as $account) {
+            $aid = (int) $account['account_id'];
+            $allowed[] = $aid;
+            foreach ($this->db->select('following_account_id')->where('follower_account_id', $aid)
+                ->get('sek_follow')->result_array() as $row) {
+                $allowed[] = (int) $row['following_account_id'];
+            }
+        }
+        $allowed = array_values(array_unique($allowed));
+        $rows = $this->sek_post_model->video_feed($allowed, $before > 0 ? $before : NULL, $limit);
+        $has_more = count($rows) > $limit;
+        if ($has_more) $rows = array_slice($rows, 0, $limit);
+        $this->api_response->ok(array(
+            'data' => $this->post_payloads($rows, array()),
+            'has_more' => $has_more,
+        ));
+    }
+
     public function index()
     {
         if (!$this->require_method('POST')) {
@@ -95,6 +124,9 @@ class Sek_posts extends Sek_api_base
         $caption = isset($body['caption']) ? trim((string) $body['caption']) : '';
         if (mb_strlen($caption) > 2200) {
             $this->api_response->error('validation_error', 'Caption maksimal 2200 karakter.', 422);
+            return;
+        }
+        if ($this->moderation_block($caption, 'post')) {
             return;
         }
         $media_ids = isset($body['media_ids']) && is_array($body['media_ids'])
@@ -157,6 +189,33 @@ class Sek_posts extends Sek_api_base
         $this->api_response->json(array('post' => $this->post_payload($post)), 201);
     }
 
+    /** GET /posts/search?q=&kind=post|reel — search post/reel captions. */
+    public function search()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) return;
+        $query = trim((string) $this->input->get('q', TRUE));
+        if (mb_strlen($query) < 2) {
+            $this->api_response->ok(array('data' => array()));
+            return;
+        }
+        $query = mb_substr($query, 0, 100);
+        $limit = (int) $this->input->get('limit', TRUE);
+        $limit = $limit > 0 ? min(30, $limit) : 20;
+        $reels_only = strtolower(trim((string) $this->input->get('kind', TRUE))) === 'reel';
+        $user_id = (int) $this->api_auth->user_id();
+        $allowed = array();
+        foreach ($this->sek_account_model->list_for_user($user_id) as $account) {
+            $aid = (int) $account['account_id'];
+            $allowed[] = $aid;
+            foreach ($this->db->select('following_account_id')->where('follower_account_id', $aid)
+                ->get('sek_follow')->result_array() as $row) {
+                $allowed[] = (int) $row['following_account_id'];
+            }
+        }
+        $rows = $this->sek_post_model->search_posts($query, $limit, $reels_only, $allowed);
+        $this->api_response->ok(array('data' => $this->post_payloads($rows, array())));
+    }
+
     public function show($post_id = 0)
     {
         if (!$this->require_method(array('GET', 'PATCH', 'DELETE'))) {
@@ -180,6 +239,89 @@ class Sek_posts extends Sek_api_base
         $this->api_response->ok(array('post' => $this->post_payload($post)));
     }
 
+    /** POST /posts/{id}/boost — pay from wallet to feature a post in the feed. */
+    public function boost($post_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) return;
+        $post = $this->sek_post_model->find((int) $post_id);
+        if (!is_array($post) || (string) $post['status'] !== 'active') {
+            $this->api_response->error('not_found', 'Post tidak ditemukan.', 404);
+            return;
+        }
+        $role = $this->sek_account_model->member_role((int) $post['account_id'], (int) $this->api_auth->user_id());
+        if ((int) $post['user_id'] !== (int) $this->api_auth->user_id()
+            && !in_array($role, array('owner', 'manager'), TRUE)) {
+            $this->api_response->error('forbidden', 'Tidak dapat mem-boost post ini.', 403);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) return;
+        $days = isset($body['days']) ? (int) $body['days'] : 1;
+        $days = max(1, min(30, $days));
+        $account = $this->sek_account_model->find((int) $post['account_id']);
+        $currency = strtoupper((string) ($account['currency_code'] ?? 'IDR'));
+        $min = $currency === 'IDR' ? 5000.0 : 1.0;
+        $budget = isset($body['budget']) && is_numeric($body['budget']) ? round((float) $body['budget'], 2) : 0.0;
+        if ($budget < $min) {
+            $this->api_response->error('validation_error', 'Anggaran boost minimal ' . ($currency === 'IDR' ? 'Rp5.000' : '1') . '.', 422);
+            return;
+        }
+        $owner_user_id = (int) ($account['user_id'] ?? 0);
+        $this->load->model('sek_wallet_model');
+        if ($this->sek_wallet_model->balance($owner_user_id, $currency) < $budget) {
+            $this->api_response->error('insufficient_balance', 'Saldo tidak cukup untuk boost.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->trans_start();
+        $this->db->insert('sek_post_boost', array(
+            'post_id' => (int) $post_id,
+            'account_id' => (int) $post['account_id'],
+            'user_id' => (int) $this->api_auth->user_id(),
+            'budget' => $budget,
+            'currency_code' => $currency,
+            'days' => $days,
+            'status' => 'active',
+            'start_at' => $now,
+            'end_at' => gmdate('Y-m-d H:i:s', time() + $days * 86400),
+            'created_at' => $now,
+        ));
+        $boost_id = (int) $this->db->insert_id();
+        $this->sek_wallet_model->post(
+            $owner_user_id,
+            (int) $post['account_id'],
+            $currency,
+            -1.0 * $budget,
+            'post_boost',
+            'post_boost',
+            $boost_id,
+            'Boost post #' . (int) $post_id
+        );
+        $this->load->model('sek_ledger_model');
+        $this->sek_ledger_model->post('post_boost', $boost_id, array(
+            array('account' => 'seller_payable', 'debit' => $budget, 'credit' => 0),
+            array('account' => 'platform_revenue', 'debit' => 0, 'credit' => $budget),
+        ), 'Boost post #' . (int) $post_id);
+        $this->db->trans_complete();
+        if (!$this->db->trans_status()) {
+            $this->api_response->error('server_error', 'Boost gagal diproses.', 500);
+            return;
+        }
+        $row = $this->db->where('boost_id', $boost_id)->get('sek_post_boost')->row_array();
+        $this->api_response->json(array(
+            'boost' => array(
+                'boost_id' => (int) $row['boost_id'],
+                'post_id' => (int) $row['post_id'],
+                'budget' => (float) $row['budget'],
+                'currency' => (string) $row['currency_code'],
+                'days' => (int) $row['days'],
+                'status' => (string) $row['status'],
+                'start_at' => $this->utc($row['start_at']),
+                'end_at' => $this->utc($row['end_at']),
+            ),
+        ), 201);
+    }
+
     private function update_post($post)
     {
         $role = $this->sek_account_model->member_role((int) $post['account_id'], $this->api_auth->user_id());
@@ -197,6 +339,9 @@ class Sek_posts extends Sek_api_base
             : (string) $post['caption'];
         if (mb_strlen($caption) > 2200) {
             $this->api_response->error('validation_error', 'Caption maksimal 2200 karakter.', 422);
+            return;
+        }
+        if ($this->moderation_block($caption, 'post', (int) $post['post_id'])) {
             return;
         }
         $media_ids = NULL;
@@ -247,13 +392,19 @@ class Sek_posts extends Sek_api_base
             $this->api_response->error('validation_error', 'visibility harus public, nearby, atau contacts.', 422);
             return;
         }
+        $filter = array_key_exists('filter', $body)
+            ? strtolower(trim((string) $body['filter'])) : NULL;
+        if ($filter !== NULL && !in_array($filter, array('none', 'warm', 'cool', 'mono', 'retro', 'vivid'), TRUE)) {
+            $filter = NULL;
+        }
         $this->sek_post_model->update(
             (int) $post['post_id'],
             $caption,
             $media_ids,
             $is_promo,
             $promo_text,
-            $visibility
+            $visibility,
+            $filter
         );
         $fresh = $this->sek_post_model->find((int) $post['post_id']);
         $this->api_response->ok(array('post' => $this->post_payload($fresh)));
@@ -375,6 +526,9 @@ class Sek_posts extends Sek_api_base
         $text = isset($body['body']) ? trim((string) $body['body']) : '';
         if ($text === '' || mb_strlen($text) > 1000) {
             $this->api_response->error('validation_error', 'Komentar 1–1000 karakter.', 422);
+            return;
+        }
+        if ($this->moderation_block($text, 'comment', (int) $post_id)) {
             return;
         }
         $parent_id = isset($body['parent_comment_id']) ? (int) $body['parent_comment_id'] : 0;
@@ -737,7 +891,11 @@ class Sek_posts extends Sek_api_base
             'caption' => $post['caption'],
             'is_promo' => !empty($post['is_promo']),
             'promo_text' => $post['promo_text'] !== NULL ? (string) $post['promo_text'] : NULL,
+            'is_boosted' => !empty($post['boosted_until']) && strtotime((string) $post['boosted_until']) > time(),
+            'boosted_until' => !empty($post['boosted_until']) && strtotime((string) $post['boosted_until']) > time()
+                ? $this->utc($post['boosted_until']) : NULL,
             'visibility' => isset($post['visibility']) ? (string) $post['visibility'] : 'nearby',
+            'filter' => isset($post['filter']) && (string) $post['filter'] !== '' ? (string) $post['filter'] : 'none',
             'media' => $media,
             'like_count' => (int) $count['like_count'],
             'comment_count' => (int) $count['comment_count'],

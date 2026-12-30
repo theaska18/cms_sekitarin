@@ -70,6 +70,37 @@ class Sek_livekit
         return $signing . '.' . $this->base64url($signature);
     }
 
+    public function internal_url()
+    {
+        $url = rtrim(trim((string) getenv('LIVEKIT_INTERNAL_URL')), '/');
+        if ($url === '') $url = 'http://livekit:7880';
+        return $url;
+    }
+
+    /** Admin JWT allowed to call Egress APIs on the LiveKit server. */
+    public function egress_token($ttl = 600)
+    {
+        $now = time();
+        $claims = array(
+            'iss' => $this->key,
+            'sub' => 'sekitar-egress',
+            'name' => 'Sekitar Egress',
+            'nbf' => $now - 10,
+            'exp' => $now + max(60, (int) $ttl),
+            'video' => array(
+                'roomRecord' => TRUE,
+                'roomAdmin' => TRUE,
+            ),
+        );
+        $segments = array(
+            $this->base64url(json_encode(array('typ' => 'JWT', 'alg' => 'HS256'))),
+            $this->base64url(json_encode($claims, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)),
+        );
+        $signing = implode('.', $segments);
+        $signature = hash_hmac('sha256', $signing, $this->secret, TRUE);
+        return $signing . '.' . $this->base64url($signature);
+    }
+
     private function base64url($value)
     {
         return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');

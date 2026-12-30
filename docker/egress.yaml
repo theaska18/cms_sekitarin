@@ -1,0 +1,9 @@
+# LiveKit Egress for call recordings (audio-only MP4 saved to /out).
+api_key: sekitar_dev_key
+api_secret: sekitar_dev_secret_0123456789abcdef
+ws_url: ws://livekit:7880
+insecure: true
+redis:
+  address: redis:6379
+logging:
+  level: info

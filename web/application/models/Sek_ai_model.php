@@ -1096,6 +1096,94 @@ class Sek_ai_model extends CI_Model
         return array('status' => 'manual', 'score' => $confidence, 'reason' => $reason, 'model' => $config['model']);
     }
 
+    /** Extract product fields from a photo using the configured vision model. */
+    public function extract_product_from_media($media_id)
+    {
+        $config = $this->enabled_config();
+        if (!is_array($config)) {
+            return array('status' => 'error', 'reason' => 'not_configured');
+        }
+        $api_key = $this->decrypt_secret($config['api_key_enc']);
+        if ($api_key === NULL || $api_key === '') {
+            return array('status' => 'error', 'reason' => 'api_key_unreadable');
+        }
+        $image = $this->media_image((int) $media_id);
+        if ($image === NULL) {
+            return array('status' => 'error', 'reason' => 'media_unavailable');
+        }
+        $prompt = "Ekstrak data produk dari foto berikut. "
+            . "Balas HANYA JSON: {\"name\":\"nama produk singkat\",\"price\":angka,"
+            . "\"description\":\"deskripsi singkat maks 120 karakter\",\"category\":\"kategori singkat\","
+            . "\"kind\":\"product\"|\"service\",\"unit\":\"pcs\",\"discount_price\":angka|null}. "
+            . "Jika harga tidak terlihat gunakan 0. Jangan menambahkan teks lain.";
+        $messages = array(
+            array('role' => 'system', 'content' => 'Anda asisten katalog produk.'),
+            array('role' => 'user', 'content' => array(
+                array('type' => 'text', 'text' => $prompt),
+                array('type' => 'image_url', 'image_url' => array('url' => $image)),
+            )),
+        );
+        $response = $this->request($config, $api_key, $messages, 60);
+        if (!$response['ok']) {
+            return array('status' => 'error', 'reason' => $response['error']);
+        }
+        $data = $this->decode_json($response['content']);
+        if (!is_array($data) || empty($data['name'])) {
+            return array('status' => 'error', 'reason' => 'invalid_response');
+        }
+        $price = isset($data['price']) ? (float) $data['price'] : 0.0;
+        $discount = isset($data['discount_price']) && $data['discount_price'] !== NULL
+            ? (float) $data['discount_price'] : NULL;
+        return array(
+            'status' => 'ok',
+            'item' => array(
+                'name' => mb_substr(trim((string) $data['name']), 0, 120),
+                'price' => max(0.0, round($price, 2)),
+                'discount_price' => ($discount !== NULL && $discount > 0 && $discount < $price)
+                    ? round($discount, 2) : NULL,
+                'description' => isset($data['description'])
+                    ? mb_substr(trim((string) $data['description']), 0, 500) : NULL,
+                'category' => isset($data['category']) && trim((string) $data['category']) !== ''
+                    ? mb_substr(trim((string) $data['category']), 0, 60) : NULL,
+                'kind' => isset($data['kind']) && (string) $data['kind'] === 'service' ? 'service' : 'product',
+                'unit' => isset($data['unit']) && trim((string) $data['unit']) !== ''
+                    ? mb_substr(trim((string) $data['unit']), 0, 20) : 'pcs',
+            ),
+        );
+    }
+
+    /** Translate arbitrary text using the configured chat model. */
+    public function translate_text($text, $target_language)
+    {
+        $config = $this->enabled_config();
+        if (!is_array($config)) {
+            return array('status' => 'error', 'reason' => 'not_configured');
+        }
+        $api_key = $this->decrypt_secret($config['api_key_enc']);
+        if ($api_key === NULL || $api_key === '') {
+            return array('status' => 'error', 'reason' => 'api_key_unreadable');
+        }
+        $text = trim((string) $text);
+        if ($text === '') return array('status' => 'error', 'reason' => 'empty');
+        $target = preg_replace('/[^A-Za-z-]/', '', (string) $target_language);
+        if ($target === '') $target = 'en';
+        $prompt = "Terjemahkan teks berikut ke bahasa dengan kode ISO '$target'. "
+            . "Pertahankan nada, emoji, dan format baris. Balas HANYA dengan hasil terjemahan tanpa penjelasan.\n\n" . $text;
+        $messages = array(
+            array('role' => 'system', 'content' => 'Anda penerjemah yang akurat dan alami.'),
+            array('role' => 'user', 'content' => $prompt),
+        );
+        $response = $this->request($config, $api_key, $messages, 45);
+        if (!$response['ok']) {
+            return array('status' => 'error', 'reason' => $response['error']);
+        }
+        $translation = trim((string) $response['content']);
+        if ($translation === '') {
+            return array('status' => 'error', 'reason' => 'empty_response');
+        }
+        return array('status' => 'ok', 'translation' => mb_substr($translation, 0, 4000));
+    }
+
     private function media_image($media_id)
     {
         if ((int) $media_id <= 0) {

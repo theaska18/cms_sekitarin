@@ -1102,3 +1102,411 @@ kembalikan permission cache/log ke `www-data`.
   `public`/`nearby`) di samping kontak dan radius 2 km. `GET /live` menerima
   `lat`/`lng` untuk menghitung `distance_m` (radius 2 km) dan payload live
   menyertakan `is_following`; live `contacts` juga terlihat oleh pengikut host. Daftar pengikut/mengikuti tersedia lewat `GET /accounts/{id}/followers` dan `GET /accounts/{id}/following` (`limit` maks 100, `offset`, `has_more`, `next_offset` untuk pagination, dan `q` untuk filter nama/handle).
+
+## Safety & anti-fraud package (2026-12-29)
+
+- Migrasi `database/postgres/migrations/20261229090000_sekitar_safety_security.sql`:
+  tabel `sek_security_otp`, `sek_emergency_contact`, `sek_safety_alert`,
+  `sek_trip_share` (sudah diterapkan ke Postgres lokal).
+- **OTP email untuk aksi sensitif**: `POST /api/v1/me/security/otp`
+  (`purpose`: `payout_account`, `payout`, `delete_account`), kode 6 digit
+  berlaku 10 menit, hash password, rate-limit 4/15 menit; email lewat
+  `Sek_mailer::send_otp` (Brevo/SMTP, fallback log).
+- **Perlindungan pencairan**: ubah rekening (`POST /me/payout-account`) dan
+  ajukan pencairan (`POST /me/payouts`) wajib OTP; setelah rekening diubah ada
+  cooling period 24 jam (`cooling_until` pada `me/earnings` & payout-account).
+- **Sekitar Safety**: `GET/POST/DELETE /api/v1/safety/contacts` (maks 5),
+  `POST /api/v1/safety/sos` (menyimpan alert + koordinat, memicu notifikasi
+  dalam aplikasi), `POST /api/v1/safety/trip-share` + `GET
+  /api/v1/safety/trip/{token}` publik + halaman `/trip/{token}`; admin melihat
+  alert di `/admin/ops/safety`.
+- **Scam shield chat**: `message_payload` menyertakan `safety_flags`
+  (`link`, `credentials`, `offplatform`) untuk pesan teks non-E2EE; aplikasi
+  menampilkan banner peringatan yang bisa ditutup di ruang chat.
+- **Halaman publik `/safety`** (ID/EN) berisi panduan transaksi aman, tautan di
+  footer landing dan halaman publik.
+- Flutter: layar **Setelan → Keselamatan & darurat** (kontak darurat, SOS +
+  SMS/telepon, panduan), tombol **Bagikan perjalanan** di detail order, dialog
+  OTP pada ubah rekening & tarik saldo, banner peringatan penipuan di chat.
+  String baru dilokalkan 16 bahasa (`safety_strings.dart`).
+
+## Second safety batch: support, risk limits, admin 2FA (2026-12-29)
+
+- Migrasi `20261229100000_sekitar_support_tickets.sql`: tabel
+  `sek_support_ticket` + `sek_support_message`; API `/api/v1/support/tickets`
+  (list/buat), `/support/tickets/{id}` (detail), `/{id}/messages` (balas),
+  `/{id}/close`. Aplikasi: **Setelan → Bantuan** sekarang membuka layar tiket
+  bantuan (daftar, buat tiket, percakapan dengan admin, tutup tiket, tombol
+  email). Admin: `/admin/ops/support` + `/admin/ops/support/{id}` (balas,
+  tandai selesai, buka/tutup; balasan memicu notifikasi `support_reply`).
+- **Anti-fraud velocity limit** di `Sek_api_base::order_risk_blocked()`:
+  akun berumur <24 jam maksimal 3 order/24 jam (dan 2/jam); akun lain maksimal
+  15 order/jam dan 30 order/24 jam, berlaku untuk order marketplace, chat
+  order, dan broadcast (`risk_limit`, HTTP 429).
+- Migrasi `20261229110000_sekitar_admin_totp.sql`: kolom `totp_secret` dan
+  `totp_enabled` di `app_user`. Library `Totp.php` (RFC 6238 SHA-1, 30 detik,
+  6 digit, window ±1). Login admin meminta kode TOTP bila diaktifkan
+  (`Admin_identity::authenticate` + `complete_two_factor`, sesi pending 10
+  menit). Aktivasi/nonaktifkan 2FA dari **Admin → Profile → Two-factor
+  authentication** (tampilkan secret + URI `otpauth://`, konfirmasi kode).
+
+## Escrow buyer confirmation (2026-12-29)
+
+- Migrasi `20261229120000_sekitar_escrow_release.sql`: kolom
+  `sek_order.escrow_released_at` (backfill order selesai lama).
+- `Sek_wallet_model::settle_market_order` menahan pendapatan transfer sampai
+  `escrow_released_at` terisi (order cash tetap settle saat selesai).
+- Endpoint `POST /api/v1/orders/{id}/confirm-receipt` (hanya pemesan, order
+  selesai + transfer lunas): mengisi `escrow_released_at`, memanggil
+  `settle_market_order`, mencatat event `escrow_release`, dan memberi tahu
+  penjual. Payload order memuat `escrow_pending` + `escrow_released_at`.
+- Auto-release 3 hari: dicek saat order dibuka (`show`) dan lewat
+  `php index.php sek_maintenance release_escrow` untuk cron.
+- Aplikasi: tombol **Konfirmasi pesanan diterima** + dialog penjelasan escrow
+  di Detail Order untuk pemesan saat `escrow_pending` (teks 16 bahasa).
+
+## Automatic content moderation (2026-12-29)
+
+- Migrasi `20261229130000_sekitar_moderation.sql`: tabel `sek_moderation_log`.
+- `Sek_api_base::moderation_reason()` + `moderation_block()`: deteksi perjudian
+  online, penipuan finansial (pinjol/investasi bodong), tautan pendek
+  (bit.ly/tinyurl/s.id/linktr.ee), phishing/ajakan klik link hadiah, dan spam
+  >3 tautan. Konten ditolak `422 moderation_blocked` dan dicatat ke log.
+- Diterapkan pada pembuatan/ubah caption post, komentar post, dan komentar
+  live. Admin dapat melihat daftar di `/admin/ops/moderation`.
+
+## Supplier, purchase order & COGS (2026-12-29)
+
+- Migrasi `20261229140000_sekitar_suppliers_purchases.sql`: tabel
+  `sek_supplier`, `sek_purchase`, `sek_purchase_item`, dan kolom
+  `sek_service.cost_price`.
+- API: `GET/POST /api/v1/accounts/{id}/suppliers`,
+  `DELETE /api/v1/accounts/{id}/suppliers/{supplier_id}`,
+  `GET/POST /api/v1/accounts/{id}/purchases`, `GET/DELETE
+  /api/v1/purchases/{id}`, `POST /api/v1/purchases/{id}/receive`.
+- Terima barang (`receive`): status PO menjadi `received`, stok layanan
+  ditambah sesuai item yang terhubung ke `service_id`, `cost_price` diperbarui
+  dari harga satuan, `sek_stock_movement` dicatat (`type=purchase`), dan total
+  pembelian dicatat ke `sek_business_expense` (kategori `purchase`).
+- Aplikasi: layar **Supplier & pembelian** (tab Supplier + Pembelian; tambah/
+  hapus supplier, buat PO, terima barang, catat pengeluaran) di menu
+  **Kelola bisnis → Supplier & pembelian**; teks 16 bahasa.
+
+## Self-order QR + Kitchen Display (KDS) (2026-12-29)
+
+- Migrasi `20261229150000_sekitar_self_order.sql`: kolom
+  `sek_account.self_order_token` + `self_order_enabled`, tabel
+  `sek_self_order` + `sek_self_order_item`.
+- API manajemen: `GET/POST /api/v1/accounts/{id}/self-order` (toggle + URL/QR),
+  `GET /api/v1/accounts/{id}/self-orders` (antrean KDS), `POST
+  /api/v1/self-orders/{id}/status` (`preparing`/`ready`/`done`/`cancelled`,
+  cancel mengembalikan stok).
+- API publik: `GET /api/v1/self-order/{token}` (menu aktif + harga diskon),
+  `POST /api/v1/self-order/{token}/orders` (guest order: meja/nama/catatan,
+  validasi stok, kurangi stok + mutasi `sale`, notifikasi ke pemilik
+  `self_order_new`, rate limit 120/jam/akun).
+- Halaman publik `/order/{token}` (ID/EN) untuk pelanggan memilih menu,
+  mengisi meja/nama, catatan, lalu mengirim pesanan dan melihat kode pesanan.
+- Aplikasi: layar **Self-order QR & KDS** di menu Kelola bisnis — toggle aktif,
+  tampilkan QR + tautan (salin/bagikan), antrean pesanan real-time tiap 8 detik
+  dengan tombol Proses → Siap → Selesai / Batalkan. Teks 16 bahasa.
+
+## Affiliate program (2026-12-29)
+
+- Migrasi `20261229160000_sekitar_affiliate.sql`: tabel `sek_affiliate`,
+  `sek_affiliate_referral`, `sek_affiliate_commission` (unik per
+  `ref_type`+`ref_id`).
+- API: `GET /api/v1/affiliate` (kode sendiri, persentase komisi default 10%
+  dari platform fee, tautan `?aff=CODE`, statistik + daftar referral +
+  commission) dan `POST /api/v1/affiliate/apply` (pasang kode orang lain;
+  tolak kode sendiri/duplikat).
+- Komisi otomatis saat order/broadcast selesai & lunas: di
+  `Sek_wallet_model::settle_*` dipanggil `award_affiliate()` — kredit ke
+  wallet affiliate (`kind=affiliate_commission`) dan notifikasi
+  `affiliate_commission`.
+- Aplikasi: layar **Program affiliate** di menu Profil (kode + salin,
+  bagikan tautan, pakai kode affiliate, ringkasan diundang/order/total komisi,
+  daftar pengguna bergabung). Teks 16 bahasa.
+
+## Geofenced attendance & staff payroll (2026-12-29)
+
+- Migrasi `20261229170000_sekitar_payroll_geofence.sql`: kolom geofence di
+  `sek_account` (`attendance_lat/lng/radius_m`), kolom lokasi/jarak di
+  `sek_staff_shift`, dan tabel `sek_payroll`.
+- API: `GET/POST /api/v1/accounts/{id}/attendance-settings`,
+  `GET/POST /api/v1/accounts/{id}/payroll`, `POST /api/v1/payroll/{id}/pay`.
+- Absen masuk/pulang (`POST /accounts/{id}/shifts`) menerima `lat`/`lng`;
+  jika geofence aktif, di luar radius ditolak `422 outside_geofence`; jarak &
+  status dalam area disimpan di shift.
+- Payroll menghitung jam kerja dari shift pada periode + total
+  `staff_commission` order selesai periode itu × upah per jam + bonus -
+  potongan; status `paid` mencatat pengeluaran `payroll` di
+  `sek_business_expense`.
+- Aplikasi: layar **Payroll & absensi** di menu Kelola bisnis (pengaturan
+  geofence + gunakan lokasi saya, daftar payroll, buat payroll, tandai
+  dibayar); StaffShiftScreen mengirim lokasi saat absen. Teks 16 bahasa.
+
+## Partial refunds on disputes (2026-12-29)
+
+- Migrasi `20261229180000_sekitar_partial_refund.sql`: kolom
+  `sek_order_dispute.requested_refund_amount`.
+- `POST /orders/{id}/disputes` menerima `requested_refund_amount`
+  (0 < nilai <= total order); payload dispute memuatnya.
+- Provider `accept` dan admin `resolve` memakai nominal parsial (input
+  `refund_amount` di form admin, default permintaan pembeli/total); status
+  pembayaran order menjadi `refunded` hanya jika refund penuh.
+- Aplikasi: dialog komplain punya field **Jumlah refund yang diminta** dan
+  kartu sengketa menampilkannya (16 bahasa).
+
+## Business webhooks / integrations (2026-12-29)
+
+- Migrasi `20261229190000_sekitar_webhooks.sql`: tabel `sek_webhook` dan
+  `sek_webhook_delivery`.
+- API: `GET/POST /api/v1/accounts/{id}/webhooks`, `POST
+  /api/v1/webhooks/{id}` (aktif/nonaktif), `DELETE /api/v1/webhooks/{id}`,
+  `POST /api/v1/webhooks/{id}/test`; validasi URL http/https dan blokir host
+  localhost/private IP; secret `whsec_...` per webhook.
+- Event: `order.created`, `order.updated`, `order.completed`, `payment.paid`,
+  `self_order.created`, `test` — dipancarkan otomatis ke antrean delivery.
+- Worker `php index.php sek_maintenance deliver_webhooks` mengirim POST JSON
+  dengan header `X-ByDerr-Event`, `X-ByDerr-Delivery`,
+  `X-ByDerr-Signature: sha256=HMAC(payload, secret)`, retry bertahap
+  (6 percobaan) dan mencatat kode respons.
+- Aplikasi: layar **Integrasi & webhook** di menu Kelola bisnis (tambah URL +
+  pilih event, tampilkan secret + salin, uji webhook, hapus). Teks 16 bahasa.
+
+## Business auto-replies (2026-12-29)
+
+- Migrasi `20261229200000_sekitar_auto_replies.sql`: tabel `sek_auto_reply`
+  (keyword, reply_text, exact_match, active, maks 30 per akun).
+- API: `GET/POST /api/v1/accounts/{id}/auto-replies`, `GET/POST/DELETE
+  /api/v1/auto-replies/{id}` (aktif/nonaktif, ubah, hapus).
+- Hook di `Sek_messages::send_message`: pada chat direct, jika pesan teks
+  masuk ke akun bisnis dan cocok keyword (contains atau exact), akun bisnis
+  otomatis membalas sekali lewat `create_message` + publish `message.created`
+  (`auto_reply=true`); pesan E2EE dilewati.
+- Aplikasi: layar **Balasan otomatis** di menu Kelola bisnis (tambah kata
+  kunci + balasan, mode harus sama persis, toggle aktif, hapus). Teks 16 bahasa.
+
+## 2FA TOTP for app users + backup codes (2026-12-29)
+
+- Migrasi `20261229210000_sekitar_user_totp.sql`: kolom `totp_secret`,
+  `totp_enabled`, `totp_backup_codes` di `sek_user`.
+- API: `GET /me/security/totp` (status + sisa backup), `POST
+  /me/security/totp/setup` (secret + `otpauth://`), `POST
+  /me/security/totp/confirm` (verifikasi kode 6 digit -> aktif + 8 backup code
+  sekali tampil, disimpan sebagai hash), `POST /me/security/totp/disable`
+  (verifikasi kode TOTP atau backup code).
+- Login (`POST /auth/login`) menerima field `totp` (kode 6 digit atau backup
+  code sekali pakai); tanpa kode saat 2FA aktif → `401 totp_required`, kode
+  salah → `401 totp_invalid`; backup code yang dipakai dihapus.
+- Aplikasi: layar **Setelan → Autentikasi dua faktor (2FA)** (aktifkan, tampil
+  secret + URI, konfirmasi, tampilkan backup code, matikan) dan field **Kode
+  autentikator 2FA** muncul di layar login saat diminta. Teks 16 bahasa.
+
+## Low-stock forecast + payroll PDF slip (2026-12-29)
+
+- API `GET /api/v1/accounts/{id}/stock-forecast`: menghitung rata-rata
+  penjualan harian dari order `completed` 7/14 hari terakhir per layanan
+  ber-stok, sisa hari (`days_left`), status `out`/`critical`/`low`/`ok`,
+  dan saran jumlah restok (`reorder_qty`) + ringkasan jumlah per status.
+- Aplikasi: layar **Prakiraan stok** di menu Kelola bisnis (ringkasan status,
+  daftar produk dengan stok, terjual 7 hari, rata-rata/hari, sisa hari, saran
+  restok). Teks 16 bahasa.
+- Payroll: tombol **Slip PDF** pada setiap baris payroll membuat PDF A5
+  (`sharePayrollSlipPdf` di `receipt_pdf.dart`) berisi nama, periode, jam
+  kerja, upah/jam, komisi, bonus, potongan, total, status, catatan.
+
+## Local paid post boost (2026-12-29)
+
+- Migrasi `20261229220000_sekitar_post_boost.sql`: tabel `sek_post_boost`
+  (post, account, user, budget, currency, days, status, start/end).
+- API `POST /api/v1/posts/{id}/boost` (pemilik/pengelola akun post; budget
+  minimal Rp5.000 IDR; days 1–30): memotong saldo wallet akun pemilik
+  (`kind=post_boost`), mencatat ledger `platform_revenue`, boost aktif
+  `days` hari.
+- Feed (`Sek_post_model::feed`) mengurutkan post ber-boost aktif lebih dulu;
+  payload post memuat `is_boosted` + `boosted_until`.
+- Aplikasi: menu post sendiri di Detail Post → **Promosikan (boost)** (dialog
+  durasi & anggaran). Teks 16 bahasa.
+
+## E2EE multi-device + local events & tickets + landing update (2026-12-29)
+
+- E2EE multi-device: recovery code is persisted in secure storage per
+  conversation (reused across devices), key restore saves both the chat key and
+  recovery code, backup is synced automatically after enabling. Chat banner
+  **“Chat ini terenkripsi di perangkat lain.”** with **Pulihkan kunci** appears
+  when another device has a backup. Voice notes, images, and files are encrypted
+  with `e2ee-media:v1:` (decrypted on playback/open); locations, calls, and
+  order cards stay unencrypted.
+- Events & tickets: migrasi `20261229230000_sekitar_events.sql` (`sek_event`,
+  `sek_event_ticket`), controller `Sek_events.php`, routes `GET /events`,
+  `GET /events/{id}`, `POST /events/{id}/tickets`,
+  `POST /events/{id}/tickets/cancel`, `GET /me/events`,
+  `GET/POST /accounts/{id}/events`, `POST/DELETE /events/{id}`.
+  Aplikasi: layar **Event sekitar** (Profil → menu, tab Event/Tiket saya,
+  daftar event, daftar tiket + kode, batalkan, daftar) dan **Event & tiket**
+  (Kelola bisnis → menu, buat event judul/deskripsi/lokasi/jadwal/kuota/harga,
+  batalkan event). Teks 16 bahasa.
+- Landing page (`welcome_message.php`, `welcome_message_en.php`,
+  `pages/features.php`, `features_en.php`): menambahkan fitur E2EE penuh
+  multi-perangkat, self-order QR/KDS, supplier/PO/COGS, payroll & absensi,
+  webhook, auto-reply, affiliate, forecast stok, event & tiket lokal, 2FA +
+  backup code, OTP payout, pusat keselamatan, moderasi otomatis, dan tiket
+  dukungan.
+- Order kasir (POS) tidak lagi memunculkan dialog rating: payload `is_pos`
+  ditambahkan ke `order_payload` dan `publish_order`, `POST /orders/{id}/rate`
+  menolak order POS, dan aplikasi melewati order POS di semua jalur prompt
+  rating (detail order juga menyembunyikan tombol Beri penilaian).
+
+## Public API docs for webhooks & integrations (2026-12-29)
+
+- Dokumentasi publik: `docs/SEKITAR_WEBHOOKS.md` (autentikasi, manajemen
+  webhook, katalog event, envelope, verifikasi signature HMAC-SHA256, retry,
+  contoh Node/PHP/Python, keamanan) dan spesifikasi OpenAPI 3.1
+  `docs/SEKITAR_WEBHOOKS_OPENAPI.yaml` (valid via Redocly CLI).
+- Halaman publik `/developers` (ID/EN, `Pages::developers` +
+  `pages/developers.php` / `developers_en.php`) berisi ringkasan API, tabel
+  endpoint webhook, katalog event, header & contoh verifikasi signature,
+  endpoint bisnis pendukung, serta tautan ke `/assets/docs/webhooks.md` dan
+  `/assets/docs/webhooks-openapi.yaml`. Footer menautkan **Developer**;
+  sitemap menambahkan `/developers`.
+- Konsistensi event: `order.updated` sekarang dipicu juga saat accept, reject,
+  edit item, pembayaran tunai, void kasir, kedaluwarsa otomatis, dan konfirmasi
+  escrow; `order.created`/`order.completed` juga untuk penjualan kasir (POS);
+  `payment.paid` untuk pembayaran tunai manual pada order marketplace,
+  broadcast, dan chat order (plus `code` pada chat order); payload event uji
+  `test` memakai envelope `id`.
+
+## Event check-in + webhook rotation/redeliver (2026-12-29)
+
+- Migrasi `database/postgres/migrations/20261229234000_sekitar_event_checkin.sql`:
+  kolom `sek_event_ticket.checked_in_at`, `checked_in_by`, index check-in.
+- Events API: `Sek_events::attendees` (`GET /events/{id}/attendees`, pengelola),
+  `check_in` (`POST /events/{id}/check-in` via `code`/`ticket_id`; 409 bila
+  sudah check-in), `undo_check_in` (`POST /events/{id}/check-in/undo`);
+  `me/events`, `events/{id}` dan respons daftar memuat `checked_in_at`.
+  Route baru ditambahkan di `config/routes.php`; `parse_utc` ditambahkan ke
+  `Sek_events`.
+- Aplikasi: `EventAttendeesScreen` (daftar peserta + ringkasan terdaftar /
+  check-in, input kode tiket + tombol Check-in, check-in per baris & undo);
+  kartu event di **Event & tiket** membuka daftar peserta; **Tiket saya**
+  menampilkan status **Sudah check-in**. Teks 16 bahasa.
+- Webhooks API: `POST /webhooks/{id}/rotate-secret` mengganti secret
+  `whsec_…`; `POST /webhooks/{id}/deliveries/{delivery_id}/redeliver`
+  mengantrekan salinan delivery. Aplikasi: tombol rotasi secret (ikon kunci),
+  bottom sheet **Riwayat pengiriman** dengan status/attempt/HTTP code dan
+  tombol **Kirim ulang**; dokumentasi `SEKITAR_WEBHOOKS.md` + OpenAPI 3.1
+  diperbarui (lint valid).
+
+## Partner API keys + scoped partner API (2026-12-29)
+
+- Migrasi `20261229235000_sekitar_api_keys.sql`: tabel `sek_api_key`
+  (account, nama, prefix, hash SHA-256, scopes `read`/`write`, active,
+  last_used_at, revoked_at).
+- Controller `Sek_partner.php` + route:
+  - Manajemen (bearer user, owner/manager): `GET/POST
+    /accounts/{id}/api-keys` (key `sk_live_…` hanya dikembalikan sekali saat
+    dibuat), `DELETE /api-keys/{id}` (cabut).
+  - Partner (header `X-Api-Key` atau `Authorization: Bearer sk_live_…`):
+    `GET /partner/me`, `GET /partner/orders`, `GET /partner/events`,
+    `GET /partner/events/{id}/attendees`,
+    `POST /partner/events/{id}/check-in`,
+    `POST /partner/events/{id}/check-in/undo` (scope `write`).
+- Aplikasi: layar **API key partner** (`lib/ui/business/api_keys_screen.dart`)
+  dari ikon kunci di AppBar **Integrasi & webhook**: daftar key, buat key
+  (nama + scope baca / baca+tulis), dialog key sekali tampil + salin, cabut.
+  Teks baru 16 bahasa.
+- Dokumentasi: `docs/SEKITAR_PARTNER_API.md` + publik
+  `/assets/docs/partner-api.md`; halaman `/developers` (ID/EN), landing page,
+  `docs/SEKITAR_WEBHOOKS.md` diperbarui; Tailwind CSS dibangun ulang.
+
+## Recipe/BOM per menu + admin 2FA backup codes (2026-12-29)
+
+- Resep/BOM: migrasi `20261229237000_sekitar_service_recipes.sql` (`sek_service_recipe`).
+  API `GET/PUT /api/v1/services/{id}/recipe` (owner/manager/catalog):
+  daftar bahan + jumlah, `HPP` otomatis dari `cost_price` bahan, margin & persen,
+  kandidat bahan; `PUT` mengganti resep dan memperbarui `sek_service.cost_price`
+  menu. Payload service kini memuat `cost_price`.
+- Aplikasi: layar `RecipeScreen` (ringkasan Harga jual / HPP / Margin, tambah
+  bahan dengan pencarian, ubah jumlah, hapus bahan, simpan resep) di menu item
+  katalog **Resep & HPP**; teks 16 bahasa.
+- Admin CMS 2FA backup codes: migrasi
+  `20261229236000_sekitar_admin_backup_codes.sql` (`app_user.totp_backup_codes`);
+  `Admin_identity` menerima TOTP atau backup code saat login/verifikasi 2FA
+  (kode dipakai sekali), `Admin::profile` membuat 8 backup code saat 2FA
+  diaktifkan, menampilkan sekali, menampilkan sisa kode, dan aksi
+  **Regenerate backup codes** (verifikasi password); form login menerima kode
+  alfanumerik 6–12 karakter.
+
+## Online event ticket payment via Duitku (2026-12-29)
+
+- Migrasi `20261229238000_sekitar_event_ticket_payments.sql`:
+  `sek_event_ticket.payment_status/payment_channel/paid_at`,
+  `sek_payment.event_ticket_id` + index.
+- API: `POST /payments/event-ticket/{ticket_id}` (buat intent Duitku via
+  VA/QRIS/e-wallet), `GET /payments/for-event-ticket/{ticket_id}` (restore
+  pembayaran aktif). Callback Duitku menandai tiket lunas (`payment_status=paid`,
+  `paid_at`, `payment_channel`), notifikasi ke pemilik tiket, dan webhook
+  `event.ticket_paid` ke akun penyelenggara; kegagalan menandai `failed`.
+  Putaran tiket gratis otomatis `paid`. Payload tiket (`me/events`,
+  `events/{id}`, attendees) memuat status pembayaran.
+- Aplikasi: `OrderPaymentScreen(kind: 'event')` mendukung metode, VA/QRIS/URL,
+  polling, ganti metode, dan restore pembayaran; **Tiket saya** menampilkan
+  **Belum dibayar/Lunas** + tombol **Bayar**; dialog setelah daftar menawarkan
+  **Bayar** langsung. Teks baru 16 bahasa.
+- Dokumentasi webhook/OpenAPI/landing/developers diperbarui
+  (`event.ticket_paid`).
+- Diuji end-to-end dengan Duitku sandbox: buat intent `201 pending`, restore
+  `200`, callback `00` menandai tiket `paid` + `paid_at`; data uji dibersihkan.
+
+## Event reminders + cancellation notifications (2026-12-29)
+
+- Migrasi `20261229239000_sekitar_event_reminders.sql`:
+  `sek_event_reminder` (event_id, user_id, created_at) + `sek_event.reminder_sent_at`.
+- API `POST /events/{id}/remind` (toggle pengingat; mengembalikan `is_reminded`
+  dan `reminder_count`); payload daftar & detail event memuat `is_reminded` dan
+  `reminder_count`.
+- Worker `php index.php sek_maintenance event_reminders` (cron tiap menit)
+  mengirim notifikasi `event_starting` ke pengguna yang meminta pengingat saat
+  `start_at` tiba, lalu menandai `reminder_sent_at` agar tidak dobel. Pembatalan
+  event oleh pengelola menghapus pengingat dan mengirim notifikasi
+  `event_cancelled` ke seluruh pemegang tiket terdaftar.
+- Aplikasi: tombol ikon pengingat (lonceng) di kartu **Event sekitar**
+  (`Ingatkan saya`/`Diingatkan`), state langsung diperbarui.
+
+## CMS menus + ByDerr branding (2026-12-29)
+
+- Migrasi `20261229240000_sekitar_cms_menus.sql`: menu `sek_events_admin`
+  dan `sek_integrations_admin` untuk semua tenant & role; entri `ops.xml`
+  (**Events & Tickets**, **Integrations & Webhooks**) + ikon menu.
+- Halaman CMS baru:
+  - `/admin/ops/events` + `/admin/ops/events/{id}`: daftar event, bisnis,
+    harga, peserta, check-in, tiket lunas, pendapatan tiket, detail peserta.
+  - `/admin/ops/integrations`: daftar webhook (tanpa secret), delivery terbaru
+    dengan aksi **Kirim ulang** (`POST /admin/ops/integrations/deliveries/{id}/redeliver`),
+    dan metadata API key partner (tanpa secret/hash).
+  - Halaman **Transaksi** diperbarui: pembayaran tiket event tampil sebagai
+    **Tiket Event #id** + kode tiket, pemesan tiket, judul event, dan link ke
+    detail event; pencarian ikut mencakup kode tiket/event/pemesan.
+- Branding CMS: seluruh teks **CMSNivo** di aplikasi, bahasa admin (9 bahasa),
+  halaman login, installer, README/AGENTS, test kontrak, dan user-agent updater
+  diganti menjadi **ByDerr**; `logo_box.png`, `logo_text.png`, dan
+  `logo_banner.png` diganti memakai ikon ByDerr; header admin memakai ikon
+  ByDerr + wordmark Plus Jakarta Sans; favicon memakai `brand_app_icon.png`.
+
+## GIF picker fix + search proxy (2026-12-29)
+
+- Masalah: saat memilih/mengirim GIF di chat, muncul assertion Flutter
+  `_dependents.isEmpty` (framework.dart) karena `TextEditingController` dan
+  `StateSetter` bottom sheet GIF dibuang/diakses saat route masih animasi tutup;
+  API Giphy lama (`dc6zaTOxFJmzC`) juga mengembalikan `403 BANNED` sehingga
+  daftar GIF selalu kosong.
+- Backend: endpoint baru `GET /api/v1/gifs/search?q=` (`Sek_gifs.php`, butuh
+  auth + rate limit 180/jam) mem-proxy pencarian halaman publik Giphy dan
+  mengembalikan `{data:[{preview, url}]}` (maks 24).
+- Flutter: bottom sheet GIF dipisah menjadi `_GifPickerSheet` (StatefulWidget)
+  dengan lifecycle controller sendiri, live search debounce 350 ms, penjaga
+  `mounted` + sequence agar respons lama tidak menimpa pencarian baru.
+- Diverifikasi di HP: cari `cat` menampilkan hasil, pilih GIF mengirim pesan
+  tanpa error, layar Event sekitar kembali terbuka normal.

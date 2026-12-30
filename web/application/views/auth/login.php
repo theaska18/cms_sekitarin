@@ -112,13 +112,24 @@
 
         <div class="flex min-w-0 flex-col justify-center px-5 py-7 sm:px-9 sm:py-9 lg:px-12 lg:py-10">
             <div class="mx-auto w-full max-w-sm">
-                <h1 id="login-title" class="text-3xl font-semibold tracking-tight text-slate-900 sm:text-[2rem]"><?php echo html_escape($labels['auth_title']); ?></h1>
-                <p class="mt-2 text-sm leading-6 text-slate-600 sm:text-[.9375rem]"><?php echo html_escape($labels['auth_intro']); ?></p>
+                <?php $is_two_factor = !empty($two_factor); ?>
+                <h1 id="login-title" class="text-3xl font-semibold tracking-tight text-slate-900 sm:text-[2rem]"><?php echo html_escape($is_two_factor ? $labels['auth_two_factor'] : $labels['auth_title']); ?></h1>
+                <p class="mt-2 text-sm leading-6 text-slate-600 sm:text-[.9375rem]"><?php echo html_escape($is_two_factor ? $labels['auth_two_factor_intro'] : $labels['auth_intro']); ?></p>
 
                 <?php if ($error_message !== NULL): ?>
                     <p id="login-error" class="mt-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-800" role="alert" aria-live="assertive"><?php echo html_escape($error_message); ?></p>
                 <?php endif; ?>
 
+                <?php if ($is_two_factor): ?>
+                <form method="post" action="/login" class="mt-7 space-y-4" autocomplete="one-time-code">
+                    <input type="hidden" name="<?php echo html_escape($csrf_token_name); ?>" value="<?php echo html_escape($csrf_hash); ?>">
+                    <div>
+                        <label for="login-totp" class="mb-2 block text-sm font-semibold text-slate-800"><?php echo html_escape($labels['auth_totp_label']); ?></label>
+                        <input id="login-totp" name="totp" type="text" inputmode="text" pattern="[A-Za-z0-9]{6,12}" maxlength="12" autocomplete="one-time-code" required autofocus class="h-11 w-full rounded-xl border border-slate-200 bg-white px-4 text-center text-lg tracking-[0.4em] text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none">
+                    </div>
+                    <button type="submit" class="inline-flex h-11 w-full items-center justify-center rounded-xl bg-indigo-700 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-800"><?php echo html_escape($labels['auth_totp_submit']); ?></button>
+                </form>
+                <?php else: ?>
                 <form method="post" action="/login" class="mt-7 space-y-4" autocomplete="on">
                     <input type="hidden" name="<?php echo html_escape($csrf_token_name); ?>" value="<?php echo html_escape($csrf_hash); ?>">
                     <div>
@@ -140,6 +151,7 @@
                     </div>
                     <button type="submit" class="inline-flex h-11 w-full items-center justify-center rounded-xl bg-indigo-700 px-4 text-sm font-semibold text-white shadow-sm shadow-indigo-900/10 transition-colors hover:bg-indigo-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 focus-visible:ring-offset-2"><?php echo html_escape($labels['auth_submit']); ?></button>
                 </form>
+                <?php endif; ?>
 
                 <nav class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5" aria-label="<?php echo html_escape($labels['auth_language']); ?>">
                     <a href="/" class="inline-flex items-center gap-2 rounded-lg text-sm font-medium text-slate-600 transition hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600">

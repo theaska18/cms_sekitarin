@@ -567,6 +567,8 @@ class Sek_live extends Sek_api_base
             'reminder_count' => $reminder_count,
             'cover_media_id' => !empty($live['cover_media_id']) ? (int) $live['cover_media_id'] : NULL,
             'comments_enabled' => !isset($live['comments_enabled']) || (int) $live['comments_enabled'] === 1,
+            'slow_mode_seconds' => max(0, (int) ($live['slow_mode_seconds'] ?? 0)),
+            'blocked_words' => isset($live['blocked_words']) ? (string) $live['blocked_words'] : '',
             'visibility' => isset($live['visibility']) ? (string) $live['visibility'] : 'public',
             'distance_m' => isset($live['_distance_m']) && $live['_distance_m'] !== NULL
                 ? (int) $live['_distance_m'] : NULL,
@@ -1694,6 +1696,29 @@ class Sek_live extends Sek_api_base
             $this->api_response->error('unprocessable', 'Komentar dimatikan oleh host.', 422);
             return;
         }
+        $user_id = (int) $this->api_auth->user_id();
+        $host_user_id = (int) $live['host_user_id'];
+        $host_role = $this->sek_account_model->member_role((int) $live['host_account_id'], $user_id);
+        $is_host = $user_id === $host_user_id || in_array($host_role, array('owner', 'manager'), TRUE);
+        if (!$is_host) {
+            $banned = $this->db->where('live_id', (int) $live['live_id'])->where('user_id', $user_id)
+                ->count_all_results('sek_live_ban') > 0;
+            if ($banned) {
+                $this->api_response->error('forbidden', 'Anda diblokir dari komentar live ini.', 403);
+                return;
+            }
+            $slow = max(0, (int) ($live['slow_mode_seconds'] ?? 0));
+            if ($slow > 0) {
+                $last = $this->db->select('created_at')->where('live_id', (int) $live['live_id'])
+                    ->where('user_id', $user_id)->where('deleted_at IS NULL', NULL, FALSE)
+                    ->order_by('comment_id', 'DESC')->limit(1)->get('sek_live_comment')->row_array();
+                if (is_array($last) && strtotime((string) $last['created_at']) + $slow > time()) {
+                    $wait = max(1, (int) (strtotime((string) $last['created_at']) + $slow - time()));
+                    $this->api_response->error('rate_limited', 'Mode lambat: tunggu ' . $wait . ' detik.', 429);
+                    return;
+                }
+            }
+        }
         if (!$this->api_auth->rate_limit('live_comment|' . $this->api_auth->user_id(), 60, 60, 20)) {
             $this->api_response->error('rate_limited', 'Terlalu cepat mengirim komentar.', 429);
             return;
@@ -1706,6 +1731,19 @@ class Sek_live extends Sek_api_base
         if ($text === '' || mb_strlen($text) > 300) {
             $this->api_response->error('validation_error', 'Komentar wajib diisi (maksimal 300 karakter).', 422);
             return;
+        }
+        if ($this->moderation_block($text, 'live_comment', (int) $live['live_id'])) {
+            return;
+        }
+        $blocked = $this->blocked_words_list($live);
+        if ($blocked) {
+            $lower = function_exists('mb_strtolower') ? mb_strtolower($text, 'UTF-8') : strtolower($text);
+            foreach ($blocked as $word) {
+                if (mb_strpos($lower, $word) !== FALSE) {
+                    $this->api_response->error('validation_error', 'Komentar mengandung kata terlarang.', 422);
+                    return;
+                }
+            }
         }
         $now = gmdate('Y-m-d H:i:s');
         $this->db->insert('sek_live_comment', array(
@@ -1839,6 +1877,104 @@ class Sek_live extends Sek_api_base
                 ->update('sek_live_comment', array('deleted_at' => gmdate('Y-m-d H:i:s')));
         }
         $this->api_response->ok(array('deleted' => TRUE));
+    }
+
+    /** POST /live/{id}/moderation — host sets slow mode and blocked words. */
+    public function moderation($live_id = 0)
+    {
+        if (!$this->require_method(array('POST', 'PATCH')) || !$this->require_auth()) return;
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) return;
+        if (!$this->is_live_host($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat mengatur moderasi.', 403);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) return;
+        $update = array('updated_at' => gmdate('Y-m-d H:i:s'));
+        if (array_key_exists('slow_mode_seconds', $body)) {
+            $slow = (int) $body['slow_mode_seconds'];
+            if ($slow < 0 || $slow > 300) {
+                $this->api_response->error('validation_error', 'Mode lambat 0–300 detik.', 422);
+                return;
+            }
+            $update['slow_mode_seconds'] = $slow;
+        }
+        if (array_key_exists('blocked_words', $body)) {
+            $raw = is_array($body['blocked_words']) ? implode(',', $body['blocked_words']) : (string) $body['blocked_words'];
+            $raw = mb_substr(trim($raw), 0, 500);
+            $update['blocked_words'] = $raw === '' ? NULL : $raw;
+        }
+        $this->db->where('live_id', (int) $live['live_id'])->update('sek_live', $update);
+        $fresh = $this->find_live((int) $live['live_id']);
+        $this->api_response->ok(array('live' => $this->payload($fresh, FALSE, 0)));
+    }
+
+    /** POST /live/{id}/ban — host blocks a viewer from commenting. */
+    public function ban($live_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) return;
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) return;
+        if (!$this->is_live_host($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat memblokir penonton.', 403);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) return;
+        $user_id = (int) ($body['user_id'] ?? 0);
+        if ($user_id <= 0 || $user_id === (int) $live['host_user_id']) {
+            $this->api_response->error('validation_error', 'Pengguna tidak valid.', 422);
+            return;
+        }
+        $exists = $this->db->where('live_id', (int) $live['live_id'])->where('user_id', $user_id)
+            ->count_all_results('sek_live_ban') > 0;
+        if (!$exists) {
+            $this->db->insert('sek_live_ban', array(
+                'live_id' => (int) $live['live_id'],
+                'user_id' => $user_id,
+                'banned_by' => (int) $this->api_auth->user_id(),
+                'created_at' => gmdate('Y-m-d H:i:s'),
+            ));
+        }
+        $this->db->where('live_id', (int) $live['live_id'])->where('user_id', $user_id)
+            ->update('sek_live_comment', array('deleted_at' => gmdate('Y-m-d H:i:s')));
+        $this->api_response->ok(array('banned' => TRUE, 'user_id' => $user_id));
+    }
+
+    /** POST /live/{id}/unban/{user_id} — host lifts a viewer block. */
+    public function unban($live_id = 0, $user_id = 0)
+    {
+        if (!$this->require_method(array('POST', 'DELETE')) || !$this->require_auth()) return;
+        $live = $this->find_live((int) $live_id);
+        if ($live === NULL) return;
+        if (!$this->is_live_host($live)) {
+            $this->api_response->error('forbidden', 'Hanya host yang dapat membuka blokir.', 403);
+            return;
+        }
+        $this->db->where('live_id', (int) $live['live_id'])->where('user_id', (int) $user_id)
+            ->delete('sek_live_ban');
+        $this->api_response->ok(array('banned' => FALSE, 'user_id' => (int) $user_id));
+    }
+
+    private function is_live_host($live)
+    {
+        $user_id = (int) $this->api_auth->user_id();
+        if ($user_id === (int) $live['host_user_id']) return TRUE;
+        $role = $this->sek_account_model->member_role((int) $live['host_account_id'], $user_id);
+        return in_array($role, array('owner', 'manager'), TRUE);
+    }
+
+    private function blocked_words_list($live)
+    {
+        $raw = isset($live['blocked_words']) ? (string) $live['blocked_words'] : '';
+        if (trim($raw) === '') return array();
+        $list = array();
+        foreach (preg_split('/[,\\n]+/', $raw) as $word) {
+            $word = trim(function_exists('mb_strtolower') ? mb_strtolower($word, 'UTF-8') : strtolower($word));
+            if ($word !== '' && mb_strlen($word) >= 2) $list[] = $word;
+        }
+        return $list;
     }
 
     /** POST /live/{id}/end — host ends the live. */

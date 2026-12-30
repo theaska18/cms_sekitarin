@@ -244,6 +244,9 @@ class Sek_chat_orders extends Sek_api_base
         if ($body === NULL) {
             return;
         }
+        if ($this->order_risk_blocked((int) $this->api_auth->user_id())) {
+            return;
+        }
         $driver_id = (int) ($body['driver_account_id'] ?? 0);
         $driver = $this->sek_account_model->find($driver_id);
         if (!is_array($driver) || (string) $driver['status'] !== 'active'
@@ -756,6 +759,22 @@ class Sek_chat_orders extends Sek_api_base
             'payment_status' => $status,
             'channel' => 'cash',
         ));
+        if ($status === 'paid' && !empty($fresh['driver_account_id'])) {
+            $amount = 0.0;
+            if (isset($fresh['driver_price']) && $fresh['driver_price'] !== NULL) {
+                $amount = (float) $fresh['driver_price'];
+            } elseif (isset($fresh['requester_price']) && $fresh['requester_price'] !== NULL) {
+                $amount = (float) $fresh['requester_price'];
+            }
+            $this->dispatch_webhooks((int) $fresh['driver_account_id'], 'payment.paid', array(
+                'kind' => 'chat_order',
+                'order_id' => (int) $fresh['order_id'],
+                'code' => (string) ($fresh['code'] ?? ''),
+                'amount' => $amount,
+                'channel' => 'cash',
+                'reference' => (string) ($fresh['code'] ?? ''),
+            ));
+        }
         $this->api_response->ok(array('order' => $this->payload($fresh)));
     }
 

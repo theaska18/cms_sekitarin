@@ -1,4 +1,4 @@
-"""Regression contract for the shared CMSNivo admin header navigation."""
+"""Regression contract for the shared ByDerr admin header navigation."""
 
 from pathlib import Path
 import unittest

@@ -38,7 +38,7 @@ class Sek_notifier
             'created_at' => $now,
         ));
         $notification_id = (int) $this->CI->db->insert_id();
-        $this->publish_created($user_id, $type, $notification_id, FALSE);
+        $this->publish_created($user_id, $type, $notification_id, FALSE, $title, $stored_body, $data);
 
         $devices = $this->CI->db->select('device_id, push_token')
             ->where('user_id', $user_id)
@@ -62,6 +62,29 @@ class Sek_notifier
                 'next_attempt_at' => $now,
                 'created_at' => $now,
             ));
+        }
+        // Repeat order/offer alerts like a Shopee-style ringing reminder
+        // until the recipient responds (the worker skips handled orders).
+        if (in_array((string) $type, array('order_new', 'order_request', 'order_offer'), TRUE)) {
+            $reminder_data = is_array($data) ? $data : array();
+            $reminder_data['reminder'] = 1;
+            $reminder_json = json_encode($reminder_data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            foreach (array(15, 30, 45, 60) as $delay) {
+                foreach ($devices as $device) {
+                    $this->CI->db->insert('sek_push_queue', array(
+                        'notification_id' => $notification_id,
+                        'user_id' => $user_id,
+                        'device_id' => (int) $device['device_id'],
+                        'push_token' => (string) $device['push_token'],
+                        'title' => mb_substr($push_title, 0, 150),
+                        'body' => mb_substr($push_body, 0, 500),
+                        'data_json' => $reminder_json,
+                        'status' => 'pending',
+                        'next_attempt_at' => gmdate('Y-m-d H:i:s', time() + (int) $delay),
+                        'created_at' => $now,
+                    ));
+                }
+            }
         }
         return $notification_id;
     }
@@ -138,7 +161,7 @@ class Sek_notifier
                     'data_json' => $json,
                     'created_at' => $now,
                 ));
-            $this->publish_created($user_id, $type, (int) $existing['notification_id'], TRUE);
+            $this->publish_created($user_id, $type, (int) $existing['notification_id'], TRUE, $title, $body, $payload);
             return (int) $existing['notification_id'];
         }
 
@@ -152,7 +175,7 @@ class Sek_notifier
             'created_at' => $now,
         ));
         $notification_id = (int) $this->CI->db->insert_id();
-        $this->publish_created($user_id, $type, $notification_id, FALSE);
+        $this->publish_created($user_id, $type, $notification_id, FALSE, $title, $body, $data);
         $this->enqueue_push($user_id, $notification_id, $title, $body, $json, $now);
         return $notification_id;
     }
@@ -161,7 +184,7 @@ class Sek_notifier
      * Tell the owner's live sockets that an in-app notification changed so
      * badges and the notification list update without polling.
      */
-    private function publish_created($user_id, $type, $notification_id, $aggregate)
+    private function publish_created($user_id, $type, $notification_id, $aggregate, $title = '', $body = '', $data = array())
     {
         if ((int) $user_id <= 0) {
             return;
@@ -171,6 +194,9 @@ class Sek_notifier
             'notification_id' => (int) $notification_id,
             'type' => (string) $type,
             'aggregate' => (bool) $aggregate,
+            'title' => (string) $title,
+            'body' => (string) $body,
+            'data' => is_array($data) ? $data : array(),
         ));
     }
 

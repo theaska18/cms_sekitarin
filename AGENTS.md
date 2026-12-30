@@ -1,6 +1,6 @@
-# CMSNivo — Agent Guide
+# ByDerr — Agent Guide
 
-CMSNivo is a CodeIgniter 3 PHP app in `web/`, served by Apache. Docker Compose runs
+ByDerr is a CodeIgniter 3 PHP app in `web/`, served by Apache. Docker Compose runs
 the app and MySQL. Tailwind source is `tailwind/input.css`; build output is
 `web/assets/css/tailwind.css`. Python tests are source-level contract checks, not
 end-to-end tests.
@@ -54,7 +54,7 @@ processes; the Flutter app is a separate client.
   feeds, contacts, places/business listings, and geospatial queries.
 - Nearby queries (map and the 2 km Post feed) need spatial indexes and bounded
   search (radius, limit); do not scan full tables.
-- Reuse CMSNivo tenant/permission patterns and Finance document flows where a
+- Reuse ByDerr tenant/permission patterns and Finance document flows where a
   business account needs orders, invoices, or payments.
 - Keep stored time in UTC; render client times in the device time zone.
 - The Flutter client must never receive secrets; public API auth uses per-device

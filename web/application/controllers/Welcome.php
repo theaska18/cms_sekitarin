@@ -12,11 +12,32 @@ class Welcome extends CI_Controller
         $this->load->library('admin_identity');
         $admin_user = $this->admin_identity->current_user();
         $this->cache_public_page(300);
+        $lang = $this->landing_language();
 
-        $this->load->view('welcome_message', array(
-            'web_name' => $this->property_store->web_name('CMSNivo'),
+        $this->load->view($lang === 'id' ? 'welcome_message' : 'welcome_message_en', array(
+            'web_name' => $this->property_store->web_name('ByDerr'),
             'admin_user' => $admin_user,
+            'lang' => $lang,
         ));
+    }
+
+    /** ?lang=id|en override, otherwise Indonesian browsers get Indonesian and everything else English. */
+    private function landing_language()
+    {
+        $query = strtolower(trim((string) $this->input->get('lang')));
+        if ($query === 'id' || $query === 'en') {
+            return $query;
+        }
+        $accept = strtolower((string) $this->input->server('HTTP_ACCEPT_LANGUAGE'));
+        if ($accept === '') {
+            return 'en';
+        }
+        $first = trim(explode(',', $accept)[0]);
+        $tag = trim(explode(';', $first)[0]);
+        if ($tag === 'id' || $tag === 'in' || strpos($tag, 'id-') === 0 || strpos($tag, 'in-') === 0) {
+            return 'id';
+        }
+        return 'en';
     }
 
     private function cache_public_page($seconds = 300)
@@ -25,6 +46,7 @@ class Welcome extends CI_Controller
         $this->output->set_header('Cache-Control: public, max-age=' . $seconds . ', stale-while-revalidate=60');
         $this->output->set_header('Pragma: public');
         $this->output->set_header('Expires: ' . gmdate('D, d M Y H:i:s', time() + $seconds) . ' GMT');
+        $this->output->set_header('Vary: Accept-Language');
     }
 
     private function public_landing_page_enabled()

@@ -258,7 +258,7 @@ if ($success) {
     exit;
 }
 
-$body = '<p class="eyebrow">Installer</p><h1>Instalasi CMSNivo</h1><p class="lead">Pulihkan database dari file backup di <span class="mono">web/data</span>, atau sambungkan ke database yang sudah ada, lalu simpan konfigurasi ke <span class="mono">web/.env</span>.</p>';
+$body = '<p class="eyebrow">Installer</p><h1>Instalasi ByDerr</h1><p class="lead">Pulihkan database dari file backup di <span class="mono">web/data</span>, atau sambungkan ke database yang sudah ada, lalu simpan konfigurasi ke <span class="mono">web/.env</span>.</p>';
 if (!$backups) {
     $body .= '<div class="alert">Tidak ada file <span class="mono">*.sql.gz</span> di <span class="mono">web/data</span>. Mode restore tidak tersedia; mode sambung ke database yang sudah ada tetap bisa dipakai.</div>';
 }
@@ -296,4 +296,4 @@ $body .= '<p class="muted" id="install-existing-hint" hidden>Installer akan meme
 $body .= '<div class="actions"><button type="submit">Pasang aplikasi</button><a class="button secondary" href="/">Batal</a></div>';
 $body .= '</form>';
 $body .= '<script>(function(){var mode=document.getElementById("mode");var section=document.getElementById("install-backup-section");var hint=document.getElementById("install-existing-hint");var backup=document.getElementById("backup");function sync(){var existing=mode.value==="existing";section.hidden=existing;hint.hidden=!existing;backup.required=!existing;}mode.addEventListener("change",sync);sync();})();</script>';
-install_page('Instalasi CMSNivo', $body);
+install_page('Instalasi ByDerr', $body);

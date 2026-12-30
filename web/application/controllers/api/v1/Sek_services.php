@@ -40,8 +40,9 @@ class Sek_services extends Sek_api_base
             return;
         }
 
-        if (!in_array($this->sek_account_model->member_role((int) $account_id, $this->api_auth->user_id()), array('owner', 'manager'), TRUE)) {
-            $this->api_response->error('forbidden', 'Hanya owner atau manager yang dapat mengubah katalog.', 403);
+        if (!in_array($this->sek_account_model->member_role((int) $account_id, $this->api_auth->user_id()), array('owner', 'manager'), TRUE)
+            && !$this->sek_account_model->member_can((int) $account_id, $this->api_auth->user_id(), 'catalog')) {
+            $this->api_response->error('forbidden', 'Hanya owner, manager, atau staf berizin katalog yang dapat mengubah katalog.', 403);
             return;
         }
         $body = $this->body();
@@ -79,8 +80,9 @@ class Sek_services extends Sek_api_base
             $this->api_response->error('not_found', 'Layanan tidak ditemukan.', 404);
             return;
         }
-        if (!in_array($this->sek_account_model->member_role((int) $service['account_id'], $this->api_auth->user_id()), array('owner', 'manager'), TRUE)) {
-            $this->api_response->error('forbidden', 'Hanya owner atau manager yang dapat mengubah katalog.', 403);
+        if (!in_array($this->sek_account_model->member_role((int) $service['account_id'], $this->api_auth->user_id()), array('owner', 'manager'), TRUE)
+            && !$this->sek_account_model->member_can((int) $service['account_id'], $this->api_auth->user_id(), 'catalog')) {
+            $this->api_response->error('forbidden', 'Hanya owner, manager, atau staf berizin katalog yang dapat mengubah katalog.', 403);
             return;
         }
 
@@ -104,15 +106,165 @@ class Sek_services extends Sek_api_base
             $this->api_response->error('validation_error', $options, 422);
             return;
         }
+        $oldStock = $service['stock_quantity'] !== NULL ? (int) $service['stock_quantity'] : NULL;
         if ($this->sek_order_model->update_service((int) $service_id, $clean) === FALSE) {
             $this->api_response->error('server_error', 'Layanan gagal disimpan.', 500);
             return;
+        }
+        if (array_key_exists('stock_quantity', $clean) && $clean['stock_quantity'] !== NULL && $oldStock !== NULL) {
+            $delta = (int) $clean['stock_quantity'] - $oldStock;
+            if ($delta !== 0) {
+                $this->sek_order_model->stock_move((int) $service['account_id'], (int) $service_id, $delta, 'adjust', 'Ubah stok', (int) $this->api_auth->user_id());
+            }
         }
         if (is_array($options)) {
             $this->sek_order_model->replace_service_options((int) $service_id, $options);
         }
         $fresh = $this->sek_order_model->find_service((int) $service_id);
         $this->api_response->ok(array('service' => $this->service_payload($fresh)));
+    }
+
+    /** GET/POST /accounts/{id}/stock-opname — physical stock count adjustment. */
+    public function opname($account_id = 0)
+    {
+        if (!$this->require_method(array('GET', 'POST')) || !$this->require_auth()) return;
+        $account = $this->sek_account_model->find((int) $account_id);
+        if (!is_array($account) || (string) $account['status'] !== 'active') {
+            $this->api_response->error('not_found', 'Akun tidak ditemukan.', 404);
+            return;
+        }
+        $user_id = (int) $this->api_auth->user_id();
+        $role = $this->sek_account_model->member_role((int) $account_id, $user_id);
+        if ($role === NULL) {
+            $this->api_response->error('forbidden', 'Anda tidak memiliki akses ke akun ini.', 403);
+            return;
+        }
+        if (strtoupper((string) $this->input->method(TRUE)) === 'GET') {
+            $rows = $this->db->where('account_id', (int) $account_id)
+                ->where('track_stock', 1)->where('kind !=', 'ride')
+                ->order_by('name', 'ASC')->get('sek_service')->result_array();
+            $data = array();
+            foreach ($rows as $row) {
+                $data[] = array(
+                    'service_id' => (int) $row['service_id'],
+                    'name' => (string) $row['name'],
+                    'sku' => $row['sku'],
+                    'unit' => (string) $row['unit'],
+                    'stock_quantity' => $row['stock_quantity'] !== NULL ? (int) $row['stock_quantity'] : 0,
+                    'stock_min' => $row['stock_min'] !== NULL ? (int) $row['stock_min'] : NULL,
+                );
+            }
+            $this->api_response->ok(array('data' => $data));
+            return;
+        }
+        if (!in_array($role, array('owner', 'manager'), TRUE)
+            && !$this->sek_account_model->member_can((int) $account_id, $user_id, 'catalog')) {
+            $this->api_response->error('forbidden', 'Hanya owner, manager, atau staf berizin katalog yang dapat melakukan opname.', 403);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) return;
+        $service_id = (int) ($body['service_id'] ?? 0);
+        $counted = $body['counted_quantity'] ?? NULL;
+        if ($service_id <= 0 || $counted === NULL || !is_numeric($counted) || (int) $counted < 0) {
+            $this->api_response->error('validation_error', 'Jumlah fisik harus angka ≥ 0.', 422);
+            return;
+        }
+        $counted = (int) $counted;
+        $service = $this->db->where('service_id', $service_id)
+            ->where('account_id', (int) $account_id)->where('track_stock', 1)->limit(1)
+            ->get('sek_service')->row_array();
+        if (!is_array($service)) {
+            $this->api_response->error('not_found', 'Produk berstok tidak ditemukan.', 404);
+            return;
+        }
+        $current = $service['stock_quantity'] !== NULL ? (int) $service['stock_quantity'] : 0;
+        $delta = $counted - $current;
+        $note = isset($body['note']) ? trim((string) $body['note']) : '';
+        $note = $note === '' ? 'Stok opname' : mb_substr('Opname: ' . $note, 0, 255);
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('service_id', $service_id)->update('sek_service', array(
+            'stock_quantity' => $counted,
+            'updated_at' => $now,
+        ));
+        $this->sek_order_model->stock_move((int) $account_id, $service_id, $delta, 'opname', $note, $user_id);
+        $this->sek_order_model->low_stock_notify((int) $account_id, $service_id, $account);
+        $fresh = $this->sek_order_model->find_service($service_id);
+        $this->api_response->ok(array(
+            'service' => $this->service_payload($fresh),
+            'previous_stock' => $current,
+            'counted_quantity' => $counted,
+            'delta' => $delta,
+        ));
+    }
+
+    /** GET /accounts/{id}/stock-movements — stock mutation ledger. */
+    public function movements($account_id = 0)
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) return;
+        $role = $this->sek_account_model->member_role((int) $account_id, $this->api_auth->user_id());
+        if ($role === NULL) {
+            $this->api_response->error('forbidden', 'Anda tidak memiliki akses ke akun ini.', 403);
+            return;
+        }
+        $this->db->select('m.*, s.name AS service_name, u.display_name AS actor_name')
+            ->from('sek_stock_movement m')
+            ->join('sek_service s', 's.service_id = m.service_id', 'left')
+            ->join('sek_user u', 'u.user_id = m.actor_user_id', 'left')
+            ->where('m.account_id', (int) $account_id);
+        $service_filter = (int) $this->input->get('service_id', TRUE);
+        if ($service_filter > 0) $this->db->where('m.service_id', $service_filter);
+        $rows = $this->db->order_by('m.movement_id', 'DESC')->limit(100)->get()->result_array();
+        $data = array();
+        foreach ($rows as $row) {
+            $data[] = array(
+                'movement_id' => (int) $row['movement_id'],
+                'service_id' => (int) $row['service_id'],
+                'service_name' => (string) ($row['service_name'] ?? ''),
+                'delta' => (int) $row['delta'],
+                'type' => (string) $row['type'],
+                'note' => $row['note'],
+                'actor_name' => $row['actor_name'],
+                'created_at' => $this->utc($row['created_at']),
+            );
+        }
+        $this->api_response->ok(array('data' => $data));
+    }
+
+    /** POST /accounts/{id}/services/import-ai — extract a catalog item from a photo. */
+    public function import_ai($account_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $account = $this->sek_account_model->find((int) $account_id);
+        if (!is_array($account) || (string) $account['status'] !== 'active') {
+            $this->api_response->error('not_found', 'Akun tidak ditemukan.', 404);
+            return;
+        }
+        if (!in_array($this->sek_account_model->member_role((int) $account_id, $this->api_auth->user_id()), array('owner', 'manager'), TRUE)
+            && !$this->sek_account_model->member_can((int) $account_id, $this->api_auth->user_id(), 'catalog')) {
+            $this->api_response->error('forbidden', 'Hanya owner, manager, atau staf berizin katalog yang dapat mengubah katalog.', 403);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) return;
+        $media_id = isset($body['media_id']) ? (int) $body['media_id'] : 0;
+        $media = $media_id > 0 ? $this->sek_media_model->find($media_id) : NULL;
+        if (!is_array($media) || (int) $media['owner_user_id'] !== (int) $this->api_auth->user_id()
+            || (string) $media['status'] !== 'ready') {
+            $this->api_response->error('validation_error', 'media_id tidak valid.', 422);
+            return;
+        }
+        $this->load->model('sek_ai_model');
+        $result = $this->sek_ai_model->extract_product_from_media($media_id);
+        if (!is_array($result) || ($result['status'] ?? '') !== 'ok') {
+            $this->api_response->error('unprocessable', 'AI belum dapat membaca produk dari foto. Isi manual atau coba foto lain.', 422);
+            return;
+        }
+        $item = $result['item'];
+        $item['image_media_id'] = $media_id;
+        $this->api_response->ok(array('item' => $item));
     }
 
     private function validated($body, $partial = FALSE)
@@ -264,6 +416,10 @@ class Sek_services extends Sek_api_base
             && $fields['available_from'] === $fields['available_to']) {
             return 'Jam buka dan tutup tidak boleh sama.';
         }
+        if (array_key_exists('outlet_id', $body)) {
+            $oid = $body['outlet_id'];
+            $fields['outlet_id'] = ($oid === NULL || $oid === '' || (int) $oid <= 0) ? NULL : (int) $oid;
+        }
         if (array_key_exists('is_active', $body)) {
             $fields['is_active'] = $this->api_validation->bool_value($body['is_active']) ? 1 : 0;
         }
@@ -325,8 +481,172 @@ class Sek_services extends Sek_api_base
         return $options;
     }
 
+    /** GET/PUT /services/{id}/recipe — recipe/BOM ingredients + automatic HPP. */
+    public function recipe($service_id = 0)
+    {
+        if (!$this->require_method(array('GET', 'PUT', 'POST')) || !$this->require_auth()) return;
+        $service = $this->sek_order_model->find_service((int) $service_id);
+        if (!is_array($service)) {
+            $this->api_response->error('not_found', 'Layanan tidak ditemukan.', 404);
+            return;
+        }
+        $account_id = (int) $service['account_id'];
+        if (!in_array($this->sek_account_model->member_role($account_id, $this->api_auth->user_id()), array('owner', 'manager'), TRUE)
+            && !$this->sek_account_model->member_can($account_id, $this->api_auth->user_id(), 'catalog')) {
+            $this->api_response->error('forbidden', 'Hanya owner, manager, atau staf berizin katalog yang dapat mengelola resep.', 403);
+            return;
+        }
+        if (!$this->db->table_exists('sek_service_recipe')) {
+            $this->api_response->error('server_error', 'Fitur resep belum dimigrasi.', 500);
+            return;
+        }
+        $method = strtoupper((string) $this->input->method(TRUE));
+        if ($method !== 'GET') {
+            $body = $this->body();
+            if ($body === NULL) return;
+            $raw_items = isset($body['items']) && is_array($body['items']) ? $body['items'] : NULL;
+            if ($raw_items === NULL || count($raw_items) > 60) {
+                $this->api_response->error('validation_error', 'items resep wajib (maks 60 bahan).', 422);
+                return;
+            }
+            $items = array();
+            $seen = array();
+            foreach ($raw_items as $index => $raw) {
+                if (!is_array($raw)) {
+                    $this->api_response->error('validation_error', 'Bahan ke-' . ($index + 1) . ' tidak valid.', 422);
+                    return;
+                }
+                $ingredient_id = isset($raw['ingredient_service_id']) ? (int) $raw['ingredient_service_id'] : 0;
+                $quantity = isset($raw['quantity']) && is_numeric($raw['quantity']) ? (float) $raw['quantity'] : 0;
+                if ($ingredient_id <= 0 || $ingredient_id === (int) $service_id) {
+                    $this->api_response->error('validation_error', 'Bahan ke-' . ($index + 1) . ' tidak valid.', 422);
+                    return;
+                }
+                if (isset($seen[$ingredient_id])) {
+                    $this->api_response->error('validation_error', 'Bahan duplikat.', 422);
+                    return;
+                }
+                if ($quantity <= 0 || $quantity > 100000) {
+                    $this->api_response->error('validation_error', 'Jumlah bahan tidak valid.', 422);
+                    return;
+                }
+                $ingredient = $this->db->where('service_id', $ingredient_id)
+                    ->where('account_id', $account_id)->limit(1)->get('sek_service')->row_array();
+                if (!is_array($ingredient)) {
+                    $this->api_response->error('validation_error', 'Bahan tidak ditemukan di akun ini.', 422);
+                    return;
+                }
+                $seen[$ingredient_id] = TRUE;
+                $items[] = array('ingredient_service_id' => $ingredient_id, 'quantity' => round($quantity, 3));
+            }
+            $now = gmdate('Y-m-d H:i:s');
+            $this->db->trans_start();
+            $this->db->where('service_id', (int) $service_id)->delete('sek_service_recipe');
+            $hpp = 0.0;
+            foreach ($items as $item) {
+                $this->db->insert('sek_service_recipe', array(
+                    'account_id' => $account_id,
+                    'service_id' => (int) $service_id,
+                    'ingredient_service_id' => $item['ingredient_service_id'],
+                    'quantity' => $item['quantity'],
+                    'created_at' => $now,
+                ));
+                $ingredient = $this->db->where('service_id', $item['ingredient_service_id'])
+                    ->limit(1)->get('sek_service')->row_array();
+                $cost = is_array($ingredient) && $ingredient['cost_price'] !== NULL
+                    ? (float) $ingredient['cost_price'] : 0.0;
+                $hpp += $cost * $item['quantity'];
+            }
+            if ($items) {
+                $this->db->where('service_id', (int) $service_id)
+                    ->update('sek_service', array('cost_price' => round($hpp, 2)));
+            }
+            $this->db->trans_complete();
+            if (!$this->db->trans_status()) {
+                $this->api_response->error('server_error', 'Resep gagal disimpan.', 500);
+                return;
+            }
+            $fresh = $this->sek_order_model->find_service((int) $service_id);
+            $this->api_response->ok($this->recipe_payload($fresh));
+            return;
+        }
+        $this->api_response->ok($this->recipe_payload($service));
+    }
+
+    private function recipe_payload($service)
+    {
+        $service_id = (int) $service['service_id'];
+        $account_id = (int) $service['account_id'];
+        $rows = $this->db->select('r.quantity, s.service_id, s.name, s.unit, s.kind, s.cost_price, s.price')
+            ->from('sek_service_recipe r')
+            ->join('sek_service s', 's.service_id = r.ingredient_service_id', 'inner')
+            ->where('r.service_id', $service_id)
+            ->order_by('r.recipe_id', 'ASC')->get()->result_array();
+        $items = array();
+        $hpp = 0.0;
+        foreach ($rows as $row) {
+            $cost = $row['cost_price'] !== NULL ? (float) $row['cost_price'] : 0.0;
+            $qty = (float) $row['quantity'];
+            $subtotal = round($cost * $qty, 2);
+            $hpp += $subtotal;
+            $items[] = array(
+                'ingredient_service_id' => (int) $row['service_id'],
+                'name' => (string) $row['name'],
+                'unit' => (string) $row['unit'],
+                'kind' => (string) $row['kind'],
+                'cost_price' => $row['cost_price'] !== NULL ? $cost : NULL,
+                'price' => (float) $row['price'],
+                'quantity' => $qty,
+                'subtotal' => $subtotal,
+            );
+        }
+        $price = (float) $service['price'];
+        $effective = isset($service['discount_price']) && $service['discount_price'] !== NULL
+            && (float) $service['discount_price'] > 0 && (float) $service['discount_price'] < $price
+            ? (float) $service['discount_price'] : $price;
+        $margin = round($effective - $hpp, 2);
+        $available = $this->db->select('service_id, name, unit, kind, cost_price, price, track_stock')
+            ->where('account_id', $account_id)->where('service_id !=', $service_id)
+            ->where('is_active', 1)->where('kind !=', 'ride')
+            ->order_by('name', 'ASC')->limit(300)->get('sek_service')->result_array();
+        $candidates = array();
+        foreach ($available as $row) {
+            $candidates[] = array(
+                'service_id' => (int) $row['service_id'],
+                'name' => (string) $row['name'],
+                'unit' => (string) $row['unit'],
+                'kind' => (string) $row['kind'],
+                'cost_price' => $row['cost_price'] !== NULL ? (float) $row['cost_price'] : NULL,
+                'price' => (float) $row['price'],
+            );
+        }
+        return array(
+            'service' => array(
+                'service_id' => $service_id,
+                'name' => (string) $service['name'],
+                'kind' => (string) $service['kind'],
+                'price' => $price,
+                'discount_price' => isset($service['discount_price']) && $service['discount_price'] !== NULL
+                    ? (float) $service['discount_price'] : NULL,
+                'effective_price' => $effective,
+                'currency' => (string) $service['currency'],
+                'cost_price' => isset($service['cost_price']) && $service['cost_price'] !== NULL
+                    ? (float) $service['cost_price'] : NULL,
+            ),
+            'items' => $items,
+            'hpp' => round($hpp, 2),
+            'margin' => $margin,
+            'margin_percent' => $effective > 0 ? round($margin / $effective * 100, 1) : 0.0,
+            'available' => $candidates,
+        );
+    }
+
     private function service_payload($service, $options = NULL, $timezone = NULL, $sold = NULL)
     {
+        $rating_row = $this->db->select('AVG(rating) AS avg_rating, COUNT(*) AS rating_count')
+            ->where('service_id', (int) $service['service_id'])
+            ->get('sek_service_review')->row_array();
+        $rating_count = is_array($rating_row) ? (int) $rating_row['rating_count'] : 0;
         if ($sold === NULL) {
             $counts = $this->sek_order_model->sold_counts(array((int) $service['service_id']));
             $sold = isset($counts[(int) $service['service_id']])
@@ -343,6 +663,8 @@ class Sek_services extends Sek_api_base
             'name' => (string) $service['name'],
             'description' => $service['description'],
             'price' => (float) $service['price'],
+            'cost_price' => isset($service['cost_price']) && $service['cost_price'] !== NULL
+                ? (float) $service['cost_price'] : NULL,
             'discount_price' => $service['discount_price'] !== NULL
                 ? (float) $service['discount_price'] : NULL,
             'currency' => (string) $service['currency'],
@@ -355,8 +677,12 @@ class Sek_services extends Sek_api_base
                 ? (string) $service['sku'] : NULL,
             'weight_grams' => isset($service['weight_grams'])
                 ? (int) $service['weight_grams'] : NULL,
+            'outlet_id' => isset($service['outlet_id']) && $service['outlet_id'] !== NULL
+                ? (int) $service['outlet_id'] : NULL,
             'track_stock' => (int) ($service['track_stock'] ?? 0) === 1,
             'stock_quantity' => $service['stock_quantity'] !== NULL ? (int) $service['stock_quantity'] : NULL,
+            'rating_average' => $rating_count > 0 ? round((float) $rating_row['avg_rating'], 2) : NULL,
+            'rating_count' => $rating_count,
             'stock_min' => $service['stock_min'] !== NULL ? (int) $service['stock_min'] : NULL,
             'min_order' => (int) ($service['min_order'] ?? 1),
             'available_days' => isset($service['available_days']) && $service['available_days'] !== NULL

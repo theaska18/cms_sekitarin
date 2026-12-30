@@ -10,7 +10,7 @@ class Pages extends CI_Controller
     {
         parent::__construct();
         $this->load->library('property_store');
-        $this->web_name = $this->property_store->web_name('CMSNivo');
+        $this->web_name = $this->property_store->web_name('ByDerr');
         $this->load->library('admin_identity');
         $this->admin_user = $this->admin_identity->current_user();
     }
@@ -20,7 +20,14 @@ class Pages extends CI_Controller
         if (!$this->redirect_if_public_landing_disabled()) {
             return;
         }
-        $this->render_page('features', 'Fitur Aplikasi Usaha, UMKM, Ojek, Warung & Kasir Gratis');
+        $lang = $this->landing_language();
+        $this->render_page(
+            'features',
+            $lang === 'id'
+                ? 'Fitur Aplikasi Usaha, UMKM, Ojek, Warung & Kasir Gratis'
+                : 'Features — Business, UMKM, Ride, Stall & Free POS App',
+            array('lang' => $lang)
+        );
     }
 
     public function about()
@@ -28,7 +35,8 @@ class Pages extends CI_Controller
         if (!$this->redirect_if_public_landing_disabled()) {
             return;
         }
-        $this->render_page('about', 'About');
+        $lang = $this->landing_language();
+        $this->render_page('about', $lang === 'id' ? 'Tentang ByDerr' : 'About ByDerr', array('lang' => $lang));
     }
 
     public function contact()
@@ -43,6 +51,7 @@ class Pages extends CI_Controller
         $old = array('name' => '', 'email' => '', 'subject' => '', 'message' => '');
         $turnstile_secret = trim((string) getenv('TURNSTILE_SECRET'));
         $captcha_question = NULL;
+        $lang = $this->landing_language();
 
         if (strtoupper((string) $this->input->method(TRUE)) === 'POST') {
             $old['name'] = trim((string) $this->input->post('name', TRUE));
@@ -58,13 +67,13 @@ class Pages extends CI_Controller
             }
 
             if ($old['name'] === '' || mb_strlen($old['name']) > 120) {
-                $error = 'Nama wajib diisi (maksimal 120 karakter).';
+                $error = $lang === 'id' ? 'Nama wajib diisi (maksimal 120 karakter).' : 'Name is required (max 120 characters).';
             } elseif (!filter_var($old['email'], FILTER_VALIDATE_EMAIL) || mb_strlen($old['email']) > 190) {
-                $error = 'Email tidak valid.';
+                $error = $lang === 'id' ? 'Email tidak valid.' : 'Invalid email.';
             } elseif ($old['subject'] === '' || mb_strlen($old['subject']) > 190) {
-                $error = 'Subjek wajib diisi (maksimal 190 karakter).';
+                $error = $lang === 'id' ? 'Subjek wajib diisi (maksimal 190 karakter).' : 'Subject is required (max 190 characters).';
             } elseif (mb_strlen($old['message']) < 10 || mb_strlen($old['message']) > 5000) {
-                $error = 'Pesan minimal 10 dan maksimal 5.000 karakter.';
+                $error = $lang === 'id' ? 'Pesan minimal 10 dan maksimal 5.000 karakter.' : 'Message must be 10 to 5,000 characters.';
             }
 
             $ip = (string) $this->input->ip_address();
@@ -74,14 +83,14 @@ class Pages extends CI_Controller
                 $ip = $forwarded;
             }
             if ($error === NULL && $this->sek_contact_model->recent_count_by_ip($ip, 10) >= 3) {
-                $error = 'Terlalu banyak pesan dari jaringan ini. Coba lagi beberapa menit lagi.';
+                $error = $lang === 'id' ? 'Terlalu banyak pesan dari jaringan ini. Coba lagi beberapa menit lagi.' : 'Too many messages from this network. Try again in a few minutes.';
             }
             if ($error === NULL && $turnstile_secret !== '') {
                 if (!$this->verify_turnstile($ip)) {
-                    $error = 'Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.';
+                    $error = $lang === 'id' ? 'Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.' : 'Security verification failed. Reload the page and try again.';
                 }
             } elseif ($error === NULL && !$this->check_contact_captcha()) {
-                $error = 'Jawaban verifikasi salah atau sudah kedaluwarsa. Coba lagi.';
+                $error = $lang === 'id' ? 'Jawaban verifikasi salah atau sudah kedaluwarsa. Coba lagi.' : 'The verification answer is wrong or expired. Try again.';
             }
 
             if ($error === NULL) {
@@ -103,7 +112,8 @@ class Pages extends CI_Controller
             $captcha_question = $this->issue_contact_captcha();
         }
 
-        $this->render_page('contact', 'Contact', array(
+        $this->render_page('contact', $lang === 'id' ? 'Kontak' : 'Contact', array(
+            'lang' => $lang,
             'contact_sent' => $sent,
             'contact_error' => $error,
             'contact_old' => $old,
@@ -304,9 +314,13 @@ class Pages extends CI_Controller
             array('loc' => $base . '/about', 'priority' => '0.7', 'freq' => 'monthly'),
             array('loc' => $base . '/contact', 'priority' => '0.7', 'freq' => 'monthly'),
             array('loc' => $base . '/privacy', 'priority' => '0.5', 'freq' => 'yearly'),
+            array('loc' => $base . '/cookies', 'priority' => '0.4', 'freq' => 'yearly'),
+            array('loc' => $base . '/linux', 'priority' => '0.6', 'freq' => 'monthly'),
             array('loc' => $base . '/terms', 'priority' => '0.5', 'freq' => 'yearly'),
             array('loc' => $base . '/refund', 'priority' => '0.4', 'freq' => 'yearly'),
             array('loc' => $base . '/product-policy', 'priority' => '0.4', 'freq' => 'yearly'),
+            array('loc' => $base . '/safety', 'priority' => '0.6', 'freq' => 'monthly'),
+            array('loc' => $base . '/developers', 'priority' => '0.7', 'freq' => 'monthly'),
         );
         $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
             . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
@@ -397,22 +411,86 @@ class Pages extends CI_Controller
 
     public function privacy()
     {
-        $this->render_page('privacy', 'Privacy Policy');
+        $lang = $this->landing_language();
+        $this->render_page('privacy', $lang === 'id' ? 'Kebijakan Privasi' : 'Privacy Policy', array('lang' => $lang));
+    }
+
+    public function cookies()
+    {
+        $lang = $this->landing_language();
+        $this->render_page('cookies', $lang === 'id' ? 'Kebijakan Cookie' : 'Cookie Policy', array('lang' => $lang));
+    }
+
+    public function linux()
+    {
+        $lang = $this->landing_language();
+        $this->render_page('linux', $lang === 'id' ? 'Unduh ByDerr untuk Linux' : 'Download ByDerr for Linux', array('lang' => $lang));
     }
 
     public function terms()
     {
-        $this->render_page('terms', 'Terms of Service');
+        $lang = $this->landing_language();
+        $this->render_page('terms', $lang === 'id' ? 'Syarat & Ketentuan' : 'Terms of Service', array('lang' => $lang));
     }
 
     public function refund()
     {
-        $this->render_page('refund', 'Refund Policy');
+        $lang = $this->landing_language();
+        $this->render_page('refund', $lang === 'id' ? 'Kebijakan Pengembalian Dana' : 'Refund Policy', array('lang' => $lang));
     }
 
     public function product_policy()
     {
-        $this->render_page('product_policy', 'Product Policy');
+        $lang = $this->landing_language();
+        $this->render_page('product_policy', $lang === 'id' ? 'Kebijakan Produk' : 'Product Policy', array('lang' => $lang));
+    }
+
+    public function safety()
+    {
+        if (!$this->redirect_if_public_landing_disabled()) {
+            return;
+        }
+        $lang = $this->landing_language();
+        $this->render_page('safety', $lang === 'id' ? 'Keselamatan & Transaksi Aman' : 'Safety & Safe Transactions', array('lang' => $lang));
+    }
+
+    public function developers()
+    {
+        if (!$this->redirect_if_public_landing_disabled()) {
+            return;
+        }
+        $lang = $this->landing_language();
+        $this->render_page('developers', $lang === 'id' ? 'Dokumentasi API & Webhook' : 'API & Webhook Docs', array('lang' => $lang));
+    }
+
+    /** Public QR self-order menu page (/order/{token}). */
+    public function self_order($token = '')
+    {
+        if (!$this->redirect_if_public_landing_disabled()) {
+            return;
+        }
+        $token = preg_replace('/[^A-Za-z0-9]/', '', (string) $token);
+        $lang = $this->landing_language();
+        $this->output->set_header('X-Robots-Tag: noindex, nofollow');
+        $this->render_page('self_order', $lang === 'id' ? 'Pesan Menu' : 'Order Menu', array(
+            'lang' => $lang,
+            'order_token' => $token,
+        ));
+    }
+
+    /** Public shareable live trip status page (/trip/{token}). */
+    public function trip($token = '')
+    {
+        if (!$this->redirect_if_public_landing_disabled()) {
+            return;
+        }
+        $token = preg_replace('/[^a-f0-9]/', '', strtolower((string) $token));
+        $lang = $this->landing_language();
+        $this->output->set_header('X-Robots-Tag: noindex, nofollow');
+        $this->render_page('trip', $lang === 'id' ? 'Lacak Perjalanan' : 'Trip Tracker', array(
+            'lang' => $lang,
+            'trip_token' => $token,
+        ));
     }
 
     public function login()
@@ -427,11 +505,33 @@ class Pages extends CI_Controller
         $this->output->set_output('');
     }
 
-    /** Public verification/reset pages use the ?lang= sent in the email link. */
+    /** ?lang=id|en override, otherwise Indonesian browsers get Indonesian and everything else English. */
+    private function landing_language()
+    {
+        $query = strtolower(trim((string) $this->input->get('lang')));
+        if ($query === 'id' || $query === 'en') {
+            return $query;
+        }
+        $accept = strtolower((string) $this->input->server('HTTP_ACCEPT_LANGUAGE'));
+        if ($accept === '') {
+            return 'en';
+        }
+        $first = trim(explode(',', $accept)[0]);
+        $tag = trim(explode(';', $first)[0]);
+        if ($tag === 'id' || $tag === 'in' || strpos($tag, 'id-') === 0 || strpos($tag, 'in-') === 0) {
+            return 'id';
+        }
+        return 'en';
+    }
+
+    /** ?lang= in email links wins; otherwise follow the browser language. */
     private function page_language()
     {
         $lang = strtolower(trim((string) $this->input->get('lang')));
-        return $lang === 'id' ? 'id' : 'en';
+        if ($lang === 'id' || $lang === 'en') {
+            return $lang;
+        }
+        return $this->landing_language();
     }
 
     private function render_page($page, $page_title, $extra = array())
@@ -443,32 +543,70 @@ class Pages extends CI_Controller
             'about' => '/about',
             'contact' => '/contact',
             'privacy' => '/privacy',
+            'cookies' => '/cookies',
+            'linux' => '/linux',
             'terms' => '/terms',
             'refund' => '/refund',
             'product_policy' => '/product-policy',
+            'safety' => '/safety',
+            'developers' => '/developers',
         );
         $descriptions = array(
-            'home' => 'ByDerr adalah aplikasi usaha, UMKM, ojek, dan warung dengan kasir gratis: chat, peta, order, laporan penjualan, struk, dan verifikasi identitas.',
-            'features' => 'Fitur ByDerr: aplikasi usaha & UMKM dengan kasir gratis, struk thermal, laporan penjualan, peta bisnis, order ojek/kurir, chat, dan verifikasi identitas.',
+            'home' => 'ByDerr adalah aplikasi serba ada untuk chat, panggilan suara & video, peta usaha, order, kasir gratis, dan kelola bisnis UMKM: stok, multi-outlet, staf, laporan, faktur pajak, live shopping, dan verifikasi identitas.',
+            'features' => 'Fitur ByDerr: chat & panggilan pengganti WhatsApp, kasir gratis offline, multi-outlet, stok, booking, loyalitas, peta usaha, order kurir, laporan, faktur pajak, live shopping, dan E2EE.',
             'about' => 'Kenali ByDerr, aplikasi usaha dan UMKM untuk warung, ojek, kurir, dan jasa dengan kasir gratis, peta bisnis sekitar, dan transaksi aman.',
             'contact' => 'Hubungi tim ByDerr untuk pertanyaan, masukan, atau bantuan. Kirim pesan lewat formulir kontak resmi.',
             'privacy' => 'Kebijakan privasi ByDerr: data yang dikumpulkan, tujuan pemrosesan, masa simpan, dan hak pengguna.',
+            'cookies' => 'Kebijakan cookie ByDerr: cookie esensial, preferensi, analitik, dan cookie iklan Google AdSense.',
+            'linux' => 'Unduh ByDerr untuk Linux (x64) beserta cara instalasi dan dependensi yang dibutuhkan.',
             'terms' => 'Syarat dan ketentuan penggunaan aplikasi ByDerr.',
             'refund' => 'Kebijakan pengembalian dana ByDerr untuk layanan dan order.',
             'product_policy' => 'Kebijakan produk dan layanan ByDerr.',
+            'safety' => 'Panduan transaksi aman ByDerr: verifikasi, pembayaran, waspada penipuan, SOS, dan cara melapor.',
+            'developers' => 'Dokumentasi API publik ByDerr untuk webhook dan integrasi bisnis: autentikasi, manajemen webhook, event, signature HMAC-SHA256, retry, dan contoh kode.',
         );
         $keywords = array(
-            'home' => 'aplikasi usaha, aplikasi UMKM, aplikasi ojek, aplikasi warung, aplikasi kasir gratis, aplikasi kurir, aplikasi driver, peta UMKM',
-            'features' => 'fitur aplikasi usaha, fitur UMKM, aplikasi kasir gratis, struk thermal, laporan penjualan UMKM, aplikasi ojek, aplikasi warung',
+            'home' => 'aplikasi usaha, aplikasi UMKM, aplikasi ojek, aplikasi warung, aplikasi kasir gratis, aplikasi kasir offline, aplikasi chat panggilan video, pengganti WhatsApp, aplikasi kurir, aplikasi driver, peta UMKM, live shopping',
+            'features' => 'fitur aplikasi usaha, fitur UMKM, aplikasi kasir gratis, struk thermal, laporan penjualan UMKM, faktur pajak, multi-outlet, booking, loyalitas, aplikasi ojek, aplikasi warung, live shopping',
             'about' => 'tentang ByDerr, aplikasi usaha, aplikasi UMKM, aplikasi ojek, aplikasi warung, kasir gratis',
+            'developers' => 'API ByDerr, dokumentasi API, webhook, integrasi bisnis, developer, HMAC signature, OpenAPI',
         );
+        $descriptions_en = array(
+            'home' => 'ByDerr is an all-in-one app for chat, voice & video calls, local business maps, ordering, free cashier, and UMKM business management: stock, multi-outlet, staff, reports, tax invoices, live shopping, and identity verification.',
+            'features' => 'ByDerr features: chat & calls as a WhatsApp replacement, free offline cashier, multi-outlet, stock, booking, loyalty, business maps, courier orders, reports, tax invoices, live shopping, and E2EE.',
+            'about' => 'Meet ByDerr, a business and UMKM app for stalls, rides, couriers, and services with a free cashier, nearby business map, and safe transactions.',
+            'contact' => 'Contact the ByDerr team for questions, feedback, or support. Send a message through the official contact form.',
+            'privacy' => 'ByDerr privacy policy: data we collect, purposes of processing, retention periods, and user rights.',
+            'cookies' => 'ByDerr cookie policy: essential cookies, preferences, analytics, and Google AdSense advertising cookies.',
+            'linux' => 'Download ByDerr for Linux (x64) with installation steps and required dependencies.',
+            'terms' => 'Terms and conditions for using the ByDerr app.',
+            'refund' => 'ByDerr refund policy for services and orders.',
+            'product_policy' => 'ByDerr product and service policy.',
+            'safety' => 'ByDerr safe transaction guide: verification, payments, scam warnings, SOS, and how to report.',
+            'developers' => 'ByDerr public API documentation for business webhooks and integrations: authentication, webhook management, events, HMAC-SHA256 signatures, retries, and code samples.',
+        );
+        $keywords_en = array(
+            'home' => 'business app, UMKM app, ride hailing app, online stall, free cashier app, offline POS, chat and video call app, WhatsApp alternative, courier app, driver app, local business map, live shopping',
+            'features' => 'business app features, UMKM features, free cashier, thermal receipts, UMKM sales reports, tax invoices, multi-outlet, booking, loyalty, ride hailing, online stall, live shopping',
+            'about' => 'about ByDerr, business app, UMKM app, ride hailing, online stall, free cashier',
+            'developers' => 'ByDerr API, API docs, webhooks, business integration, developers, HMAC signature, OpenAPI',
+        );
+        $lang = isset($extra['lang']) && $extra['lang'] === 'id' ? 'id' : (isset($extra['lang']) && $extra['lang'] === 'en' ? 'en' : $this->landing_language());
+        $use_en = $lang === 'en';
+        $view = $page;
+        if ($use_en && is_file(APPPATH . 'views/pages/' . $page . '_en.php')) {
+            $view = $page . '_en';
+        }
+        $page_desc = $use_en && isset($descriptions_en[$page]) ? $descriptions_en[$page] : (isset($descriptions[$page]) ? $descriptions[$page] : $descriptions['home']);
+        $page_keywords = $use_en && isset($keywords_en[$page]) ? $keywords_en[$page] : (isset($keywords[$page]) ? $keywords[$page] : '');
         $data = array(
             'web_name' => $this->web_name,
             'page_title' => $page_title,
             'current_page' => $page,
             'admin_user' => $this->admin_user,
-            'page_description' => isset($descriptions[$page]) ? $descriptions[$page] : $descriptions['home'],
-            'page_keywords' => isset($keywords[$page]) ? $keywords[$page] : '',
+            'lang' => $lang,
+            'page_description' => $page_desc,
+            'page_keywords' => $page_keywords,
             'page_canonical' => $base . (isset($paths[$page]) ? $paths[$page] : '/'),
             'page_image' => $base . '/assets/brand_app_icon.png?v=2',
             'page_robots' => isset($paths[$page]) ? 'index,follow' : 'noindex,nofollow',
@@ -478,8 +616,9 @@ class Pages extends CI_Controller
         }
 
         $this->cache_public_page(300);
+        $this->output->set_header('Vary: Accept-Language');
         $this->load->view('pages/header', $data);
-        $this->load->view('pages/' . $page, $data);
+        $this->load->view('pages/' . $view, $data);
         $this->load->view('pages/footer', $data);
     }
 

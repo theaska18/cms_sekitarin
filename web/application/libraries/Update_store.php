@@ -526,7 +526,7 @@ class Update_store
                 CURLOPT_MAXREDIRS => 3,
                 CURLOPT_CONNECTTIMEOUT => $timeout,
                 CURLOPT_TIMEOUT => $timeout,
-                CURLOPT_USERAGENT => 'CMSNivo-Updater/1.0',
+                CURLOPT_USERAGENT => 'ByDerr-Updater/1.0',
                 CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
                 CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             ));
@@ -536,7 +536,7 @@ class Update_store
             curl_close($curl);
             return array('status' => $status, 'body' => $body === FALSE ? '' : (string) $body, 'error' => $error);
         }
-        $context = stream_context_create(array('http' => array('timeout' => $timeout, 'user_agent' => 'CMSNivo-Updater/1.0')));
+        $context = stream_context_create(array('http' => array('timeout' => $timeout, 'user_agent' => 'ByDerr-Updater/1.0')));
         $body = @file_get_contents($url, FALSE, $context);
         $status = 0;
         if (isset($http_response_header[0]) && preg_match('/\s(\d{3})\s/', $http_response_header[0], $match)) {
@@ -561,7 +561,7 @@ class Update_store
                 CURLOPT_MAXREDIRS => 3,
                 CURLOPT_CONNECTTIMEOUT => 20,
                 CURLOPT_TIMEOUT => 300,
-                CURLOPT_USERAGENT => 'CMSNivo-Updater/1.0',
+                CURLOPT_USERAGENT => 'ByDerr-Updater/1.0',
                 CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
                 CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             ));

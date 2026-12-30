@@ -102,7 +102,7 @@ final class FcmClient
         return $this->accessToken;
     }
 
-    public function send($deviceToken, $title, $body, $data)
+    public function send($deviceToken, $title, $body, $data, $platform = 'android')
     {
         // FCM data values must all be strings.
         $stringData = array();
@@ -112,6 +112,9 @@ final class FcmClient
                 : json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         }
         $isCall = isset($stringData['call_event']);
+        $isWeb = strtolower((string) $platform) === 'web';
+        $kind = isset($stringData['kind']) ? strtolower((string) $stringData['kind']) : '';
+        $isOrder = !$isCall && ($kind !== '' && (strpos($kind, 'order') !== FALSE || strpos($kind, 'offer') !== FALSE));
         if ($isCall) {
             // Calls must be data-only so the app can render a native call UI
             // (CallKit / full-screen incoming call) instead of a normal tray
@@ -135,10 +138,20 @@ final class FcmClient
                     ),
                 ),
             );
+            if ($isWeb) {
+                $payload['message']['webpush'] = array(
+                    'headers' => array(
+                        'TTL' => '50s',
+                        'Urgency' => 'high',
+                    ),
+                );
+            }
         } else {
-            $channel = isset($stringData['channel']) && $stringData['channel'] !== ''
-                ? $stringData['channel']
-                : 'sekitar_chat';
+            $channel = $isOrder
+                ? 'sekitar_order_v2'
+                : (isset($stringData['channel']) && $stringData['channel'] !== ''
+                    ? $stringData['channel']
+                    : 'sekitar_chat');
             $payload = array(
                 'message' => array(
                     'token' => (string) $deviceToken,
@@ -148,14 +161,27 @@ final class FcmClient
                         'priority' => 'high',
                         'notification' => array(
                             'channel_id' => $channel,
-                            'sound' => 'default',
+                            'sound' => $isOrder ? 'order_chime_loop' : 'default',
                             'default_vibrate_timings' => true,
                             'notification_priority' => 'PRIORITY_HIGH',
+                            'visibility' => 'PUBLIC',
                         ),
                     ),
-                    'apns' => array('payload' => array('aps' => array('sound' => 'default'))),
+                    'apns' => array('payload' => array('aps' => array('sound' => $isOrder ? 'order_chime_loop.wav' : 'default'))),
                 ),
             );
+            if ($isWeb) {
+                $payload['message']['webpush'] = array(
+                    'headers' => array('TTL' => '600s', 'Urgency' => 'normal'),
+                    'notification' => array(
+                        'title' => (string) $title,
+                        'body' => (string) $body,
+                        'icon' => '/icons/Icon-192.png',
+                        'badge' => '/icons/Icon-192.png',
+                    ),
+                    'fcm_options' => array('link' => '/'),
+                );
+            }
         }
         $handle = curl_init('https://fcm.googleapis.com/v1/projects/' . rawurlencode($this->projectId()) . '/messages:send');
         curl_setopt_array($handle, array(
@@ -310,6 +336,29 @@ function queue_call_cancel_push($db, $user_id, $call_id, $conversation_id)
                 ':data' => $data,
             ));
     }
+}
+
+function reminder_still_pending($db, $data)
+{
+    if (empty($data['reminder'])) {
+        return TRUE;
+    }
+    $kind = isset($data['kind']) ? strtolower((string) $data['kind']) : '';
+    $orderId = isset($data['order_id']) ? (int) $data['order_id'] : 0;
+    $jobId = isset($data['job_id']) ? (int) $data['job_id'] : 0;
+    if ($orderId > 0 && (strpos($kind, 'chat_order') !== FALSE || $kind === 'order_offer' || $kind === 'chat_order_offer')) {
+        $status = (string) db_value($db, 'SELECT status FROM sek_chat_order WHERE order_id = :id', array(':id' => $orderId));
+        return in_array($status, array('mengirim', 'terkirim', 'ditawar'), TRUE);
+    }
+    if ($orderId > 0 && strpos($kind, 'marketplace_order') !== FALSE) {
+        $status = (string) db_value($db, 'SELECT status FROM sek_order WHERE order_id = :id', array(':id' => $orderId));
+        return $status === 'pending';
+    }
+    if ($jobId > 0) {
+        $status = (string) db_value($db, 'SELECT status FROM sek_broadcast_job WHERE job_id = :id', array(':id' => $jobId));
+        return $status === 'mencari';
+    }
+    return TRUE;
 }
 
 function expire_calls($db, $config)
@@ -481,6 +530,173 @@ function process_scheduled_lives($db, $config)
     }
 }
 
+
+function encrypt_message_body($plain)
+{
+    $secret = trim((string) (getenv('SEKITAR_MESSAGE_KEY') ?: getenv('SEKITAR_WS_SECRET')));
+    if ($secret === '' || !function_exists('openssl_encrypt')) return $plain;
+    $key = hash('sha256', 'sekitar-message-at-rest-v1|' . $secret, TRUE);
+    $iv = random_bytes(12);
+    $tag = '';
+    $cipher = openssl_encrypt((string) $plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, '', 16);
+    if ($cipher === FALSE || strlen($tag) !== 16) return $plain;
+    return 'enc:v1:' . base64_encode($iv . $tag . $cipher);
+}
+
+function process_scheduled_messages($db, $config)
+{
+    if (!function_exists('db_all')) return;
+    try {
+        $due = db_all($db,
+            "SELECT scheduled_id, conversation_id, sender_user_id, sender_account_id, body, reply_to_message_id "
+            . "FROM sek_scheduled_message WHERE status = 'pending' AND send_at <= (now() AT TIME ZONE 'UTC') "
+            . "ORDER BY scheduled_id ASC LIMIT 20");
+    } catch (Throwable $e) {
+        return;
+    }
+    foreach ($due as $row) {
+        $id = (int) $row['scheduled_id'];
+        $claimed = db_exec($db,
+            "UPDATE sek_scheduled_message SET status = 'sending', updated_at = (now() AT TIME ZONE 'UTC') "
+            . "WHERE scheduled_id = :id AND status = 'pending'",
+            array(':id' => $id));
+        if ($claimed < 1) continue;
+        $now = gmdate('Y-m-d H:i:s');
+        $conversationId = (int) $row['conversation_id'];
+        $senderId = (int) $row['sender_user_id'];
+        try {
+            db_exec($db,
+                "INSERT INTO sek_message (conversation_id, sender_user_id, sender_account_id, type, body, reply_to_message_id, created_at) "
+                . "VALUES (:conversation_id, :sender_user_id, :sender_account_id, 'text', :body, :reply_to, :created_at)",
+                array(
+                    ':conversation_id' => $conversationId,
+                    ':sender_user_id' => $senderId,
+                    ':sender_account_id' => $row['sender_account_id'] !== NULL ? (int) $row['sender_account_id'] : NULL,
+                    ':body' => encrypt_message_body((string) $row['body']),
+                    ':reply_to' => $row['reply_to_message_id'] !== NULL ? (int) $row['reply_to_message_id'] : NULL,
+                    ':created_at' => $now,
+                ));
+            $messageId = (int) $db->lastInsertId();
+            db_exec($db, "UPDATE sek_scheduled_message SET status = 'sent', message_id = :mid, updated_at = :now WHERE scheduled_id = :id",
+                array(':mid' => $messageId, ':now' => $now, ':id' => $id));
+            db_exec($db, "UPDATE sek_conversation SET last_message_at = :now, updated_at = :now WHERE conversation_id = :cid",
+                array(':now' => $now, ':cid' => $conversationId));
+            $sender = db_value($db,
+                "SELECT COALESCE(a.display_name, u.display_name, 'Pengguna') FROM sek_user u "
+                . "LEFT JOIN sek_account a ON a.account_id = :aid WHERE u.user_id = :uid",
+                array(':aid' => $row['sender_account_id'] !== NULL ? (int) $row['sender_account_id'] : NULL, ':uid' => $senderId));
+            $payload = array(
+                'message_id' => $messageId,
+                'conversation_id' => $conversationId,
+                'sender_user_id' => $senderId,
+                'sender_account_id' => $row['sender_account_id'] !== NULL ? (int) $row['sender_account_id'] : NULL,
+                'sender_name' => (string) ($sender ?: 'Pengguna'),
+                'type' => 'text',
+                'body' => (string) $row['body'],
+                'reply_to_message_id' => $row['reply_to_message_id'] !== NULL ? (int) $row['reply_to_message_id'] : NULL,
+                'created_at' => gmdate('c', strtotime($now . ' UTC')),
+            );
+            publish_ws($config, $conversationId, 'message.created', $payload);
+            // Notify other conversation members (generic preview) via in-app + push queue.
+            $members = db_all($db,
+                "SELECT user_id FROM sek_conversation_member WHERE conversation_id = :cid AND user_id <> :uid AND left_at IS NULL",
+                array(':cid' => $conversationId, ':uid' => $senderId));
+            foreach ($members as $member) {
+                $memberId = (int) $member['user_id'];
+                $data = array('kind' => 'chat_message', 'conversation_id' => $conversationId, 'message_id' => $messageId);
+                $dataJson = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                db_exec($db,
+                    "INSERT INTO sek_notification (user_id, type, title, body, data_json, created_at) "
+                    . "VALUES (:uid, 'chat_message', 'Pesan baru', 'Pesan baru', :data, :now)",
+                    array(':uid' => $memberId, ':data' => $dataJson, ':now' => $now));
+                $notificationId = (int) $db->lastInsertId();
+                publish_ws_user($config, $memberId, 'notification.created', array(
+                    'notification_id' => $notificationId,
+                    'type' => 'chat_message',
+                ));
+                $devices = db_all($db,
+                    "SELECT device_id, push_token FROM sek_device WHERE user_id = :uid AND revoked_at IS NULL AND push_token IS NOT NULL AND push_token <> ''",
+                    array(':uid' => $memberId));
+                foreach ($devices as $device) {
+                    db_exec($db,
+                        "INSERT INTO sek_push_queue (notification_id, user_id, device_id, push_token, title, body, data_json, status, next_attempt_at, created_at) "
+                        . "VALUES (:nid, :uid, :did, :token, 'Pesan baru', 'Pesan baru', :data, 'pending', :now, :now)",
+                        array(':nid' => $notificationId, ':uid' => $memberId, ':did' => (int) $device['device_id'],
+                              ':token' => (string) $device['push_token'], ':data' => $dataJson, ':now' => $now));
+                }
+            }
+            log_line('scheduled message ' . $id . ' dispatched as message ' . $messageId);
+        } catch (Throwable $e) {
+            db_exec($db, "UPDATE sek_scheduled_message SET status = 'pending', updated_at = :now WHERE scheduled_id = :id",
+                array(':now' => $now, ':id' => $id));
+            log_line('scheduled message ' . $id . ' failed: ' . $e->getMessage());
+        }
+    }
+}
+
+function process_call_reminders($db, $config)
+{
+    try {
+        $rows = db_all($db,
+            "SELECT schedule_id, conversation_id, title, scheduled_at FROM sek_call_schedule "
+            . "WHERE status = 'scheduled' AND reminded_at IS NULL "
+            . "AND scheduled_at <= ((now() AT TIME ZONE 'UTC') + interval '5 minutes') "
+            . "AND scheduled_at >= ((now() AT TIME ZONE 'UTC') - interval '30 minutes') "
+            . "ORDER BY schedule_id ASC LIMIT 20");
+    } catch (Throwable $e) {
+        return;
+    }
+    foreach ($rows as $row) {
+        $id = (int) $row['schedule_id'];
+        $claimed = db_exec($db,
+            "UPDATE sek_call_schedule SET reminded_at = (now() AT TIME ZONE 'UTC') WHERE schedule_id = :id AND reminded_at IS NULL",
+            array(':id' => $id));
+        if ($claimed < 1) continue;
+        $conversationId = (int) $row['conversation_id'];
+        $title = (string) $row['title'];
+        $body = $title . ' segera dimulai.';
+        $data = array(
+            'kind' => 'call_schedule',
+            'conversation_id' => $conversationId,
+            'schedule_id' => $id,
+            'scheduled_at' => gmdate('c', strtotime((string) $row['scheduled_at'] . ' UTC')),
+        );
+        $dataJson = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $members = db_all($db,
+            "SELECT user_id FROM sek_conversation_member WHERE conversation_id = :cid AND left_at IS NULL",
+            array(':cid' => $conversationId));
+        $now = gmdate('Y-m-d H:i:s');
+        foreach ($members as $member) {
+            $memberId = (int) $member['user_id'];
+            db_exec($db,
+                "INSERT INTO sek_notification (user_id, type, title, body, data_json, created_at) "
+                . "VALUES (:uid, 'call_schedule', 'Panggilan grup terjadwal', :body, :data, :now)",
+                array(':uid' => $memberId, ':body' => mb_substr($body, 0, 500), ':data' => $dataJson, ':now' => $now));
+            $notificationId = (int) $db->lastInsertId();
+            publish_ws_user($config, $memberId, 'notification.created', array(
+                'notification_id' => $notificationId,
+                'type' => 'call_schedule',
+            ));
+            $devices = db_all($db,
+                "SELECT device_id, push_token FROM sek_device WHERE user_id = :uid AND revoked_at IS NULL AND push_token IS NOT NULL AND push_token <> ''",
+                array(':uid' => $memberId));
+            foreach ($devices as $device) {
+                db_exec($db,
+                    "INSERT INTO sek_push_queue (notification_id, user_id, device_id, push_token, title, body, data_json, status, next_attempt_at, created_at) "
+                    . "VALUES (:nid, :uid, :did, :token, 'Panggilan grup terjadwal', :body, :data, 'pending', :now, :now)",
+                    array(':nid' => $notificationId, ':uid' => $memberId, ':did' => (int) $device['device_id'],
+                          ':token' => (string) $device['push_token'], ':body' => mb_substr($body, 0, 500),
+                          ':data' => $dataJson, ':now' => $now));
+            }
+        }
+        publish_ws($config, $conversationId, 'call_schedule.updated', array(
+            'conversation_id' => $conversationId,
+            'schedule_id' => $id,
+        ));
+        log_line('call schedule ' . $id . ' reminders sent');
+    }
+}
+
 $client = new FcmClient($config['credentials']);
 $lastNotice = 0;
 log_line('push worker (postgres) started (fcm=' . ($client->configured() ? 'configured' : 'not configured') . ')');
@@ -490,10 +706,13 @@ while (TRUE) {
         $db = db_connect($config);
         expire_calls($db, $config);
         process_scheduled_lives($db, $config);
+        process_scheduled_messages($db, $config);
+        process_call_reminders($db, $config);
         $rows = db_all($db,
-            "SELECT queue_id, notification_id, user_id, device_id, push_token, title, body, data_json, attempts "
-            . "FROM sek_push_queue WHERE status = 'pending' AND next_attempt_at <= (now() AT TIME ZONE 'UTC') "
-            . "ORDER BY queue_id ASC LIMIT 50");
+            "SELECT q.queue_id, q.notification_id, q.user_id, q.device_id, q.push_token, q.title, q.body, q.data_json, q.attempts, d.platform AS platform "
+            . "FROM sek_push_queue q LEFT JOIN sek_device d ON d.device_id = q.device_id "
+            . "WHERE q.status = 'pending' AND q.next_attempt_at <= (now() AT TIME ZONE 'UTC') "
+            . "ORDER BY q.queue_id ASC LIMIT 50");
 
         if (!$client->configured()) {
             if ($rows) {
@@ -521,8 +740,15 @@ while (TRUE) {
 
         foreach ($rows as $row) {
             $data = json_encode_data($row['data_json']);
+            if (!reminder_still_pending($db, $data)) {
+                db_exec($db,
+                    "UPDATE sek_push_queue SET status = 'skipped', attempts = attempts + 1, "
+                    . "last_error = 'already_handled' WHERE queue_id = :id",
+                    array(':id' => (int) $row['queue_id']));
+                continue;
+            }
             try {
-                $send = $client->send($row['push_token'], $row['title'], $row['body'], $data);
+                $send = $client->send($row['push_token'], $row['title'], $row['body'], $data, (string) ($row['platform'] ?? 'android'));
             } catch (Throwable $error) {
                 $send = array('ok' => FALSE, 'status' => 0, 'body' => '', 'error' => $error->getMessage());
             }

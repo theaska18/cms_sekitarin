@@ -7,9 +7,33 @@ class Sek_api_base extends CI_Controller
     public function __construct()
     {
         parent::__construct();
+        $this->apply_cors();
         $this->load->database();
         $this->load->library(array('api_response', 'api_auth', 'api_validation', 'sek_mailer', 'sek_realtime', 'sek_notifier'));
         $this->load->model(array('sek_user_model', 'sek_account_model', 'sek_media_model', 'sek_social_model', 'sek_chat_model', 'sek_post_model', 'sek_notification_model', 'sek_order_model', 'sek_call_model'));
+    }
+
+    /** Allow the Flutter web app (and local dev) to call the API from a browser. */
+    protected function apply_cors()
+    {
+        $origin = isset($_SERVER['HTTP_ORIGIN']) ? trim((string) $_SERVER['HTTP_ORIGIN']) : '';
+        $allowed = $origin === 'https://app.byderr.com'
+            || $origin === 'https://byderr.com'
+            || $origin === 'https://www.byderr.com'
+            || preg_match('#^http://(localhost|127\.0\.0\.1)(:\d+)?$#', $origin) === 1;
+        if ($origin !== '' && $allowed) {
+            header('Access-Control-Allow-Origin: ' . $origin);
+            header('Vary: Origin');
+            header('Access-Control-Allow-Credentials: true');
+            header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
+            header('Access-Control-Allow-Headers: Authorization, Content-Type, Accept, Accept-Language, Range, If-None-Match, Cache-Control, X-Account-Id, X-Requested-With');
+            header('Access-Control-Expose-Headers: Content-Length, Content-Range, Content-Disposition, Content-Type, ETag');
+            header('Access-Control-Max-Age: 86400');
+        }
+        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) === 'OPTIONS') {
+            http_response_code(204);
+            exit;
+        }
     }
 
     /** Decode the JSON request body. Sends 400 and returns NULL when invalid. */
@@ -219,6 +243,10 @@ class Sek_api_base extends CI_Controller
             'fulfill_internal' => isset($account['fulfill_internal']) && (int) $account['fulfill_internal'] === 1,
             'internal_delivery_base' => isset($account['internal_delivery_base']) ? (float) $account['internal_delivery_base'] : 0.0,
             'internal_delivery_per_km' => isset($account['internal_delivery_per_km']) ? (float) $account['internal_delivery_per_km'] : 0.0,
+            'booking_enabled' => !empty($account['booking_enabled']),
+            'booking_slot_minutes' => isset($account['booking_slot_minutes']) ? (int) $account['booking_slot_minutes'] : 30,
+            'booking_open_time' => isset($account['booking_open_time']) ? (string) $account['booking_open_time'] : '09:00',
+            'booking_close_time' => isset($account['booking_close_time']) ? (string) $account['booking_close_time'] : '17:00',
             'timezone' => isset($account['timezone']) && $account['timezone'] !== NULL
                 ? (string) $account['timezone'] : 'Asia/Jakarta',
             'is_online' => $this->account_is_online($account),
@@ -307,6 +335,159 @@ class Sek_api_base extends CI_Controller
         return (string) $account['active_until'] > gmdate('Y-m-d H:i:s');
     }
 
+    /** Detects obvious scam/gambling/spam content; returns reason code or NULL. */
+    protected function moderation_reason($text)
+    {
+        $text = trim((string) $text);
+        if ($text === '') {
+            return NULL;
+        }
+        $lower = mb_strtolower($text);
+        if (preg_match('~(slot gacor|judi online|situs slot|maxwin|togel online|kasino online)~i', $lower)) {
+            return 'gambling';
+        }
+        if (preg_match('~(pinjol|pinjaman cepat|investasi bodong|investasi pasti untung|profit pasti)~i', $lower)) {
+            return 'financial_scam';
+        }
+        if (preg_match('~(bit\.ly|tinyurl\.com|s\.id/|linktr\.ee|shorturl\.at)~i', $lower)) {
+            return 'shortlink';
+        }
+        if (preg_match('~((klik|buka|cek) (link|tautan)|hubungi wa|chat wa|wa\.me/).{0,60}(hadiah|bonus|menang|gratis|promo)~i', $lower)) {
+            return 'phishing';
+        }
+        if (preg_match_all('~https?://~i', $lower) >= 4) {
+            return 'spam_links';
+        }
+        return NULL;
+    }
+
+    /** Rejects (422) and logs content that fails automatic moderation. */
+    protected function moderation_block($text, $context, $ref_id = NULL)
+    {
+        $reason = $this->moderation_reason($text);
+        if ($reason === NULL) {
+            return FALSE;
+        }
+        try {
+            if ($this->db->table_exists('sek_moderation_log')) {
+                $this->db->insert('sek_moderation_log', array(
+                    'user_id' => (int) $this->api_auth->user_id(),
+                    'context' => (string) $context,
+                    'reason' => $reason,
+                    'excerpt' => mb_substr(trim((string) $text), 0, 500),
+                    'ref_id' => $ref_id !== NULL ? (int) $ref_id : NULL,
+                    'created_at' => gmdate('Y-m-d H:i:s'),
+                ));
+            }
+        } catch (Exception $e) {
+        }
+        $labels = array(
+            'gambling' => 'perjudian online',
+            'financial_scam' => 'penipuan finansial',
+            'shortlink' => 'tautan pendek',
+            'phishing' => 'tautan mencurigakan',
+            'spam_links' => 'spam tautan',
+        );
+        $this->api_response->error(
+            'moderation_blocked',
+            'Konten diblokir otomatis: terdeteksi ' . (isset($labels[$reason]) ? $labels[$reason] : 'pelanggaran') . '.',
+            422
+        );
+        return TRUE;
+    }
+
+    /** Queue webhook deliveries for active business webhook subscriptions. */
+    protected function dispatch_webhooks($account_id, $event, $data = array())
+    {
+        $account_id = (int) $account_id;
+        if ($account_id <= 0 || !$this->db->table_exists('sek_webhook')) {
+            return;
+        }
+        $rows = $this->db->where('account_id', $account_id)->where('active', 1)
+            ->get('sek_webhook')->result_array();
+        if (!$rows) return;
+        $now = gmdate('Y-m-d H:i:s');
+        $payload = json_encode(array(
+            'id' => 'evt_' . bin2hex(random_bytes(8)),
+            'event' => (string) $event,
+            'account_id' => $account_id,
+            'data' => $data,
+            'created_at' => $this->utc($now),
+        ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        foreach ($rows as $row) {
+            $events = array_filter(explode(',', (string) $row['events']));
+            if (!in_array('*', $events, TRUE) && !in_array((string) $event, $events, TRUE)) {
+                continue;
+            }
+            $this->db->insert('sek_webhook_delivery', array(
+                'webhook_id' => (int) $row['webhook_id'],
+                'event' => (string) $event,
+                'payload' => $payload,
+                'status' => 'pending',
+                'attempts' => 0,
+                'next_attempt_at' => $now,
+                'created_at' => $now,
+            ));
+        }
+    }
+
+    /**
+     * Velocity / new-account order limits. Returns TRUE and sends a 429 error
+     * when the caller should stop (order creation must return immediately).
+     */
+    protected function order_risk_blocked($user_id)
+    {
+        $user_id = (int) $user_id;
+        if ($user_id <= 0) {
+            return FALSE;
+        }
+        $user = $this->db->select('created_at')->where('user_id', $user_id)->limit(1)
+            ->get('sek_user')->row_array();
+        $now = time();
+        $since_24h = gmdate('Y-m-d H:i:s', $now - 86400);
+        $since_1h = gmdate('Y-m-d H:i:s', $now - 3600);
+        $count = function ($table, $column, $since) use ($user_id) {
+            if (!$this->db->table_exists($table)) {
+                return 0;
+            }
+            return (int) $this->db->where($column, $user_id)
+                ->where('created_at >=', $since)->count_all_results($table);
+        };
+        $c24 = $count('sek_order', 'customer_user_id', $since_24h)
+            + $count('sek_chat_order', 'requester_user_id', $since_24h)
+            + $count('sek_broadcast_job', 'requester_user_id', $since_24h);
+        $c1h = $count('sek_order', 'customer_user_id', $since_1h)
+            + $count('sek_chat_order', 'requester_user_id', $since_1h)
+            + $count('sek_broadcast_job', 'requester_user_id', $since_1h);
+        $age = is_array($user) && !empty($user['created_at'])
+            ? $now - strtotime((string) $user['created_at']) : 999999;
+        if ($age < 86400 && ($c24 >= 3 || $c1h >= 2)) {
+            $this->api_response->error(
+                'risk_limit',
+                'Akun baru dibatasi maksimal 3 order per 24 jam. Coba lagi nanti.',
+                429
+            );
+            return TRUE;
+        }
+        if ($c1h >= 15) {
+            $this->api_response->error(
+                'risk_limit',
+                'Terlalu banyak order dalam waktu singkat. Coba lagi beberapa saat lagi.',
+                429
+            );
+            return TRUE;
+        }
+        if ($c24 >= 30) {
+            $this->api_response->error(
+                'risk_limit',
+                'Batas order harian tercapai. Coba lagi besok.',
+                429
+            );
+            return TRUE;
+        }
+        return FALSE;
+    }
+
     protected function message_payload($message, $counts = array(), $viewer_user_id = 0, $reaction_summary = array())
     {
         $deleted = !empty($message['deleted_at']);
@@ -336,8 +517,31 @@ class Sek_api_base extends CI_Controller
             'edited_at' => $this->utc($message['edited_at']),
             'deleted_at' => $this->utc($message['deleted_at']),
             'created_at' => $this->utc($message['created_at']),
+            'safety_flags' => (!$deleted && (string) $message['type'] === 'text')
+                ? $this->scam_flags((string) ($message['body'] ?? '')) : array(),
         );
         return $payload;
+    }
+
+    /** Heuristic scam signals in a plain-text message (never blocks sending). */
+    protected function scam_flags($text)
+    {
+        $text = trim((string) $text);
+        if ($text === '' || strpos($text, 'e2ee:v1:') === 0) {
+            return array();
+        }
+        $lower = mb_strtolower($text);
+        $flags = array();
+        if (preg_match('~https?://|www\.|t\.me/|wa\.me/|bit\.ly|tinyurl|s\.id/|linktr\.ee~i', $lower)) {
+            $flags[] = 'link';
+        }
+        if (preg_match('~\b(otp|kode verifikasi|verification code|password|sandi|pin|kode rahasia|one[- ]time)\b~i', $lower)) {
+            $flags[] = 'credentials';
+        }
+        if (preg_match('~(transfer di luar|luar aplikasi|rekening pribadi|nomor rekening|no\.? rekening|rekber|dp dulu|transfer dulu|bayar dulu|di luar byderr|whatsapp|telegram|outside the app|off[- ]platform|personal account)~i', $lower)) {
+            $flags[] = 'offplatform';
+        }
+        return array_values(array_unique($flags));
     }
 
     /** Poll question, options, counts and the viewer's own votes. */
@@ -381,6 +585,11 @@ class Sek_api_base extends CI_Controller
             'question' => (string) (isset($data['question']) ? $data['question'] : ''),
             'options' => $options,
             'multiple' => !empty($data['multiple']),
+            'anonymous' => !empty($data['anonymous']),
+            'closes_at' => !empty($data['closes_at']) ? $this->utc($data['closes_at']) : NULL,
+            'expired' => !empty($data['closes_at']) && strtotime((string) $data['closes_at']) <= time(),
+            'closed' => !empty($data['closed']) || (!empty($data['closes_at']) && strtotime((string) $data['closes_at']) <= time()),
+            'creator_user_id' => isset($message['sender_user_id']) ? (int) $message['sender_user_id'] : NULL,
             'counts' => $counts,
             'my_votes' => $mine,
             'total_votes' => $total,

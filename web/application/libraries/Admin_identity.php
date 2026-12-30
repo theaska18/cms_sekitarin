@@ -19,7 +19,7 @@ class Admin_identity
         return TRUE;
     }
 
-    public function authenticate($username, $password)
+    public function authenticate($username, $password, $totp = NULL)
     {
         if (!is_string($username) || !is_string($password)
             || $username === '' || strlen($username) > 254 || strlen($password) > 4096
@@ -37,6 +37,13 @@ class Admin_identity
         }
         if ($db->field_exists('employee_id', 'app_user')) {
             $select[] = 'u.employee_id';
+        }
+        if ($db->field_exists('totp_secret', 'app_user')) {
+            $select[] = 'u.totp_secret';
+            $select[] = 'u.totp_enabled';
+            if ($db->field_exists('totp_backup_codes', 'app_user')) {
+                $select[] = 'u.totp_backup_codes';
+            }
         }
         $query = $db->select(implode(', ', $select))
             ->from('app_user u')
@@ -63,8 +70,107 @@ class Admin_identity
             $this->login_failed($db, $username);
             return FALSE;
         }
+        $totp_enabled = isset($row['totp_enabled']) && (int) $row['totp_enabled'] === 1
+            && trim((string) ($row['totp_secret'] ?? '')) !== '';
+        if ($totp_enabled) {
+            if ($totp === NULL || trim((string) $totp) === '') {
+                $this->CI->session->set_userdata('admin_2fa_pending', array(
+                    'user_id' => (int) $row['user_id'],
+                    'username' => (string) $row['username'],
+                    'tenant_id' => $tenant_id,
+                    'at' => time(),
+                ));
+                return '2fa_required';
+            }
+            require_once APPPATH . 'libraries/Totp.php';
+            if (!Totp::verify((string) $row['totp_secret'], (string) $totp)
+                && !$this->consume_backup_code($db, (int) $row['user_id'], (string) $totp)) {
+                $this->login_failed($db, $username);
+                return FALSE;
+            }
+        }
         $this->login_succeeded($db, $username);
+        $this->CI->session->unset_userdata('admin_2fa_pending');
+        return $this->establish_session($db, $row);
+    }
 
+    public function has_pending_two_factor()
+    {
+        $pending = $this->CI->session->userdata('admin_2fa_pending');
+        return is_array($pending) && !empty($pending['user_id'])
+            && (time() - (int) ($pending['at'] ?? 0)) <= 600;
+    }
+
+    /** Complete a password-verified login that requires a TOTP code. */
+    public function complete_two_factor($code)
+    {
+        $pending = $this->CI->session->userdata('admin_2fa_pending');
+        if (!is_array($pending) || empty($pending['user_id'])
+            || (time() - (int) ($pending['at'] ?? 0)) > 600) {
+            return FALSE;
+        }
+        $db = $this->CI->load->database('default', TRUE);
+        $row = $db->select('u.user_id, u.username, u.tenant_id, u.full_name, u.role_id, u.password, u.theme, '
+                . 'u.totp_secret, u.totp_enabled, u.totp_backup_codes')
+            ->from('app_user u')
+            ->join('app_role r', 'r.role_id = u.role_id AND r.tenant_id = u.tenant_id', 'inner')
+            ->where('u.user_id', (int) $pending['user_id'])
+            ->where('u.tenant_id', (int) ($pending['tenant_id'] ?? 0))
+            ->where('u.username', (string) ($pending['username'] ?? ''))
+            ->where('u.block_flag', 0)
+            ->where('r.active_flag', 1)
+            ->limit(1)->get()->row_array();
+        if (!is_array($row) || !$this->login_allowed($db, (string) $row['username'])) {
+            return FALSE;
+        }
+        require_once APPPATH . 'libraries/Totp.php';
+        if (!Totp::verify((string) ($row['totp_secret'] ?? ''), (string) $code)
+            && !$this->consume_backup_code($db, (int) $row['user_id'], (string) $code)) {
+            $this->login_failed($db, (string) $row['username']);
+            return FALSE;
+        }
+        $this->login_succeeded($db, (string) $row['username']);
+        $this->CI->session->unset_userdata('admin_2fa_pending');
+        return $this->establish_session($db, $row);
+    }
+
+    private function consume_backup_code($db, $user_id, $code)
+    {
+        $code = strtoupper(trim((string) $code));
+        if ($code === '' || !preg_match('/^[A-Z0-9]{6,12}$/', $code)) {
+            return FALSE;
+        }
+        if (!$db->field_exists('totp_backup_codes', 'app_user')) {
+            return FALSE;
+        }
+        $row = $db->select('totp_backup_codes')->where('user_id', (int) $user_id)
+            ->limit(1)->get('app_user')->row_array();
+        $codes = json_decode((string) ($row['totp_backup_codes'] ?? '[]'), TRUE);
+        if (!is_array($codes) || !$codes) {
+            return FALSE;
+        }
+        $remain = array();
+        $matched = FALSE;
+        foreach ($codes as $hash) {
+            if (!$matched && password_verify($code, (string) $hash)) {
+                $matched = TRUE;
+                continue;
+            }
+            $remain[] = $hash;
+        }
+        if (!$matched) {
+            return FALSE;
+        }
+        $db->where('user_id', (int) $user_id)->update('app_user', array(
+            'totp_backup_codes' => json_encode($remain),
+        ));
+        return TRUE;
+    }
+
+    private function establish_session($db, $row)
+    {
+        $tenant_id = (int) $row['tenant_id'];
+        $role_id = (int) $row['role_id'];
         $theme = isset($row['theme']) ? strtolower(trim((string) $row['theme'])) : '';
         if (!in_array($theme, array('dark', 'light'), TRUE)) {
             $theme = 'light';
@@ -81,15 +187,13 @@ class Admin_identity
         );
         if (isset($row['employee_id']) && (int) $row['employee_id'] > 0) {
             $user['employee_id'] = (int) $row['employee_id'];
-            $image = $this->employee_image($user['employee_id'], $tenant_id);
+            $image = $this->employee_image((int) $row['employee_id'], $tenant_id);
             if ($image !== NULL) {
                 $user['profile_image'] = $image;
             }
         }
-
         $this->CI->session->sess_regenerate(TRUE);
         $this->CI->session->set_userdata(self::SESSION_KEY, $user);
-
         return $user;
     }
 

@@ -21,7 +21,7 @@ class Sek_media extends Sek_api_base
         }
 
         $purpose = strtolower(trim((string) $this->input->post('purpose')));
-        if (!in_array($purpose, array('avatar', 'cover', 'post', 'chat', 'document', 'service'), TRUE)) {
+        if (!in_array($purpose, array('avatar', 'cover', 'post', 'chat', 'document', 'service', 'story'), TRUE)) {
             $this->api_response->error('validation_error', 'Purpose media tidak valid.', 422, array('purpose' => 'Tidak valid.'));
             return;
         }
@@ -70,7 +70,7 @@ class Sek_media extends Sek_api_base
         $is_video = isset($video_types[$mime]);
         $is_document = isset($document_types[$mime]);
         $is_audio = isset($audio_types[$mime]);
-        if ($is_video && !in_array($purpose, array('post', 'chat'), TRUE)) {
+        if ($is_video && !in_array($purpose, array('post', 'chat', 'story'), TRUE)) {
             $is_video = FALSE;
         }
         if ($is_audio && $purpose !== 'chat') {
@@ -149,7 +149,7 @@ class Sek_media extends Sek_api_base
         // media and catalog images are readable without a bearer token. This
         // also avoids 401s while the access token is being refreshed.
         $purpose = (string) $media['purpose'];
-        $publicPurpose = in_array($purpose, array('avatar', 'post', 'service'), TRUE);
+        $publicPurpose = in_array($purpose, array('avatar', 'post', 'service', 'story'), TRUE);
         if (!$publicPurpose && !$this->require_auth()) {
             return;
         }
@@ -175,8 +175,14 @@ class Sek_media extends Sek_api_base
         $avatarVisible = $purpose === 'avatar';
         // Catalog images are shown on public business profiles.
         $serviceVisible = $purpose === 'service';
+        $storyVisible = $purpose === 'story' && (
+            $this->db->where('media_id', (int) $media['media_id'])
+                ->where('expires_at >', gmdate('Y-m-d H:i:s'))->count_all_results('sek_story') > 0
+            || $this->db->where('media_id', (int) $media['media_id'])
+                ->count_all_results('sek_story_highlight_item') > 0
+        );
         if (!$owner && !$public && !$postVisible && !$chatVisible
-            && !$groupAvatarVisible && !$avatarVisible && !$serviceVisible) {
+            && !$groupAvatarVisible && !$avatarVisible && !$serviceVisible && !$storyVisible) {
             $this->api_response->error('forbidden', 'Media tidak dapat diakses.', 403);
             return;
         }

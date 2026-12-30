@@ -107,6 +107,322 @@ class Sek_orders extends Sek_api_base
         $this->api_response->ok(array('quote' => $quote));
     }
 
+    /** GET /orders/pos/shift — today's POS shift summary. */
+    public function pos_shift()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) return;
+        $account_id = (int) $this->viewer_account_id();
+        $account = $account_id > 0 ? $this->sek_account_model->find($account_id) : NULL;
+        $role = is_array($account) ? $this->sek_account_model->member_role($account_id, $this->api_auth->user_id()) : NULL;
+        if (!is_array($account) || $role === NULL || $role === 'courier') {
+            $this->api_response->error('forbidden', 'Akun usaha tidak valid.', 403);
+            return;
+        }
+        $date = trim((string) $this->input->get('date', TRUE));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) $date = gmdate('Y-m-d');
+        $start = $date . ' 00:00:00';
+        $end = $date . ' 23:59:59';
+        $rows = $this->db->where('provider_account_id', $account_id)
+            ->where('created_at >=', $start)->where('created_at <=', $end)
+            ->like('notes', '[POS#', 'after')
+            ->order_by('order_id', 'DESC')->get('sek_order')->result_array();
+        $cash = 0.0; $transfer = 0.0; $voidTotal = 0.0; $cashCount = 0; $transferCount = 0; $voidCount = 0; $activeCount = 0;
+        foreach ($rows as $row) {
+            if ((string) $row['status'] === 'cancelled') {
+                $voidCount++;
+                $voidTotal += (float) $row['total'];
+                continue;
+            }
+            $activeCount++;
+            if ((string) $row['payment_method'] === 'transfer') {
+                $transfer += (float) $row['total'];
+                $transferCount++;
+            } else {
+                $cash += (float) $row['total'];
+                $cashCount++;
+            }
+        }
+        $this->api_response->ok(array(
+            'date' => $date,
+            'currency' => (string) ($account['currency_code'] ?? 'IDR'),
+            'summary' => array(
+                'orders' => $activeCount,
+                'cash_total' => round($cash, 2),
+                'cash_count' => $cashCount,
+                'transfer_total' => round($transfer, 2),
+                'transfer_count' => $transferCount,
+                'void_count' => $voidCount,
+                'void_total' => round($voidTotal, 2),
+                'total' => round($cash + $transfer, 2),
+            ),
+            'orders' => array_map(function ($row) {
+                return array(
+                    'order_id' => (int) $row['order_id'],
+                    'code' => (string) $row['code'],
+                    'total' => (float) $row['total'],
+                    'payment_method' => (string) $row['payment_method'],
+                    'payment_status' => (string) $row['payment_status'],
+                    'status' => (string) $row['status'],
+                    'created_at' => $this->utc($row['created_at']),
+                );
+            }, array_slice($rows, 0, 50)),
+        ));
+    }
+
+    /** POST /orders/pos/{id}/void — cancel a same-day POS sale and restock. */
+    public function pos_void($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) return;
+        $order = $this->sek_order_model->find_order((int) $order_id);
+        if (!is_array($order)) {
+            $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
+            return;
+        }
+        $account_id = (int) $order['provider_account_id'];
+        $role = $this->sek_account_model->member_role($account_id, $this->api_auth->user_id());
+        if (!in_array($role, array('owner', 'manager', 'staff', 'cashier'), TRUE)) {
+            $this->api_response->error('forbidden', 'Tidak memiliki akses ke order ini.', 403);
+            return;
+        }
+        if (strpos((string) ($order['notes'] ?? ''), '[POS#') === FALSE) {
+            $this->api_response->error('unprocessable', 'Hanya transaksi kasir yang dapat di-void.', 422);
+            return;
+        }
+        if ((string) $order['status'] === 'cancelled') {
+            $this->api_response->error('unprocessable', 'Transaksi sudah dibatalkan.', 422);
+            return;
+        }
+        if (substr((string) $order['created_at'], 0, 10) !== gmdate('Y-m-d')) {
+            $this->api_response->error('unprocessable', 'Hanya transaksi hari ini yang dapat di-void.', 422);
+            return;
+        }
+        $body = $this->body();
+        $reason = is_array($body) && isset($body['reason']) ? mb_substr(trim((string) $body['reason']), 0, 200) : '';
+        $this->restock_order((int) $order_id);
+        $this->sek_order_model->transition((int) $order_id, 'cancelled', (int) $this->api_auth->user_id(),
+            'Void kasir' . ($reason !== '' ? ': ' . $reason : ''));
+        $this->sek_order_model->set_payment((int) $order_id, 'refunded');
+        if ((int) ($order['points_earned'] ?? 0) > 0) {
+            $pts = (int) $order['points_earned'];
+            $this->db->set('points', 'GREATEST(0, points - ' . $pts . ')', FALSE)
+                ->where('account_id', $account_id)
+                ->where('user_id', (int) $order['customer_user_id'])
+                ->update('sek_loyalty');
+            $this->db->insert('sek_loyalty_entry', array(
+                'account_id' => $account_id,
+                'user_id' => (int) $order['customer_user_id'],
+                'order_id' => (int) $order_id,
+                'delta' => -$pts,
+                'note' => 'Void kasir',
+                'created_at' => gmdate('Y-m-d H:i:s'),
+            ));
+        }
+        $fresh = $this->sek_order_model->find_order((int) $order_id);
+        $this->db->insert('sek_staff_activity', array(
+            'account_id' => $account_id,
+            'user_id' => (int) $this->api_auth->user_id(),
+            'action' => 'pos_void',
+            'detail' => 'Void ' . (string) $fresh['code'] . ($reason !== '' ? ' · ' . $reason : ''),
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        $this->publish_order($fresh);
+        $this->dispatch_webhooks((int) $fresh['provider_account_id'], 'order.updated', $this->order_webhook_data($fresh));
+        $this->api_response->ok(array('order' => $this->order_payload($fresh)));
+    }
+
+    /** POST /orders/pos — walk-in sale recorded by a business (cash/POS). */
+    public function pos()
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $account_id = isset($body['account_id']) ? (int) $body['account_id'] : (int) $this->viewer_account_id();
+        $account = $account_id > 0 ? $this->sek_account_model->find($account_id) : NULL;
+        $role = is_array($account)
+            ? $this->sek_account_model->member_role($account_id, $this->api_auth->user_id()) : NULL;
+        if (!is_array($account) || $role === NULL || (string) $account['status'] === 'archived'
+            || (string) $account['type_code'] === 'personal') {
+            $this->api_response->error('forbidden', 'Akun usaha tidak valid.', 403);
+            return;
+        }
+        if ($role === 'courier') {
+            $this->api_response->error('forbidden', 'Akun kurir tidak dapat membuka kasir.', 403);
+            return;
+        }
+        $client_ref = isset($body['client_ref']) ? substr(trim((string) $body['client_ref']), 0, 64) : '';
+        if ($client_ref !== '') {
+            $marker = '%[POS#' . $client_ref . ']%';
+            $existing = $this->db->select('order_id')
+                ->where('provider_account_id', $account_id)
+                ->like('notes', '[POS#' . $client_ref . ']', 'both')
+                ->limit(1)->get('sek_order')->row_array();
+            if (is_array($existing)) {
+                $order = $this->sek_order_model->find_order((int) $existing['order_id']);
+                $this->api_response->ok(array('order' => $this->order_payload($order)));
+                return;
+            }
+            unset($marker);
+        }
+        $raw_items = isset($body['items']) && is_array($body['items']) ? $body['items'] : array();
+        if (!$raw_items || count($raw_items) > 40) {
+            $this->api_response->error('validation_error', 'items wajib (1–40 item).', 422);
+            return;
+        }
+        $items = array();
+        $subtotal = 0.0;
+        $currency = 'IDR';
+        $kind = 'product';
+        $outlet_id = isset($body['outlet_id']) ? (int) $body['outlet_id'] : NULL;
+        $outlet_name = '';
+        if ($outlet_id !== NULL) {
+            $outlet_row_check = $this->db->where('outlet_id', $outlet_id)
+                ->where('account_id', $account_id)->limit(1)->get('sek_outlet')->row_array();
+            if (is_array($outlet_row_check)) {
+                $outlet_name = (string) $outlet_row_check['name'];
+            } else {
+                $outlet_id = NULL;
+            }
+        }
+        $outlet_stock_ids = array();
+        foreach ($raw_items as $index => $raw) {
+            $service_id = isset($raw['service_id']) ? (int) $raw['service_id'] : 0;
+            $quantity = isset($raw['quantity']) ? (int) $raw['quantity'] : 1;
+            $service = $this->sek_order_model->find_service($service_id);
+            if (!is_array($service) || (int) $service['account_id'] !== $account_id
+                || (int) $service['is_active'] !== 1 || (string) $service['kind'] === 'ride') {
+                $this->api_response->error('validation_error', 'Item ke-' . $index . ' tidak valid.', 422);
+                return;
+            }
+            if ($quantity < 1 || $quantity > 999) {
+                $this->api_response->error('validation_error', 'Quantity item harus 1–999.', 422);
+                return;
+            }
+            $outlet_row = NULL;
+            if ($outlet_id !== NULL) {
+                $outlet_row = $this->db->where('service_id', $service_id)
+                    ->where('outlet_id', $outlet_id)->limit(1)->get('sek_service_outlet')->row_array();
+            }
+            $effective_stock = isset($service['stock_quantity']) && $service['stock_quantity'] !== NULL
+                ? (int) $service['stock_quantity'] : NULL;
+            if (is_array($outlet_row) && $outlet_row['stock_quantity'] !== NULL) {
+                $effective_stock = (int) $outlet_row['stock_quantity'];
+                $outlet_stock_ids[$service_id] = TRUE;
+            }
+            if (isset($service['track_stock']) && (int) $service['track_stock'] === 1
+                && $effective_stock !== NULL && $quantity > $effective_stock) {
+                $this->api_response->error('stock_insufficient', 'Stok ' . (string) $service['name'] . ' tidak mencukupi.', 422);
+                return;
+            }
+            $base_price = round((float) $service['price'], 2);
+            if (is_array($outlet_row) && $outlet_row['price'] !== NULL) {
+                $base_price = round((float) $outlet_row['price'], 2);
+            }
+            $discount = isset($service['discount_price']) && $service['discount_price'] !== NULL
+                ? round((float) $service['discount_price'], 2) : NULL;
+            if (is_array($outlet_row) && $outlet_row['discount_price'] !== NULL) {
+                $discount = round((float) $outlet_row['discount_price'], 2);
+            }
+            $price = $base_price;
+            if ($discount !== NULL && $discount > 0 && $discount < $base_price) {
+                $price = $discount;
+            }
+            if ($outlet_id === NULL && !empty($service['outlet_id'])) {
+                $outlet_id = (int) $service['outlet_id'];
+            }
+            $items[] = array(
+                'service_id' => $service_id,
+                'name' => (string) $service['name'],
+                'price' => $price,
+                'original_price' => $base_price,
+                'quantity' => $quantity,
+                'subtotal' => round($price * $quantity, 2),
+            );
+            $subtotal += round($price * $quantity, 2);
+            if ($index === 0) {
+                $currency = (string) ($service['currency'] ?? 'IDR');
+                $kind = (string) $service['kind'];
+            }
+        }
+        $payment = isset($body['payment_method']) ? strtolower(trim((string) $body['payment_method'])) : 'cash';
+        if (!in_array($payment, array('cash', 'transfer'), TRUE)) {
+            $this->api_response->error('validation_error', 'payment_method harus cash atau transfer.', 422);
+            return;
+        }
+        $customer_name = isset($body['customer_name']) ? trim((string) $body['customer_name']) : '';
+        $labels = array();
+        if ($customer_name !== '') $labels[] = 'Pelanggan: ' . mb_substr($customer_name, 0, 60);
+        if ($client_ref !== '') $labels[] = '[POS#' . $client_ref . ']';
+        $notes = implode(' · ', $labels);
+        $data = array(
+            'currency' => $currency,
+            'payment_method' => $payment,
+        );
+        if ($outlet_id !== NULL) $data['outlet_id'] = $outlet_id;
+        if ($notes !== '') $data['notes'] = mb_substr($notes, 0, 500);
+        $order_id = $this->sek_order_model->create_order(
+            (int) $this->api_auth->user_id(),
+            NULL,
+            $account_id,
+            $kind === 'product' ? 'food' : 'service',
+            $items,
+            $data
+        );
+        if ($order_id === NULL) {
+            $this->api_response->error('server_error', 'Order gagal dibuat.', 500);
+            return;
+        }
+        foreach ($items as $item) {
+            $use_outlet_stock = $outlet_id !== NULL && !empty($outlet_stock_ids[(int) $item['service_id']]);
+            if ($use_outlet_stock) {
+                $this->db->query(
+                    'UPDATE sek_service_outlet SET stock_quantity = stock_quantity - ?, updated_at = ? '
+                    . 'WHERE service_id = ? AND outlet_id = ? AND stock_quantity IS NOT NULL AND stock_quantity >= ?',
+                    array((int) $item['quantity'], gmdate('Y-m-d H:i:s'), (int) $item['service_id'], (int) $outlet_id, (int) $item['quantity'])
+                );
+            } else {
+                $this->db->query(
+                    'UPDATE sek_service SET stock_quantity = stock_quantity - ?, updated_at = ? '
+                    . 'WHERE service_id = ? AND track_stock = 1 AND stock_quantity IS NOT NULL '
+                    . 'AND stock_quantity >= ?',
+                    array((int) $item['quantity'], gmdate('Y-m-d H:i:s'), (int) $item['service_id'], (int) $item['quantity'])
+                );
+            }
+            $move_note = 'Penjualan kasir' . ($use_outlet_stock && $outlet_name !== '' ? ' · ' . $outlet_name : '');
+            $this->sek_order_model->stock_move($account_id, (int) $item['service_id'], -(int) $item['quantity'], 'pos', $move_note, (int) $this->api_auth->user_id(), $order_id);
+            $this->sek_order_model->low_stock_notify($account_id, (int) $item['service_id'], $account);
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $staff_user = (int) $this->api_auth->user_id();
+        $member = $this->db->select('commission_percent')->where('account_id', $account_id)
+            ->where('user_id', $staff_user)->limit(1)->get('sek_account_member')->row_array();
+        $commission_pct = is_array($member) ? max(0.0, min(100.0, (float) $member['commission_percent'])) : 0.0;
+        $commission_amt = $commission_pct > 0 ? round($subtotal * $commission_pct / 100.0, 2) : 0.0;
+        $this->db->where('order_id', $order_id)->update('sek_order', array(
+            'staff_user_id' => $staff_user,
+            'staff_commission' => $commission_amt,
+        ));
+        $this->sek_order_model->transition($order_id, 'completed', $staff_user,
+            'Penjualan kasir', array('payment_status' => 'paid', 'paid_at' => $now, 'accepted_at' => $now));
+        $order = $this->sek_order_model->find_order($order_id);
+        $this->apply_commission($order);
+        $order = $this->sek_order_model->find_order($order_id);
+        $this->db->insert('sek_staff_activity', array(
+            'account_id' => $account_id,
+            'user_id' => (int) $this->api_auth->user_id(),
+            'action' => 'pos_sale',
+            'detail' => 'Order ' . (string) $order['code'] . ' · ' . number_format((float) $order['total'], 0, ',', '.') . ' ' . (string) $order['currency'],
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ));
+        $this->publish_order($order);
+        $this->dispatch_webhooks((int) $order['provider_account_id'], 'order.created', $this->order_webhook_data($order));
+        $this->dispatch_webhooks((int) $order['provider_account_id'], 'order.completed', $this->order_webhook_data($order));
+        $this->api_response->json(array('order' => $this->order_payload($order)), 201);
+    }
+
     /** Self-delivery fee = configured base + per-km rate * route distance. */
     private function internal_delivery_quote($provider, $quote)
     {
@@ -317,7 +633,11 @@ class Sek_orders extends Sek_api_base
         if ($order === NULL) {
             return;
         }
+        $order = $this->auto_release_escrow_if_due($order);
         $payload = $this->order_payload($order);
+        if ((int) $order['customer_user_id'] === (int) $this->api_auth->user_id()) {
+            $payload['delivery_otp'] = !empty($order['delivery_otp']) ? (string) $order['delivery_otp'] : NULL;
+        }
         $payload['events'] = array();
         foreach ($this->sek_order_model->events((int) $order_id) as $event) {
             $payload['events'][] = array(
@@ -366,6 +686,11 @@ class Sek_orders extends Sek_api_base
             }
         }
         $this->sek_order_model->transition((int) $order['order_id'], 'accepted', $this->api_auth->user_id(), 'Order diterima.');
+        $otp = trim((string) ($order['delivery_otp'] ?? ''));
+        if ($otp === '') {
+            $otp = (string) random_int(1000, 9999);
+            $this->db->where('order_id', (int) $order['order_id'])->update('sek_order', array('delivery_otp' => $otp));
+        }
         $fresh = $this->sek_order_model->find_order((int) $order['order_id']);
         if ($fresh['delivery_lat'] !== NULL && $fresh['delivery_lng'] !== NULL
             && (string) ($fresh['delivery_mode'] ?? 'external') !== 'internal'
@@ -385,6 +710,7 @@ class Sek_orders extends Sek_api_base
         $this->post_order_event($fresh, 'order_action', 'accept', array(), (int) $this->api_auth->user_id());
         $this->notify_order($fresh, 'Update order', 'Order ' . $fresh['code'] . ' sekarang accepted.', 'order_status');
         $this->publish_order($fresh);
+        $this->dispatch_webhooks((int) $fresh['provider_account_id'], 'order.updated', $this->order_webhook_data($fresh));
         $this->api_response->ok(array('order' => $this->order_payload($fresh)));
     }
 
@@ -615,6 +941,7 @@ class Sek_orders extends Sek_api_base
         $fresh = $this->sek_order_model->find_order((int) $order_id);
         $this->notify_order($fresh, 'Order diperbarui', 'Item order ' . $fresh['code'] . ' diperbarui.', 'order_status');
         $this->publish_order($fresh);
+        $this->dispatch_webhooks((int) $fresh['provider_account_id'], 'order.updated', $this->order_webhook_data($fresh));
         $this->api_response->ok(array('order' => $this->order_payload($fresh)));
     }
 
@@ -682,6 +1009,7 @@ class Sek_orders extends Sek_api_base
             'reason' => $note !== '' ? $note : $code,
         ), (int) $this->api_auth->user_id());
         $this->publish_order($fresh);
+        $this->dispatch_webhooks((int) $fresh['provider_account_id'], 'order.updated', $this->order_webhook_data($fresh));
         $this->api_response->ok(array('order' => $this->order_payload($fresh)));
     }
 
@@ -717,20 +1045,41 @@ class Sek_orders extends Sek_api_base
 
     private function restock_order($order_id)
     {
+        $order = $this->sek_order_model->find_order((int) $order_id);
+        $account_id = is_array($order) ? (int) $order['provider_account_id'] : 0;
         $grouped = $this->sek_order_model->items_for(array((int) $order_id));
         foreach (isset($grouped[(int) $order_id]) ? $grouped[(int) $order_id] : array() as $item) {
             if (empty($item['service_id'])) {
                 continue;
             }
-            $this->db->query(
-                'UPDATE sek_service SET stock_quantity = stock_quantity + ?, updated_at = ? '
-                . 'WHERE service_id = ? AND track_stock = 1 AND stock_quantity IS NOT NULL',
-                array(
-                    (int) $item['quantity'],
-                    gmdate('Y-m-d H:i:s'),
-                    (int) $item['service_id'],
-                )
-            );
+            $restored_outlet = FALSE;
+            if (!empty($order['outlet_id'])) {
+                $restore_outlet_row = $this->db->where('service_id', (int) $item['service_id'])
+                    ->where('outlet_id', (int) $order['outlet_id'])->limit(1)
+                    ->get('sek_service_outlet')->row_array();
+                if (is_array($restore_outlet_row) && $restore_outlet_row['stock_quantity'] !== NULL) {
+                    $this->db->query(
+                        'UPDATE sek_service_outlet SET stock_quantity = stock_quantity + ?, updated_at = ? '
+                        . 'WHERE service_id = ? AND outlet_id = ?',
+                        array((int) $item['quantity'], gmdate('Y-m-d H:i:s'), (int) $item['service_id'], (int) $order['outlet_id'])
+                    );
+                    $restored_outlet = TRUE;
+                }
+            }
+            if (!$restored_outlet) {
+                $this->db->query(
+                    'UPDATE sek_service SET stock_quantity = stock_quantity + ?, updated_at = ? '
+                    . 'WHERE service_id = ? AND track_stock = 1 AND stock_quantity IS NOT NULL',
+                    array(
+                        (int) $item['quantity'],
+                        gmdate('Y-m-d H:i:s'),
+                        (int) $item['service_id'],
+                    )
+                );
+            }
+            if ($account_id > 0) {
+                $this->sek_order_model->stock_move($account_id, (int) $item['service_id'], (int) $item['quantity'], 'void', 'Stok kembali', (int) $this->api_auth->user_id(), (int) $order_id);
+            }
         }
     }
 
@@ -777,6 +1126,17 @@ class Sek_orders extends Sek_api_base
         ), (int) $this->api_auth->user_id());
         $this->notify_order($fresh, 'Pembayaran order', 'Status pembayaran ' . $order['code'] . ' menjadi ' . $status . '.', 'order_payment');
         $this->publish_order($fresh);
+        $this->dispatch_webhooks((int) $fresh['provider_account_id'], 'order.updated', $this->order_webhook_data($fresh));
+        if ($status === 'paid') {
+            $this->dispatch_webhooks((int) $fresh['provider_account_id'], 'payment.paid', array(
+                'kind' => 'market_order',
+                'order_id' => (int) $fresh['order_id'],
+                'code' => (string) $fresh['code'],
+                'amount' => (float) $fresh['total'],
+                'channel' => 'cash',
+                'reference' => (string) $fresh['code'],
+            ));
+        }
         $this->api_response->ok(array('order' => $this->order_payload($fresh)));
     }
 
@@ -818,11 +1178,27 @@ class Sek_orders extends Sek_api_base
                 if (empty($item['service_id'])) {
                     continue;
                 }
-                $this->db->query(
-                    'UPDATE sek_service SET stock_quantity = stock_quantity + ?, updated_at = ? '
-                    . 'WHERE service_id = ? AND track_stock = 1 AND stock_quantity IS NOT NULL',
-                    array((int) $item['quantity'], $now, (int) $item['service_id'])
-                );
+                $restored_outlet = FALSE;
+                if (!empty($order['outlet_id'])) {
+                    $exp_outlet_row = $this->db->where('service_id', (int) $item['service_id'])
+                        ->where('outlet_id', (int) $order['outlet_id'])->limit(1)
+                        ->get('sek_service_outlet')->row_array();
+                    if (is_array($exp_outlet_row) && $exp_outlet_row['stock_quantity'] !== NULL) {
+                        $this->db->query(
+                            'UPDATE sek_service_outlet SET stock_quantity = stock_quantity + ?, updated_at = ? '
+                            . 'WHERE service_id = ? AND outlet_id = ?',
+                            array((int) $item['quantity'], $now, (int) $item['service_id'], (int) $order['outlet_id'])
+                        );
+                        $restored_outlet = TRUE;
+                    }
+                }
+                if (!$restored_outlet) {
+                    $this->db->query(
+                        'UPDATE sek_service SET stock_quantity = stock_quantity + ?, updated_at = ? '
+                        . 'WHERE service_id = ? AND track_stock = 1 AND stock_quantity IS NOT NULL',
+                        array((int) $item['quantity'], $now, (int) $item['service_id'])
+                    );
+                }
             }
             $this->sek_notifier->notify_user(
                 (int) $order['customer_user_id'],
@@ -835,6 +1211,11 @@ class Sek_orders extends Sek_api_base
                     'reject_code' => 'timeout',
                 )
             );
+            $fresh_expired = $this->sek_order_model->find_order($order_id);
+            if (is_array($fresh_expired)) {
+                $this->publish_order($fresh_expired);
+                $this->dispatch_webhooks((int) $fresh_expired['provider_account_id'], 'order.updated', $this->order_webhook_data($fresh_expired));
+            }
         }
     }
 
@@ -842,6 +1223,9 @@ class Sek_orders extends Sek_api_base
     {
         $body = $this->body();
         if ($body === NULL) {
+            return;
+        }
+        if ($this->order_risk_blocked((int) $this->api_auth->user_id())) {
             return;
         }
         $type = isset($body['type']) ? strtolower(trim((string) $body['type'])) : '';
@@ -888,6 +1272,18 @@ class Sek_orders extends Sek_api_base
         }
         $flash_purchases = array();
         $voucher_id_to_use = NULL;
+        $outlet_id = isset($body['outlet_id']) ? (int) $body['outlet_id'] : NULL;
+        $outlet_name = '';
+        if ($outlet_id !== NULL) {
+            $outlet_check = $this->db->where('outlet_id', $outlet_id)
+                ->where('account_id', $provider_id)->limit(1)->get('sek_outlet')->row_array();
+            if (is_array($outlet_check)) {
+                $outlet_name = (string) $outlet_check['name'];
+            } else {
+                $outlet_id = NULL;
+            }
+        }
+        $outlet_stock_ids = array();
         foreach ($raw_items as $index => $raw) {
             $service_id = isset($raw['service_id']) ? (int) $raw['service_id'] : 0;
             $quantity = isset($raw['quantity']) ? (int) $raw['quantity'] : 1;
@@ -912,9 +1308,22 @@ class Sek_orders extends Sek_api_base
                 );
                 return;
             }
+            $item_outlet = $outlet_id !== NULL ? $outlet_id
+                : (!empty($service['outlet_id']) ? (int) $service['outlet_id'] : NULL);
+            $outlet_row = NULL;
+            if ($item_outlet !== NULL) {
+                $outlet_row = $this->db->where('service_id', $service_id)
+                    ->where('outlet_id', $item_outlet)->limit(1)->get('sek_service_outlet')->row_array();
+            }
+            $effective_stock = isset($service['stock_quantity']) && $service['stock_quantity'] !== NULL
+                ? (int) $service['stock_quantity'] : NULL;
+            if (is_array($outlet_row) && $outlet_row['stock_quantity'] !== NULL) {
+                $effective_stock = (int) $outlet_row['stock_quantity'];
+                if ($outlet_id !== NULL) $outlet_stock_ids[$service_id] = TRUE;
+            }
             if (isset($service['track_stock']) && (int) $service['track_stock'] === 1
-                && $service['stock_quantity'] !== NULL
-                && $quantity > (int) $service['stock_quantity']) {
+                && $effective_stock !== NULL
+                && $quantity > $effective_stock) {
                 $this->api_response->error(
                     'stock_insufficient',
                     'Stok ' . (string) $service['name'] . ' tidak mencukupi.',
@@ -923,9 +1332,15 @@ class Sek_orders extends Sek_api_base
                 return;
             }
             $price = round((float) $service['price'], 2);
+            if (is_array($outlet_row) && $outlet_row['price'] !== NULL) {
+                $price = round((float) $outlet_row['price'], 2);
+            }
             $original_price = $price;
             $discount = isset($service['discount_price']) && $service['discount_price'] !== NULL
                 ? round((float) $service['discount_price'], 2) : NULL;
+            if (is_array($outlet_row) && $outlet_row['discount_price'] !== NULL) {
+                $discount = round((float) $outlet_row['discount_price'], 2);
+            }
             if ($discount !== NULL && $discount > 0 && $discount < $price) {
                 $price = $discount;
             }
@@ -1018,70 +1433,144 @@ class Sek_orders extends Sek_api_base
         }
         $voucher_discount = 0.0;
         $voucher_code = NULL;
+        $promo_id_to_use = NULL;
         if (isset($body['voucher_code']) && trim((string) $body['voucher_code']) !== '') {
-            if ($live_id === NULL) {
-                $this->api_response->error('validation_error', 'Voucher hanya untuk order dari live.', 422);
-                return;
-            }
             $code = strtoupper(trim((string) $body['voucher_code']));
-            $voucher = $this->db->where('live_id', $live_id)
-                ->where('code', $code)->limit(1)
-                ->get('sek_live_voucher')->row_array();
-            if (!is_array($voucher)) {
-                $this->api_response->error('validation_error', 'Kode voucher tidak valid.', 422);
-                return;
-            }
-            $vnow = time();
-            $vstarts = strtotime((string) $voucher['starts_at']);
-            $vends = !empty($voucher['ends_at']) ? strtotime((string) $voucher['ends_at']) : NULL;
-            if ($vstarts !== FALSE && $vstarts > $vnow) {
-                $this->api_response->error('unprocessable', 'Voucher belum berlaku.', 422);
-                return;
-            }
-            if ($vends !== FALSE && $vends !== NULL && $vends <= $vnow) {
-                $this->api_response->error('unprocessable', 'Voucher sudah berakhir.', 422);
-                return;
-            }
-            $claim = $this->db->where('voucher_id', (int) $voucher['voucher_id'])
-                ->where('user_id', (int) $this->api_auth->user_id())->limit(1)
-                ->get('sek_live_voucher_claim')->row_array();
-            if (!is_array($claim)) {
-                $this->api_response->error('unprocessable', 'Klaim voucher terlebih dahulu di live.', 422);
-                return;
-            }
-            if (!empty($claim['used_at'])) {
-                $this->api_response->error('unprocessable', 'Voucher sudah dipakai.', 422);
-                return;
-            }
-            $vquota = (int) $voucher['quota'];
-            if ($vquota > 0 && (int) $voucher['used_count'] >= $vquota) {
-                $this->api_response->error('unprocessable', 'Kuota voucher habis.', 422);
-                return;
-            }
-            $min_spend = (float) ($voucher['min_spend'] ?? 0);
-            if ($items_subtotal < $min_spend) {
-                $this->api_response->error('validation_error', 'Minimal belanja untuk voucher belum terpenuhi.', 422);
-                return;
-            }
-            if ((string) $voucher['discount_type'] === 'percent') {
-                $voucher_discount = $items_subtotal * ((float) $voucher['discount_value']) / 100.0;
-                $cap = isset($voucher['max_discount']) && $voucher['max_discount'] !== NULL
-                    ? (float) $voucher['max_discount'] : NULL;
-                if ($cap !== NULL && $cap > 0 && $voucher_discount > $cap) {
-                    $voucher_discount = $cap;
+            if ($live_id === NULL) {
+                $promo = $this->db->where('account_id', $provider_id)
+                    ->where('code', $code)->limit(1)
+                    ->get('sek_promo_code')->row_array();
+                if (!is_array($promo) || (int) $promo['is_active'] !== 1) {
+                    $this->api_response->error('validation_error', 'Kode promo tidak valid.', 422);
+                    return;
                 }
+                $pnow = time();
+                if (!empty($promo['starts_at']) && strtotime((string) $promo['starts_at']) > $pnow) {
+                    $this->api_response->error('unprocessable', 'Promo belum berlaku.', 422);
+                    return;
+                }
+                if (!empty($promo['ends_at']) && strtotime((string) $promo['ends_at']) <= $pnow) {
+                    $this->api_response->error('unprocessable', 'Promo sudah berakhir.', 422);
+                    return;
+                }
+                $pquota = (int) $promo['quota'];
+                if ($pquota > 0 && (int) $promo['used_count'] >= $pquota) {
+                    $this->api_response->error('unprocessable', 'Kuota promo habis.', 422);
+                    return;
+                }
+                $plimit = max(1, (int) $promo['per_user_limit']);
+                $pused = $this->db->where('promo_id', (int) $promo['promo_id'])
+                    ->where('user_id', (int) $this->api_auth->user_id())
+                    ->count_all_results('sek_promo_redemption');
+                if ($pused >= $plimit) {
+                    $this->api_response->error('unprocessable', 'Kamu sudah memakai promo ini.', 422);
+                    return;
+                }
+                if ($items_subtotal < (float) $promo['min_spend']) {
+                    $this->api_response->error('validation_error', 'Minimal belanja untuk promo belum terpenuhi.', 422);
+                    return;
+                }
+                if ((string) $promo['discount_type'] === 'percent') {
+                    $voucher_discount = $items_subtotal * ((float) $promo['discount_value']) / 100.0;
+                    $cap = isset($promo['max_discount']) && $promo['max_discount'] !== NULL
+                        ? (float) $promo['max_discount'] : NULL;
+                    if ($cap !== NULL && $cap > 0 && $voucher_discount > $cap) {
+                        $voucher_discount = $cap;
+                    }
+                } else {
+                    $voucher_discount = (float) $promo['discount_value'];
+                }
+                $voucher_discount = round(min($items_subtotal, max(0.0, $voucher_discount)), 2);
+                $voucher_code = (string) $promo['code'];
+                $promo_id_to_use = (int) $promo['promo_id'];
             } else {
-                $voucher_discount = (float) $voucher['discount_value'];
+                $code = strtoupper(trim((string) $body['voucher_code']));
+                $voucher = $this->db->where('live_id', $live_id)
+                    ->where('code', $code)->limit(1)
+                    ->get('sek_live_voucher')->row_array();
+                if (!is_array($voucher)) {
+                    $this->api_response->error('validation_error', 'Kode voucher tidak valid.', 422);
+                    return;
+                }
+                $vnow = time();
+                $vstarts = strtotime((string) $voucher['starts_at']);
+                $vends = !empty($voucher['ends_at']) ? strtotime((string) $voucher['ends_at']) : NULL;
+                if ($vstarts !== FALSE && $vstarts > $vnow) {
+                    $this->api_response->error('unprocessable', 'Voucher belum berlaku.', 422);
+                    return;
+                }
+                if ($vends !== FALSE && $vends !== NULL && $vends <= $vnow) {
+                    $this->api_response->error('unprocessable', 'Voucher sudah berakhir.', 422);
+                    return;
+                }
+                $claim = $this->db->where('voucher_id', (int) $voucher['voucher_id'])
+                    ->where('user_id', (int) $this->api_auth->user_id())->limit(1)
+                    ->get('sek_live_voucher_claim')->row_array();
+                if (!is_array($claim)) {
+                    $this->api_response->error('unprocessable', 'Klaim voucher terlebih dahulu di live.', 422);
+                    return;
+                }
+                if (!empty($claim['used_at'])) {
+                    $this->api_response->error('unprocessable', 'Voucher sudah dipakai.', 422);
+                    return;
+                }
+                $vquota = (int) $voucher['quota'];
+                if ($vquota > 0 && (int) $voucher['used_count'] >= $vquota) {
+                    $this->api_response->error('unprocessable', 'Kuota voucher habis.', 422);
+                    return;
+                }
+                $min_spend = (float) ($voucher['min_spend'] ?? 0);
+                if ($items_subtotal < $min_spend) {
+                    $this->api_response->error('validation_error', 'Minimal belanja untuk voucher belum terpenuhi.', 422);
+                    return;
+                }
+                if ((string) $voucher['discount_type'] === 'percent') {
+                    $voucher_discount = $items_subtotal * ((float) $voucher['discount_value']) / 100.0;
+                    $cap = isset($voucher['max_discount']) && $voucher['max_discount'] !== NULL
+                        ? (float) $voucher['max_discount'] : NULL;
+                    if ($cap !== NULL && $cap > 0 && $voucher_discount > $cap) {
+                        $voucher_discount = $cap;
+                    }
+                } else {
+                    $voucher_discount = (float) $voucher['discount_value'];
+                }
+                $voucher_discount = round(min($items_subtotal, max(0.0, $voucher_discount)), 2);
+                $voucher_code = (string) $voucher['code'];
+                $voucher_id_to_use = (int) $voucher['voucher_id'];
             }
-            $voucher_discount = round(min($items_subtotal, max(0.0, $voucher_discount)), 2);
-            $voucher_code = (string) $voucher['code'];
-            $voucher_id_to_use = (int) $voucher['voucher_id'];
         }
 
+        $loyalty_discount = 0.0;
+        $points_redeemed = 0;
+        $provider_account = $this->sek_account_model->find($provider_id);
+        if (isset($body['redeem_points']) && (int) $body['redeem_points'] > 0
+            && is_array($provider_account) && (int) ($provider_account['loyalty_enabled'] ?? 0) === 1) {
+            $loyalty_row = $this->db->select('points')->where('account_id', $provider_id)
+                ->where('user_id', (int) $this->api_auth->user_id())->limit(1)
+                ->get('sek_loyalty')->row_array();
+            $balance = is_array($loyalty_row) ? max(0, (int) $loyalty_row['points']) : 0;
+            $remaining = max(0.0, $items_subtotal - $voucher_discount);
+            $points_redeemed = min($balance, (int) $body['redeem_points'], (int) floor($remaining));
+            if ($points_redeemed > 0) {
+                $loyalty_discount = round(min($remaining, (float) $points_redeemed), 2);
+            }
+        }
+        if ($outlet_id !== NULL) {
+            $outlet = $this->db->where('outlet_id', (int) $outlet_id)
+                ->where('account_id', $provider_id)->limit(1)->get('sek_outlet')->row_array();
+            if (!is_array($outlet)) $outlet_id = NULL;
+        }
         $data = array('currency' => $currency);
         if ($voucher_discount > 0) {
             $data['discount_total'] = $voucher_discount;
             $data['voucher_code'] = $voucher_code;
+        }
+        if ($loyalty_discount > 0) {
+            $data['loyalty_discount'] = $loyalty_discount;
+            $data['points_redeemed'] = $points_redeemed;
+        }
+        if ($outlet_id !== NULL) {
+            $data['outlet_id'] = $outlet_id;
         }
         if ($live_id !== NULL) {
             $data['live_id'] = $live_id;
@@ -1203,18 +1692,44 @@ class Sek_orders extends Sek_api_base
                 ->where('voucher_id', (int) $voucher_id_to_use)
                 ->update('sek_live_voucher');
         }
+        if ($promo_id_to_use !== NULL) {
+            $this->db->insert('sek_promo_redemption', array(
+                'promo_id' => (int) $promo_id_to_use,
+                'order_id' => (int) $order_id,
+                'user_id' => (int) $this->api_auth->user_id(),
+                'code' => (string) $voucher_code,
+                'discount' => (float) $voucher_discount,
+                'created_at' => $now_after_order,
+            ));
+            $this->db->set('used_count', 'used_count + 1', FALSE)
+                ->set('updated_at', $now_after_order)
+                ->where('promo_id', (int) $promo_id_to_use)
+                ->update('sek_promo_code');
+        }
         foreach ($items as $item) {
-            $this->db->query(
-                'UPDATE sek_service SET stock_quantity = stock_quantity - ?, updated_at = ? '
-                . 'WHERE service_id = ? AND track_stock = 1 AND stock_quantity IS NOT NULL '
-                . 'AND stock_quantity >= ?',
-                array(
-                    (int) $item['quantity'],
-                    gmdate('Y-m-d H:i:s'),
-                    (int) $item['service_id'],
-                    (int) $item['quantity'],
-                )
-            );
+            $use_outlet_stock = $outlet_id !== NULL && !empty($outlet_stock_ids[(int) $item['service_id']]);
+            if ($use_outlet_stock) {
+                $this->db->query(
+                    'UPDATE sek_service_outlet SET stock_quantity = stock_quantity - ?, updated_at = ? '
+                    . 'WHERE service_id = ? AND outlet_id = ? AND stock_quantity IS NOT NULL AND stock_quantity >= ?',
+                    array((int) $item['quantity'], gmdate('Y-m-d H:i:s'), (int) $item['service_id'], (int) $outlet_id, (int) $item['quantity'])
+                );
+            } else {
+                $this->db->query(
+                    'UPDATE sek_service SET stock_quantity = stock_quantity - ?, updated_at = ? '
+                    . 'WHERE service_id = ? AND track_stock = 1 AND stock_quantity IS NOT NULL '
+                    . 'AND stock_quantity >= ?',
+                    array(
+                        (int) $item['quantity'],
+                        gmdate('Y-m-d H:i:s'),
+                        (int) $item['service_id'],
+                        (int) $item['quantity'],
+                    )
+                );
+            }
+            $move_note = 'Order ' . (string) ($order['code'] ?? '') . ($use_outlet_stock && $outlet_name !== '' ? ' · ' . $outlet_name : '');
+            $this->sek_order_model->stock_move($provider_id, (int) $item['service_id'], -(int) $item['quantity'], 'order', $move_note, (int) $this->api_auth->user_id(), $order_id);
+            $this->sek_order_model->low_stock_notify($provider_id, (int) $item['service_id'], $provider_account);
         }
         $order = $this->sek_order_model->find_order($order_id);
         try {
@@ -1225,6 +1740,7 @@ class Sek_orders extends Sek_api_base
         }
         $this->notify_order($order, 'Order baru', 'Order ' . $order['code'] . ' menunggu konfirmasi.', 'order_new');
         $this->publish_order($order);
+        $this->dispatch_webhooks((int) $order['provider_account_id'], 'order.created', $this->order_webhook_data($order));
         $this->api_response->json(array('order' => $this->order_payload($order)), 201);
     }
 
@@ -1278,6 +1794,11 @@ class Sek_orders extends Sek_api_base
         }
         $this->notify_order($fresh, 'Update order', 'Order ' . $fresh['code'] . ' sekarang ' . $to . '.', 'order_status');
         $this->publish_order($fresh);
+        $webhook_data = $this->order_webhook_data($fresh);
+        $this->dispatch_webhooks((int) $fresh['provider_account_id'], 'order.updated', $webhook_data);
+        if ($to === 'completed') {
+            $this->dispatch_webhooks((int) $fresh['provider_account_id'], 'order.completed', $webhook_data);
+        }
         $this->api_response->ok(array('order' => $this->order_payload($fresh)));
     }
 
@@ -1310,7 +1831,8 @@ class Sek_orders extends Sek_api_base
             $this->api_response->error('not_found', 'Order tidak ditemukan.', 404);
             return NULL;
         }
-        if ($this->sek_account_model->member_role((int) $order['provider_account_id'], $this->api_auth->user_id()) === NULL) {
+        $role = $this->sek_account_model->member_role((int) $order['provider_account_id'], $this->api_auth->user_id());
+        if ($role === NULL || $role === 'courier') {
             $this->api_response->error('forbidden', 'Hanya penyedia yang dapat melakukan aksi ini.', 403);
             return NULL;
         }
@@ -1563,6 +2085,21 @@ class Sek_orders extends Sek_api_base
     }
 
     /** Realtime hint so provider/customer screens refresh order badges. */
+    private function order_webhook_data($order)
+    {
+        return array(
+            'order_id' => (int) $order['order_id'],
+            'code' => (string) $order['code'],
+            'status' => (string) $order['status'],
+            'total' => (float) $order['total'],
+            'currency' => (string) $order['currency'],
+            'payment_method' => (string) $order['payment_method'],
+            'payment_status' => (string) $order['payment_status'],
+            'type' => (string) $order['type'],
+            'updated_at' => $this->utc($order['updated_at']),
+        );
+    }
+
     private function publish_order($order)
     {
         if (!is_array($order)) {
@@ -1580,6 +2117,8 @@ class Sek_orders extends Sek_api_base
             'currency' => (string) $order['currency'],
             'customer_user_id' => (int) $order['customer_user_id'],
             'provider_name' => isset($order['provider_name']) ? (string) $order['provider_name'] : '',
+            'notes' => isset($order['notes']) ? $order['notes'] : NULL,
+            'is_pos' => strpos((string) ($order['notes'] ?? ''), '[POS#') !== FALSE,
             'rating' => isset($order['rating']) && $order['rating'] !== NULL
                 ? (int) $order['rating'] : NULL,
         );
@@ -1711,6 +2250,385 @@ class Sek_orders extends Sek_api_base
         return $data;
     }
 
+    /** POST /orders/{id}/confirm-receipt — buyer releases escrowed transfer funds. */
+    public function confirm_receipt($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->participant_order((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if ((int) $order['customer_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat mengonfirmasi pesanan.', 403);
+            return;
+        }
+        if ((string) $order['status'] !== 'completed') {
+            $this->api_response->error('unprocessable', 'Order belum selesai.', 422);
+            return;
+        }
+        if ((string) ($order['payment_method'] ?? 'cash') === 'cash'
+            || (string) ($order['payment_status'] ?? '') !== 'paid') {
+            $this->api_response->error('unprocessable', 'Tidak ada dana escrow untuk order ini.', 422);
+            return;
+        }
+        if (!empty($order['escrow_released_at'])) {
+            $this->api_response->error('unprocessable', 'Dana sudah dilepas ke penjual.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('order_id', (int) $order_id)->update('sek_order', array(
+            'escrow_released_at' => $now,
+            'updated_at' => $now,
+        ));
+        $fresh = $this->sek_order_model->find_order((int) $order_id);
+        $this->apply_commission($fresh);
+        $this->load->model('sek_wallet_model');
+        $this->sek_wallet_model->settle_market_order((int) $order_id);
+        $fresh = $this->sek_order_model->find_order((int) $order_id);
+        try {
+            $this->post_order_event($fresh, 'order_action', 'escrow_release', array(), (int) $this->api_auth->user_id());
+        } catch (Exception $e) {
+        }
+        $this->notify_order($fresh, 'Pembayaran diterima', 'Pemesan mengonfirmasi order ' . $fresh['code'] . '. Dana diteruskan ke saldo Anda.', 'order_status');
+        $this->publish_order($fresh);
+        $this->dispatch_webhooks((int) $fresh['provider_account_id'], 'order.updated', $this->order_webhook_data($fresh));
+        $this->api_response->ok(array('order' => $this->order_payload($fresh)));
+    }
+
+    /** Release escrow for completed transfer orders older than the hold window. */
+    private function auto_release_escrow_if_due($order)
+    {
+        if ((string) ($order['status'] ?? '') !== 'completed'
+            || (string) ($order['payment_method'] ?? 'cash') === 'cash'
+            || (string) ($order['payment_status'] ?? '') !== 'paid'
+            || !empty($order['escrow_released_at'])) {
+            return $order;
+        }
+        $completed = strtotime((string) ($order['completed_at'] ?? $order['updated_at'] ?? ''));
+        if ($completed === FALSE || $completed > time() - 3 * 86400) {
+            return $order;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('order_id', (int) $order['order_id'])->update('sek_order', array(
+            'escrow_released_at' => $now,
+            'updated_at' => $now,
+        ));
+        $fresh = $this->sek_order_model->find_order((int) $order['order_id']);
+        $this->apply_commission($fresh);
+        $this->load->model('sek_wallet_model');
+        $this->sek_wallet_model->settle_market_order((int) $order['order_id']);
+        return $this->sek_order_model->find_order((int) $order['order_id']);
+    }
+
+    /** CLI maintenance: release every escrow order past the hold window. */
+    public function release_due_escrow()
+    {
+        if (PHP_SAPI !== 'cli') {
+            show_404();
+        }
+        $rows = $this->db->where('status', 'completed')
+            ->where('payment_method !=', 'cash')
+            ->where('payment_status', 'paid')
+            ->where('escrow_released_at IS NULL', NULL, FALSE)
+            ->where('COALESCE(completed_at, updated_at) <=', gmdate('Y-m-d H:i:s', time() - 3 * 86400))
+            ->get('sek_order')->result_array();
+        $count = 0;
+        foreach ($rows as $row) {
+            $this->auto_release_escrow_if_due($row);
+            $count++;
+        }
+        echo 'released=' . $count . "\n";
+    }
+
+    /** GET/POST /orders/{id}/disputes — list or open a refund/complaint case. */
+    public function disputes($order_id = 0)
+    {
+        if (!$this->require_method(array('GET', 'POST')) || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->participant_order((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (strtoupper((string) $this->input->method(TRUE)) === 'GET') {
+            $rows = $this->db->where('order_id', (int) $order_id)
+                ->order_by('dispute_id', 'DESC')->get('sek_order_dispute')->result_array();
+            $data = array();
+            foreach ($rows as $row) {
+                $data[] = $this->dispute_payload($row);
+            }
+            $this->api_response->ok(array('data' => $data));
+            return;
+        }
+        if ((int) $order['customer_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat mengajukan komplain.', 403);
+            return;
+        }
+        $open = $this->db->where('order_id', (int) $order_id)
+            ->where_in('status', array('open', 'escalated'))->count_all_results('sek_order_dispute');
+        if ($open > 0) {
+            $this->api_response->error('conflict', 'Masih ada komplain yang sedang diproses.', 409);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $reason = strtolower(trim((string) ($body['reason'] ?? 'other')));
+        if (!in_array($reason, array('not_received', 'wrong_item', 'damaged', 'late', 'overcharge', 'other'), TRUE)) {
+            $reason = 'other';
+        }
+        $description = isset($body['description']) ? trim((string) $body['description']) : '';
+        if (mb_strlen($description) > 500) {
+            $description = mb_substr($description, 0, 500);
+        }
+        $media_id = isset($body['evidence_media_id']) && (int) $body['evidence_media_id'] > 0
+            ? (int) $body['evidence_media_id'] : NULL;
+        $order_total = round((float) $order['total'], 2);
+        $requested = isset($body['requested_refund_amount']) && is_numeric($body['requested_refund_amount'])
+            ? round((float) $body['requested_refund_amount'], 2) : NULL;
+        if ($requested !== NULL && ($requested <= 0 || $requested > $order_total)) {
+            $this->api_response->error('validation_error', 'Jumlah refund tidak valid.', 422);
+            return;
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->insert('sek_order_dispute', array(
+            'order_id' => (int) $order_id,
+            'opened_by_user_id' => (int) $this->api_auth->user_id(),
+            'reason' => $reason,
+            'description' => $description !== '' ? $description : NULL,
+            'evidence_media_id' => $media_id,
+            'requested_refund_amount' => $requested,
+            'status' => 'open',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ));
+        $id = (int) $this->db->insert_id();
+        $row = $this->db->where('dispute_id', $id)->get('sek_order_dispute')->row_array();
+        try {
+            $this->post_order_event($order, 'order_action', 'dispute', array(), (int) $this->api_auth->user_id());
+        } catch (Exception $error) {
+        }
+        $this->notify_order($order, 'Komplain baru', 'Order ' . $order['code'] . ' memiliki komplain dari pemesan.', 'order_status');
+        $this->api_response->json(array('dispute' => $this->dispute_payload($row)), 201);
+    }
+
+    /** POST /orders/{id}/disputes/{dispute_id} — provider accepts/rejects a complaint. */
+    public function respond_dispute($order_id = 0, $dispute_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->provider_action_order((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        $dispute = $this->db->where('dispute_id', (int) $dispute_id)
+            ->where('order_id', (int) $order_id)->limit(1)->get('sek_order_dispute')->row_array();
+        if (!is_array($dispute)) {
+            $this->api_response->error('not_found', 'Komplain tidak ditemukan.', 404);
+            return;
+        }
+        if (!in_array((string) $dispute['status'], array('open', 'escalated'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Komplain sudah ditangani.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $action = strtolower(trim((string) ($body['action'] ?? '')));
+        if (!in_array($action, array('accept', 'reject'), TRUE)) {
+            $this->api_response->error('validation_error', 'action harus accept atau reject.', 422);
+            return;
+        }
+        $note = isset($body['note']) ? mb_substr(trim((string) $body['note']), 0, 500) : NULL;
+        $now = gmdate('Y-m-d H:i:s');
+        $update = array(
+            'status' => $action === 'accept' ? 'accepted' : 'rejected',
+            'response_note' => $note !== '' ? $note : NULL,
+            'responded_by_user_id' => (int) $this->api_auth->user_id(),
+            'updated_at' => $now,
+        );
+        if ($action === 'accept') {
+            $amount = isset($dispute['requested_refund_amount']) && $dispute['requested_refund_amount'] !== NULL
+                ? (float) $dispute['requested_refund_amount'] : (float) $order['total'];
+            $amount = max(0.01, min((float) $order['total'], round($amount, 2)));
+            $update['refund_amount'] = $amount;
+            if ((float) $amount >= (float) $order['total'] - 0.005
+                && (string) ($order['payment_method'] ?? 'cash') === 'transfer'
+                && (string) ($order['payment_status'] ?? '') === 'paid') {
+                $this->sek_order_model->set_payment((int) $order_id, 'refunded');
+            }
+        }
+        $this->db->where('dispute_id', (int) $dispute_id)->update('sek_order_dispute', $update);
+        try {
+            $this->post_order_event($order, 'order_action', $action === 'accept' ? 'dispute_accept' : 'dispute_reject', array(), (int) $this->api_auth->user_id());
+        } catch (Exception $error) {
+        }
+        $fresh = $this->sek_order_model->find_order((int) $order_id);
+        $this->notify_order($fresh, 'Komplain ' . ($action === 'accept' ? 'diterima' : 'ditolak'),
+            'Order ' . $order['code'] . ': ' . ($action === 'accept' ? 'komplain diterima.' : 'komplain ditolak.'), 'order_status');
+        $this->publish_order($fresh);
+        $row = $this->db->where('dispute_id', (int) $dispute_id)->get('sek_order_dispute')->row_array();
+        $this->api_response->ok(array('dispute' => $this->dispute_payload($row), 'order' => $this->order_payload($fresh)));
+    }
+
+    /** POST /orders/{id}/pickup-proof — pickup photo/signature by provider. */
+    public function pickup_proof($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) return;
+        $order = $this->provider_action_order((int) $order_id);
+        if ($order === NULL) return;
+        if (!in_array((string) $order['status'], array('accepted', 'in_progress', 'delivering'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Bukti pengambilan hanya dapat diunggah sebelum order selesai.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) $body = array();
+        $media_id = isset($body['media_id']) ? (int) $body['media_id'] : 0;
+        $signature_id = isset($body['signature_media_id']) ? (int) $body['signature_media_id'] : 0;
+        $note = isset($body['note']) ? mb_substr(trim((string) $body['note']), 0, 255) : '';
+        if ($media_id <= 0 && $signature_id <= 0 && $note === '') {
+            $this->api_response->error('validation_error', 'Lampirkan foto, tanda tangan, atau catatan pengambilan.', 422);
+            return;
+        }
+        foreach (array($media_id, $signature_id) as $mid) {
+            if ($mid <= 0) continue;
+            $media = $this->db->where('media_id', $mid)->limit(1)->get('sek_media')->row_array();
+            if (!is_array($media) || (int) $media['owner_user_id'] !== (int) $this->api_auth->user_id()) {
+                $this->api_response->error('validation_error', 'Media bukti tidak valid.', 422);
+                return;
+            }
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('order_id', (int) $order_id)->update('sek_order', array(
+            'pickup_proof_media_id' => $media_id > 0 ? $media_id : NULL,
+            'pickup_signature_media_id' => $signature_id > 0 ? $signature_id : NULL,
+            'pickup_proof_note' => $note !== '' ? $note : NULL,
+            'pickup_proof_at' => $now,
+            'updated_at' => $now,
+        ));
+        $fresh = $this->sek_order_model->find_order((int) $order_id);
+        $this->publish_order($fresh);
+        $this->api_response->ok(array('order' => $this->order_payload($fresh)));
+    }
+
+    /** POST /orders/{id}/proof — delivery photo + optional OTP by the provider. */
+    public function delivery_proof($order_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) {
+            return;
+        }
+        $order = $this->provider_action_order((int) $order_id);
+        if ($order === NULL) {
+            return;
+        }
+        if (!in_array((string) $order['status'], array('accepted', 'in_progress', 'delivering'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Bukti hanya dapat diunggah sebelum order selesai.', 422);
+            return;
+        }
+        $body = $this->body();
+        if ($body === NULL) {
+            return;
+        }
+        $media_id = isset($body['media_id']) ? (int) $body['media_id'] : 0;
+        $signature_id = isset($body['signature_media_id']) ? (int) $body['signature_media_id'] : 0;
+        $otp = trim((string) ($body['otp'] ?? ''));
+        $expected = trim((string) ($order['delivery_otp'] ?? ''));
+        if ($media_id <= 0 && $signature_id <= 0 && ($expected === '' || $otp !== $expected)) {
+            $this->api_response->error('validation_error', 'Lampirkan foto bukti atau masukkan OTP yang benar.', 422);
+            return;
+        }
+        foreach (array($media_id, $signature_id) as $mid) {
+            if ($mid <= 0) continue;
+            $media = $this->db->where('media_id', $mid)->limit(1)->get('sek_media')->row_array();
+            if (!is_array($media) || (int) $media['owner_user_id'] !== (int) $this->api_auth->user_id()) {
+                $this->api_response->error('validation_error', 'Media bukti tidak valid.', 422);
+                return;
+            }
+        }
+        $note = isset($body['note']) ? mb_substr(trim((string) $body['note']), 0, 255) : NULL;
+        $now = gmdate('Y-m-d H:i:s');
+        $this->db->where('order_id', (int) $order_id)->update('sek_order', array(
+            'delivery_proof_media_id' => $media_id > 0 ? $media_id : NULL,
+            'delivery_signature_media_id' => $signature_id > 0 ? $signature_id : NULL,
+            'delivery_proof_note' => $note !== '' ? $note : NULL,
+            'delivery_proof_at' => $now,
+            'updated_at' => $now,
+        ));
+        $fresh = $this->sek_order_model->find_order((int) $order_id);
+        $this->publish_order($fresh);
+        $this->api_response->ok(array('order' => $this->order_payload($fresh)));
+    }
+
+    /** POST /orders/{id}/disputes/{dispute_id}/escalate — customer asks admin. */
+    public function escalate_dispute($order_id = 0, $dispute_id = 0)
+    {
+        if (!$this->require_method('POST') || !$this->require_auth()) return;
+        $order = $this->participant_order((int) $order_id);
+        if ($order === NULL) return;
+        if ((int) $order['customer_user_id'] !== (int) $this->api_auth->user_id()) {
+            $this->api_response->error('forbidden', 'Hanya pemesan yang dapat mengeskalasi komplain.', 403);
+            return;
+        }
+        $dispute = $this->db->where('dispute_id', (int) $dispute_id)
+            ->where('order_id', (int) $order_id)->limit(1)->get('sek_order_dispute')->row_array();
+        if (!is_array($dispute)) {
+            $this->api_response->error('not_found', 'Komplain tidak ditemukan.', 404);
+            return;
+        }
+        if (!in_array((string) $dispute['status'], array('open', 'rejected'), TRUE)) {
+            $this->api_response->error('unprocessable', 'Komplain ini tidak dapat dieskalasi.', 422);
+            return;
+        }
+        $body = $this->body();
+        $note = is_array($body) && isset($body['note']) ? mb_substr(trim((string) $body['note']), 0, 500) : NULL;
+        $now = gmdate('Y-m-d H:i:s');
+        $update = array('status' => 'escalated', 'updated_at' => $now);
+        if ($note !== NULL && $note !== '') {
+            $update['response_note'] = trim(((string) ($dispute['response_note'] ?? '')) . "\nPelanggan: " . $note);
+        }
+        $this->db->where('dispute_id', (int) $dispute_id)->update('sek_order_dispute', $update);
+        $row = $this->db->where('dispute_id', (int) $dispute_id)->get('sek_order_dispute')->row_array();
+        try {
+            $this->post_order_event($order, 'order_action', 'dispute_escalate', array(), (int) $this->api_auth->user_id());
+        } catch (Exception $error) {
+        }
+        $provider = $this->sek_account_model->find((int) $order['provider_account_id']);
+        if (is_array($provider) && !empty($provider['user_id'])) {
+            $this->notify_order($order, 'Komplain dieskalasi', 'Komplain order ' . $order['code'] . ' dieskalasi ke admin.', 'order_status');
+        }
+        $this->api_response->ok(array('dispute' => $this->dispute_payload($row)));
+    }
+
+    private function dispute_payload($row)
+    {
+        return array(
+            'dispute_id' => (int) $row['dispute_id'],
+            'order_id' => (int) $row['order_id'],
+            'reason' => (string) $row['reason'],
+            'description' => isset($row['description']) ? $row['description'] : NULL,
+            'evidence_media_id' => isset($row['evidence_media_id']) && $row['evidence_media_id'] !== NULL
+                ? (int) $row['evidence_media_id'] : NULL,
+            'status' => (string) $row['status'],
+            'response_note' => isset($row['response_note']) ? $row['response_note'] : NULL,
+            'requested_refund_amount' => isset($row['requested_refund_amount']) && $row['requested_refund_amount'] !== NULL
+                ? (float) $row['requested_refund_amount'] : NULL,
+            'refund_amount' => isset($row['refund_amount']) && $row['refund_amount'] !== NULL
+                ? (float) $row['refund_amount'] : NULL,
+            'refund_status' => isset($row['refund_status']) ? $row['refund_status'] : NULL,
+            'refund_method' => isset($row['refund_method']) ? $row['refund_method'] : NULL,
+            'refund_reference' => isset($row['refund_reference']) ? $row['refund_reference'] : NULL,
+            'refunded_at' => isset($row['refunded_at']) && $row['refunded_at'] !== NULL
+                ? $this->utc($row['refunded_at']) : NULL,
+            'created_at' => $this->utc($row['created_at']),
+            'updated_at' => $this->utc($row['updated_at']),
+        );
+    }
+
     private function order_payload($order, $items_map = NULL)
     {
         $order_id = (int) $order['order_id'];
@@ -1768,6 +2686,11 @@ class Sek_orders extends Sek_api_base
             'payment_record_status' => is_array($payment_row) && !empty($payment_row['status'])
                 ? (string) $payment_row['status'] : NULL,
             'paid_at' => isset($order['paid_at']) ? $this->utc($order['paid_at']) : NULL,
+            'escrow_released_at' => isset($order['escrow_released_at']) ? $this->utc($order['escrow_released_at']) : NULL,
+            'escrow_pending' => (string) ($order['status'] ?? '') === 'completed'
+                && (string) ($order['payment_method'] ?? 'cash') !== 'cash'
+                && (string) ($order['payment_status'] ?? '') === 'paid'
+                && empty($order['escrow_released_at']),
             'rating' => isset($order['rating']) && $order['rating'] !== NULL
                 ? (int) $order['rating'] : NULL,
             'rating_body' => isset($order['rating_body']) && $order['rating_body'] !== NULL
@@ -1775,6 +2698,10 @@ class Sek_orders extends Sek_api_base
             'rated_at' => isset($order['rated_at']) ? $this->utc($order['rated_at']) : NULL,
             'subtotal' => (float) $order['subtotal'],
             'discount_total' => isset($order['discount_total']) ? (float) $order['discount_total'] : 0.0,
+            'loyalty_discount' => isset($order['loyalty_discount']) ? (float) $order['loyalty_discount'] : 0.0,
+            'points_redeemed' => isset($order['points_redeemed']) ? (int) $order['points_redeemed'] : 0,
+            'points_earned' => isset($order['points_earned']) ? (int) $order['points_earned'] : 0,
+            'outlet_id' => isset($order['outlet_id']) && $order['outlet_id'] !== NULL ? (int) $order['outlet_id'] : NULL,
             'voucher_code' => isset($order['voucher_code']) && $order['voucher_code'] !== NULL
                 ? (string) $order['voucher_code'] : NULL,
             'delivery_fee' => isset($order['delivery_fee']) ? (float) $order['delivery_fee'] : 0.0,
@@ -1785,6 +2712,7 @@ class Sek_orders extends Sek_api_base
             'total' => (float) $order['total'],
             'currency' => (string) $order['currency'],
             'notes' => $order['notes'],
+            'is_pos' => strpos((string) ($order['notes'] ?? ''), '[POS#') !== FALSE,
             'cancel_code' => isset($order['cancel_code']) ? $order['cancel_code'] : NULL,
             'items' => $items,
             'provider' => array(
@@ -1822,7 +2750,28 @@ class Sek_orders extends Sek_api_base
             'scheduled_at' => $this->utc($order['scheduled_at']),
             'live_id' => isset($order['live_id']) && $order['live_id'] !== NULL
                 ? (int) $order['live_id'] : NULL,
+            'outlet_name' => !empty($order['outlet_id'])
+                ? (string) (($outlet_row = $this->db->select('name')->where('outlet_id', (int) $order['outlet_id'])->limit(1)->get('sek_outlet')->row_array()) && isset($outlet_row['name']) ? $outlet_row['name'] : '')
+                : NULL,
             'cancel_reason' => $order['cancel_reason'],
+            'delivery_proof' => array(
+                'media_id' => isset($order['delivery_proof_media_id']) && $order['delivery_proof_media_id'] !== NULL
+                    ? (int) $order['delivery_proof_media_id'] : NULL,
+                'signature_media_id' => isset($order['delivery_signature_media_id']) && $order['delivery_signature_media_id'] !== NULL
+                    ? (int) $order['delivery_signature_media_id'] : NULL,
+                'note' => isset($order['delivery_proof_note']) ? $order['delivery_proof_note'] : NULL,
+                'at' => isset($order['delivery_proof_at']) && $order['delivery_proof_at'] !== NULL
+                    ? $this->utc($order['delivery_proof_at']) : NULL,
+            ),
+            'pickup_proof' => array(
+                'media_id' => isset($order['pickup_proof_media_id']) && $order['pickup_proof_media_id'] !== NULL
+                    ? (int) $order['pickup_proof_media_id'] : NULL,
+                'signature_media_id' => isset($order['pickup_signature_media_id']) && $order['pickup_signature_media_id'] !== NULL
+                    ? (int) $order['pickup_signature_media_id'] : NULL,
+                'note' => isset($order['pickup_proof_note']) ? $order['pickup_proof_note'] : NULL,
+                'at' => isset($order['pickup_proof_at']) && $order['pickup_proof_at'] !== NULL
+                    ? $this->utc($order['pickup_proof_at']) : NULL,
+            ),
             'created_at' => $this->utc($order['created_at']),
             'updated_at' => $this->utc($order['updated_at']),
             'accepted_at' => $this->utc($order['accepted_at']),
@@ -1849,6 +2798,10 @@ class Sek_orders extends Sek_api_base
         }
         if ((string) $order['status'] !== 'completed') {
             $this->api_response->error('unprocessable', 'Order belum selesai.', 422);
+            return;
+        }
+        if (strpos((string) ($order['notes'] ?? ''), '[POS#') !== FALSE) {
+            $this->api_response->error('unprocessable', 'Order kasir tidak memiliki penilaian.', 422);
             return;
         }
         $body = $this->body();

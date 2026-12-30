@@ -262,4 +262,26 @@
           status="active">
         <access code="sek_contact_messages_update" name="Update contact message" />
     </menu>
+
+    <menu code="sek_events_admin"
+          name="Events &amp; Tickets"
+          label_key="admin_sek_events_admin"
+          icon="ticket"
+          route="/admin/ops/events"
+          module_key="sek_events_admin"
+          module_description_key="sek_events_admin_description"
+          module_focus_key="sek_events_admin_focus"
+          sort_order="20"
+          status="active" />
+
+    <menu code="sek_integrations_admin"
+          name="Integrations &amp; Webhooks"
+          label_key="admin_sek_integrations_admin"
+          icon="plug"
+          route="/admin/ops/integrations"
+          module_key="sek_integrations_admin"
+          module_description_key="sek_integrations_admin_description"
+          module_focus_key="sek_integrations_admin_focus"
+          sort_order="21"
+          status="active" />
 </menu-group>

@@ -141,7 +141,7 @@ class Property_store
     }
 
     /** Brand name managed from System -> Property (web_name). */
-    public function web_name($default = 'CMSNivo')
+    public function web_name($default = 'ByDerr')
     {
         if ($this->web_name_loaded) {
             return $this->web_name_value;
@@ -150,7 +150,7 @@ class Property_store
         $setting = $this->find('web_name');
         $value = is_array($setting) && isset($setting['value']) ? trim((string) $setting['value']) : '';
         if ($value === '') {
-            $value = is_string($default) && trim($default) !== '' ? trim($default) : 'CMSNivo';
+            $value = is_string($default) && trim($default) !== '' ? trim($default) : 'ByDerr';
         }
         $this->web_name_value = $value;
         return $this->web_name_value;

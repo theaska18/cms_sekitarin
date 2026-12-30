@@ -37,12 +37,20 @@ class Sek_payment_model extends CI_Model
             ->get('sek_payment')->row_array();
     }
 
+    public function for_event_ticket($ticket_id)
+    {
+        return $this->db->where('event_ticket_id', (int) $ticket_id)
+            ->order_by('payment_id', 'DESC')->limit(1)
+            ->get('sek_payment')->row_array();
+    }
+
     public function create(array $data)
     {
         $now = gmdate('Y-m-d H:i:s');
         $row = array_merge(array(
             'provider' => 'duitku',
             'order_id' => NULL,
+            'event_ticket_id' => NULL,
             'channel' => NULL,
             'amount' => 0,
             'fee' => 0,

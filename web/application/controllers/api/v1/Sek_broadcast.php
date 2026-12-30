@@ -113,6 +113,108 @@ class Sek_broadcast extends Sek_api_base
         $this->api_response->ok(array('data' => $this->payloads($rows)));
     }
 
+    /** GET /broadcast/route-plan — optimal multi-order stop sequence for the driver. */
+    public function route_plan()
+    {
+        if (!$this->require_method('GET') || !$this->require_auth()) return;
+        $now = gmdate('Y-m-d H:i:s');
+        $this->release_expired_holds($now);
+        $this->expire_stale_jobs($now);
+        $rows = $this->db->where('driver_user_id', (int) $this->api_auth->user_id())
+            ->where_in('status', $this->active_statuses)
+            ->order_by('updated_at', 'ASC')->get('sek_broadcast_job')->result_array();
+        $start_lat = NULL;
+        $start_lng = NULL;
+        $lat = $this->input->get('lat', TRUE);
+        $lng = $this->input->get('lng', TRUE);
+        $has_start = is_numeric($lat) && is_numeric($lng)
+            && $this->valid_lat((float) $lat) && $this->valid_lng((float) $lng);
+        if ($has_start) {
+            $cur_lat = (float) $lat;
+            $cur_lng = (float) $lng;
+            $start_lat = $cur_lat;
+            $start_lng = $cur_lng;
+        } elseif ($rows) {
+            $cur_lat = (float) $rows[0]['pickup_lat'];
+            $cur_lng = (float) $rows[0]['pickup_lng'];
+            $start_lat = $cur_lat;
+            $start_lng = $cur_lng;
+            $has_start = TRUE;
+        } else {
+            $cur_lat = NULL;
+            $cur_lng = NULL;
+        }
+        $pending = array();
+        foreach ($rows as $row) {
+            $pending[(int) $row['job_id']] = $row;
+        }
+        $stops = array();
+        $total = 0.0;
+        while ($pending) {
+            $best_id = NULL;
+            $best_type = NULL;
+            $best_dist = NULL;
+            foreach ($pending as $job_id => $job) {
+                $need_pickup = in_array((string) $job['status'], array('ditugaskan', 'menuju_pickup'), TRUE);
+                $type = $need_pickup ? 'pickup' : 'dropoff';
+                $stop_lat = $need_pickup ? (float) $job['pickup_lat'] : (float) $job['drop_lat'];
+                $stop_lng = $need_pickup ? (float) $job['pickup_lng'] : (float) $job['drop_lng'];
+                $dist = ($cur_lat === NULL || $cur_lng === NULL)
+                    ? 0.0 : $this->haversine_m($cur_lat, $cur_lng, $stop_lat, $stop_lng);
+                if ($best_dist === NULL || $dist < $best_dist) {
+                    $best_id = $job_id;
+                    $best_type = $type;
+                    $best_dist = $dist;
+                }
+            }
+            $job = $pending[$best_id];
+            $is_pickup = $best_type === 'pickup';
+            $stop_lat = $is_pickup ? (float) $job['pickup_lat'] : (float) $job['drop_lat'];
+            $stop_lng = $is_pickup ? (float) $job['pickup_lng'] : (float) $job['drop_lng'];
+            $leg = $cur_lat === NULL ? 0.0 : $this->haversine_m($cur_lat, $cur_lng, $stop_lat, $stop_lng);
+            $total += $leg;
+            $stops[] = array(
+                'order' => count($stops) + 1,
+                'job_id' => (int) $job['job_id'],
+                'code' => isset($job['code']) ? (string) $job['code'] : NULL,
+                'job_kind' => (string) $job['kind'],
+                'status' => (string) $job['status'],
+                'stop_type' => $best_type,
+                'label' => $is_pickup ? (string) $job['pickup_label'] : (string) $job['drop_label'],
+                'lat' => $stop_lat,
+                'lng' => $stop_lng,
+                'pickup_label' => $job['pickup_label'],
+                'pickup_lat' => (float) $job['pickup_lat'],
+                'pickup_lng' => (float) $job['pickup_lng'],
+                'drop_label' => $job['drop_label'],
+                'drop_lat' => (float) $job['drop_lat'],
+                'drop_lng' => (float) $job['drop_lng'],
+                'leg_distance_m' => (int) round($leg),
+                'cumulative_distance_m' => (int) round($total),
+                'price' => $job['price'] !== NULL ? (float) $job['price'] : NULL,
+                'currency' => (string) $job['currency_code'],
+                'conversation_id' => isset($job['conversation_id']) && $job['conversation_id'] !== NULL
+                    ? (int) $job['conversation_id'] : NULL,
+            );
+            $cur_lat = $stop_lat;
+            $cur_lng = $stop_lng;
+            if ($is_pickup) {
+                // Next required stop for this job is the dropoff.
+                $pending[$best_id]['status'] = 'diambil';
+            } else {
+                unset($pending[$best_id]);
+            }
+        }
+        $this->api_response->ok(array(
+            'jobs_count' => count($rows),
+            'stops_count' => count($stops),
+            'total_distance_m' => (int) round($total),
+            'start' => $has_start ? array('lat' => $start_lat, 'lng' => $start_lng) : NULL,
+            'stops' => $stops,
+            'generated_at' => $this->utc($now),
+        ));
+    }
+
     /** GET /broadcast/requester — jobs this user asked for. */
     public function requester()
     {
@@ -154,6 +256,9 @@ class Sek_broadcast extends Sek_api_base
         }
         $body = $this->body();
         if ($body === NULL) {
+            return;
+        }
+        if ($this->order_risk_blocked((int) $this->api_auth->user_id())) {
             return;
         }
         $kind = isset($body['kind']) && (string) $body['kind'] === 'delivery'
@@ -329,6 +434,16 @@ class Sek_broadcast extends Sek_api_base
             isset($fresh['driver_account_id']) && $fresh['driver_account_id'] !== NULL
                 ? (int) $fresh['driver_account_id'] : NULL);
         $this->notify_requester($fresh, 'broadcast_payment');
+        if ($status === 'paid' && !empty($fresh['driver_account_id'])) {
+            $this->dispatch_webhooks((int) $fresh['driver_account_id'], 'payment.paid', array(
+                'kind' => 'broadcast_job',
+                'job_id' => (int) $fresh['job_id'],
+                'code' => (string) ($fresh['code'] ?? ''),
+                'amount' => (float) ($fresh['price'] ?? 0),
+                'channel' => 'cash',
+                'reference' => (string) ($fresh['code'] ?? ''),
+            ));
+        }
         $this->api_response->ok(array('job' => $this->payload($fresh)));
     }
 

@@ -75,6 +75,21 @@ class Sek_call_model extends CI_Model
             ->row_array();
     }
 
+    /** Active group call the user is currently participating in. */
+    public function active_group_for_user($user_id)
+    {
+        return $this->db->select('c.call_id')
+            ->from('sek_call c')
+            ->join('sek_call_participant p', 'p.call_id = c.call_id', 'inner')
+            ->where('c.scope', 'group')
+            ->where('c.status', 'active')
+            ->where('p.user_id', (int) $user_id)
+            ->where('p.left_at IS NULL', NULL, FALSE)
+            ->limit(1)
+            ->get()
+            ->row_array();
+    }
+
     public function hide($call_id, $user_id)
     {
         db_upsert_row('sek_call_hidden', array(

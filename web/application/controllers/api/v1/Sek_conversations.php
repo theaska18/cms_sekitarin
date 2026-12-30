@@ -19,6 +19,8 @@ class Sek_conversations extends Sek_api_base
             return;
         }
 
+        $this->dispatch_due_scheduled((int) $this->api_auth->user_id());
+        $this->dispatch_call_reminders((int) $this->api_auth->user_id());
         $data = array();
         foreach ($this->sek_chat_model->list_conversations(
             $this->api_auth->user_id()
@@ -26,6 +28,85 @@ class Sek_conversations extends Sek_api_base
             $data[] = $this->conversation_payload($row, $this->api_auth->user_id(), FALSE);
         }
         $this->api_response->ok(array('data' => $data));
+    }
+
+    /** Sends reminders for upcoming scheduled group calls in this user's chats. */
+    private function dispatch_call_reminders($user_id)
+    {
+        if (!$this->db->table_exists('sek_call_schedule')) return;
+        $now = gmdate('Y-m-d H:i:s');
+        $soon = gmdate('Y-m-d H:i:s', time() + 300);
+        $rows = $this->db->query(
+            'SELECT cs.* FROM sek_call_schedule cs
+             INNER JOIN sek_conversation_member cm ON cm.conversation_id = cs.conversation_id
+             WHERE cs.status = ? AND cs.reminded_at IS NULL AND cs.scheduled_at <= ?
+               AND cs.scheduled_at >= ? AND cm.user_id = ?
+             ORDER BY cs.scheduled_at ASC LIMIT 20',
+            array('scheduled', $soon, gmdate('Y-m-d H:i:s', time() - 1800), (int) $user_id)
+        )->result_array();
+        if (!$rows) return;
+        $this->load->library('sek_notifier');
+        foreach ($rows as $row) {
+            $this->db->where('schedule_id', (int) $row['schedule_id'])
+                ->where('reminded_at IS NULL', NULL, FALSE)
+                ->update('sek_call_schedule', array('reminded_at' => $now));
+            if ($this->db->affected_rows() < 1) continue;
+            $members = $this->db->select('user_id')->where('conversation_id', (int) $row['conversation_id'])
+                ->get('sek_conversation_member')->result_array();
+            $ids = array();
+            foreach ($members as $member) $ids[] = (int) $member['user_id'];
+            if (!$ids) continue;
+            $this->sek_notifier->notify_users(
+                $ids,
+                'call_schedule',
+                'Panggilan grup terjadwal',
+                (string) $row['title'] . ' segera dimulai.',
+                array(
+                    'conversation_id' => (int) $row['conversation_id'],
+                    'schedule_id' => (int) $row['schedule_id'],
+                    'scheduled_at' => $this->utc($row['scheduled_at']),
+                )
+            );
+        }
+    }
+
+    /** Delivers due scheduled messages for any conversation of this user. */
+    private function dispatch_due_scheduled($user_id)
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $rows = $this->db->query(
+            'SELECT sm.* FROM sek_scheduled_message sm
+             INNER JOIN sek_conversation_member cm ON cm.conversation_id = sm.conversation_id
+             WHERE sm.status = ? AND sm.send_at <= ? AND cm.user_id = ?
+             ORDER BY sm.scheduled_id ASC LIMIT 30',
+            array('pending', $now, (int) $user_id)
+        )->result_array();
+        if (!$rows) return;
+        $this->load->library('sek_realtime');
+        foreach ($rows as $row) {
+            $this->db->where('scheduled_id', (int) $row['scheduled_id'])
+                ->where('status', 'pending')->update('sek_scheduled_message', array('status' => 'sending'));
+            if ($this->db->affected_rows() < 1) continue;
+            $payload = array('type' => 'text', 'body' => (string) $row['body']);
+            if (!empty($row['reply_to_message_id'])) $payload['reply_to_message_id'] = (int) $row['reply_to_message_id'];
+            $message_id = $this->sek_chat_model->create_message(
+                (int) $row['conversation_id'],
+                (int) $row['sender_user_id'],
+                $row['sender_account_id'] !== NULL ? (int) $row['sender_account_id'] : NULL,
+                $payload
+            );
+            if ($message_id === NULL) continue;
+            $this->db->where('scheduled_id', (int) $row['scheduled_id'])->update('sek_scheduled_message', array(
+                'status' => 'sent',
+                'message_id' => $message_id,
+                'updated_at' => gmdate('Y-m-d H:i:s'),
+            ));
+            $message = $this->sek_chat_model->message($message_id);
+            if (is_array($message)) {
+                $out = $this->message_payload($message, array(), (int) $row['sender_user_id']);
+                $this->sek_realtime->publish((int) $row['conversation_id'], 'message.created', $out);
+            }
+        }
     }
 
     public function show($conversation_id = 0)

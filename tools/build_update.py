@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a CMSNivo update release from Git changes.
+"""Build a ByDerr update release from Git changes.
 
 The release unit is a semantic version. Files changed under ``web/`` are
 packaged, new SQL migrations under ``database/migrations/`` are included, and
@@ -568,7 +568,7 @@ def build(args: argparse.Namespace) -> int:
         committed = run_git(root, "commit", "-m", f"Release {version}", check=False)
         if committed.returncode != 0:
             fail(f"git commit gagal: {(committed.stderr or committed.stdout).strip()}")
-        tagged = run_git(root, "tag", "-a", f"v{version}", "-m", f"CMSNivo {version}", check=False)
+        tagged = run_git(root, "tag", "-a", f"v{version}", "-m", f"ByDerr {version}", check=False)
         if tagged.returncode != 0:
             fail(f"git tag gagal: {(tagged.stderr or tagged.stdout).strip()}")
         print(f"Git     : commit Release {version}, tag v{version}")
@@ -578,7 +578,7 @@ def build(args: argparse.Namespace) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Build a CMSNivo update package from Git changes.",
+        description="Build a ByDerr update package from Git changes.",
     )
     parser.add_argument("--version", required=True, help="versi rilis baru, contoh 1.0.1")
     parser.add_argument("--from", dest="from_ref", help="tag/commit baseline rilis sebelumnya")

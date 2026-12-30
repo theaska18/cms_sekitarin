@@ -141,6 +141,69 @@ class Sek_broadcast_model extends CI_Model
             $uid = (int) $row['user_id'];
             $this->sek_realtime->publish_user($uid, 'broadcast.created', $payload);
         }
+        $this->auto_hold_nearest($job, $fan_types);
+    }
+
+    /**
+     * Auto-dispatch: pre-hold a new job for 60 seconds for the nearest
+     * available eligible driver (no active job / no active hold). The rest of
+     * the drivers still receive broadcast.created; if the chosen driver does
+     * not accept, the existing hold-expiry returns the job to the pool.
+     */
+    public function auto_hold_nearest($job, $types = NULL)
+    {
+        if (!is_array($job) || empty($job['job_id'])) return;
+        $job_id = (int) $job['job_id'];
+        $now = gmdate('Y-m-d H:i:s');
+        $types = is_array($types) ? $types : $this->types_for_job($job);
+        $type_ph = implode(',', array_fill(0, count($types), '?'));
+        $params = array_merge(
+            $types,
+            array('active', (int) $job['requester_user_id'], $now, $now,
+                (float) $job['pickup_lng'], (float) $job['pickup_lat'],
+                (float) $job['pickup_lng'], (float) $job['pickup_lat'])
+        );
+        $candidate = $this->db->query(
+            'SELECT a.account_id, a.user_id
+             FROM sek_account a
+             INNER JOIN sek_account_location l ON l.account_id = a.account_id
+             WHERE a.type_code IN (' . $type_ph . ')
+               AND a.status = ?
+               AND a.is_active = 1
+               AND a.user_id <> ?
+               AND NOT EXISTS (
+                 SELECT 1 FROM sek_broadcast_job j
+                 WHERE j.driver_account_id = a.account_id
+                   AND j.status IN (\'ditugaskan\',\'menuju_pickup\',\'diambil\',\'mengantar\',\'ditahan\')
+                   AND (j.status <> \'ditahan\' OR j.hold_expires_at > ?)
+               )
+               AND NOT EXISTS (
+                 SELECT 1 FROM sek_broadcast_job h
+                 WHERE h.held_by_user_id = a.user_id
+                   AND h.status = \'ditahan\' AND h.hold_expires_at > ?
+               )
+               AND ST_Distance(l.location::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography) <= 15000
+             ORDER BY ST_Distance(l.location::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography) ASC
+             LIMIT 1',
+            $params
+        )->row_array();
+        if (!is_array($candidate)) return;
+        $this->db->query(
+            'UPDATE sek_broadcast_job
+             SET status = ?, held_by_user_id = ?, held_by_account_id = ?,
+                 hold_expires_at = ?, updated_at = ?
+             WHERE job_id = ? AND status = ? AND expires_at > ?',
+            array(
+                'ditahan',
+                (int) $candidate['user_id'],
+                (int) $candidate['account_id'],
+                gmdate('Y-m-d H:i:s', time() + 60),
+                $now,
+                $job_id,
+                'mencari',
+                $now,
+            )
+        );
     }
 
     private function label($value)
