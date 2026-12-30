@@ -499,6 +499,7 @@ class Sek_api_base extends CI_Controller
             'sender_user_id' => (int) $message['sender_user_id'],
             'sender_account_id' => $message['sender_account_id'] !== NULL ? (int) $message['sender_account_id'] : NULL,
             'sender_name' => isset($message['sender_name']) ? $message['sender_name'] : NULL,
+            'sender_avatar_media_id' => !empty($message['sender_avatar_media_id']) ? (int) $message['sender_avatar_media_id'] : NULL,
             'type' => (string) $message['type'],
             'body' => $deleted ? NULL : $message['body'],
             'media_id' => !$deleted && $message['media_id'] !== NULL ? (int) $message['media_id'] : NULL,

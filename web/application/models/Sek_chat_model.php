@@ -403,10 +403,11 @@ class Sek_chat_model extends CI_Model
     public function last_message($conversation_id, $after_message_id = 0, $viewer_user_id = 0)
     {
         $cutoff = $this->disappear_cutoff($conversation_id);
-        $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name')
+        $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name, COALESCE(sa.avatar_media_id, pa.avatar_media_id) AS sender_avatar_media_id')
             ->from('sek_message m')
             ->join('sek_user su', 'su.user_id = m.sender_user_id', 'left')
             ->join('sek_account sa', 'sa.account_id = m.sender_account_id', 'left')
+            ->join('sek_account pa', 'pa.user_id = m.sender_user_id AND pa.type_code = \'personal\'', 'left')
             ->where('m.conversation_id', (int) $conversation_id);
         if ($cutoff !== NULL) {
             $this->db->where('m.created_at >=', $cutoff);
@@ -471,10 +472,11 @@ class Sek_chat_model extends CI_Model
         $hidden = (int) $viewer_user_id > 0
             ? 'NOT EXISTS (SELECT 1 FROM sek_message_hidden h WHERE h.message_id = m.message_id AND h.user_id = ' . (int) $viewer_user_id . ')'
             : NULL;
-        $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name')
+        $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name, COALESCE(sa.avatar_media_id, pa.avatar_media_id) AS sender_avatar_media_id')
             ->from('sek_message m')
             ->join('sek_user su', 'su.user_id = m.sender_user_id', 'left')
             ->join('sek_account sa', 'sa.account_id = m.sender_account_id', 'left')
+            ->join('sek_account pa', 'pa.user_id = m.sender_user_id AND pa.type_code = \'personal\'', 'left')
             ->where('m.conversation_id', (int) $conversation_id);
         if ($cutoff !== NULL) {
             $this->db->where('m.created_at >=', $cutoff);
@@ -619,10 +621,11 @@ class Sek_chat_model extends CI_Model
 
     public function message($message_id)
     {
-        $row = $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name')
+        $row = $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name, COALESCE(sa.avatar_media_id, pa.avatar_media_id) AS sender_avatar_media_id')
             ->from('sek_message m')
             ->join('sek_user su', 'su.user_id = m.sender_user_id', 'left')
             ->join('sek_account sa', 'sa.account_id = m.sender_account_id', 'left')
+            ->join('sek_account pa', 'pa.user_id = m.sender_user_id AND pa.type_code = \'personal\'', 'left')
             ->where('m.message_id', (int) $message_id)
             ->limit(1)
             ->get()
@@ -646,11 +649,12 @@ class Sek_chat_model extends CI_Model
     {
         $q = mb_strtolower(trim((string) $query));
         if ($q === '') return array();
-        $rows = $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name')
+        $rows = $this->db->select('m.*, COALESCE(sa.display_name, su.display_name) AS sender_name, COALESCE(sa.avatar_media_id, pa.avatar_media_id) AS sender_avatar_media_id')
             ->from('sek_message m')
             ->join('sek_conversation_member cm', 'cm.conversation_id = m.conversation_id', 'inner')
             ->join('sek_user su', 'su.user_id = m.sender_user_id', 'left')
             ->join('sek_account sa', 'sa.account_id = m.sender_account_id', 'left')
+            ->join('sek_account pa', 'pa.user_id = m.sender_user_id AND pa.type_code = \'personal\'', 'left')
             ->where('cm.user_id', (int) $user_id)
             ->where('cm.left_at IS NULL', NULL, FALSE)
             ->where('m.deleted_at IS NULL', NULL, FALSE)
