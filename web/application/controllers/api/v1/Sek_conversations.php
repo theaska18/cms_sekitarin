@@ -622,7 +622,7 @@ class Sek_conversations extends Sek_api_base
                     ? $this->sek_account_model->find($target_account_id)
                     : NULL;
             }
-            if ($target_user_id <= 0 || $target_user_id === (int) $this->api_auth->user_id()
+            if ($target_user_id <= 0
                 || $target_account_id === NULL || !is_array($target_account)) {
                 $this->api_response->error('validation_error', 'Tujuan percakapan tidak valid.', 422);
                 return;
@@ -648,6 +648,17 @@ class Sek_conversations extends Sek_api_base
             if ($sender_account_id === NULL) {
                 $this->api_response->error('validation_error', 'Akun pengirim tidak valid.', 422);
                 return;
+            }
+            if ((int) $sender_account_id === (int) $target_account_id) {
+                $this->api_response->error('validation_error', 'Tujuan percakapan tidak valid.', 422);
+                return;
+            }
+            if ($target_user_id === (int) $this->api_auth->user_id()) {
+                $sender_account = $this->sek_account_model->find($sender_account_id);
+                if (!is_array($sender_account) || (string) $sender_account['type_code'] === 'personal') {
+                    $this->api_response->error('validation_error', 'Tujuan percakapan tidak valid.', 422);
+                    return;
+                }
             }
             if ($this->sek_account_model->blocked_between($sender_account_id, $target_account_id)) {
                 $this->api_response->error('forbidden', 'Akun ini diblokir.', 403);
@@ -811,12 +822,22 @@ class Sek_conversations extends Sek_api_base
             }
         }
         if ($is_direct && $account_a !== NULL && $account_b !== NULL) {
+            $preferred_account = $this->viewer_account_id();
+            $other_account = NULL;
+            if ($preferred_account !== NULL && (int) $preferred_account === (int) $account_a) {
+                $other_account = $account_b;
+            } elseif ($preferred_account !== NULL && (int) $preferred_account === (int) $account_b) {
+                $other_account = $account_a;
+            }
             foreach (array($account_a, $account_b) as $account_id) {
                 $account = $this->sek_account_model->find($account_id);
                 if (!is_array($account)) {
                     continue;
                 }
-                if ((int) $account['user_id'] === (int) $user_id) {
+                $is_me = $other_account !== NULL
+                    ? ((int) $account_id !== (int) $other_account)
+                    : ((int) $account['user_id'] === (int) $user_id && $my_account_id === NULL);
+                if ($is_me) {
                     $my_account_id = $account_id;
                     $my_account = $this->account_summary($account);
                 } else {
@@ -832,8 +853,7 @@ class Sek_conversations extends Sek_api_base
                         'is_active' => $this->account_business_available($account),
                         'is_online' => $this->account_is_online($account),
                         'order_busy' => $this->order_busy_for((int) $account_id),
-                        'order_busy' => $this->order_busy_for((int) $account['account_id']),
-            'verified' => $this->account_verified($account),
+                        'verified' => $this->account_verified($account),
                     );
                 }
             }
