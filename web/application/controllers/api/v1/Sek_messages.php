@@ -612,15 +612,69 @@ class Sek_messages extends Sek_api_base
             }
         }
 
+        $member_rows = $this->sek_chat_model->members($conversation_id);
+        $mention_user_ids = array();
+        if (is_array($conversation_row)
+            && (string) ($conversation_row['type'] ?? '') === 'group'
+            && $type === 'text') {
+            $handles = array();
+            if (isset($body['mentions']) && is_array($body['mentions'])) {
+                foreach ($body['mentions'] as $raw_handle) {
+                    $clean = strtolower(ltrim(trim((string) $raw_handle), '@'));
+                    if ($clean !== '') {
+                        $handles[$clean] = TRUE;
+                    }
+                }
+            }
+            $plain_text = (string) ($payload['body'] ?? '');
+            if (strpos($plain_text, 'e2ee:v1:') !== 0
+                && preg_match_all('/(?<![A-Za-z0-9._-])@([A-Za-z0-9._-]+)/u', $plain_text, $matches)) {
+                foreach ($matches[1] as $raw_handle) {
+                    $clean = strtolower((string) $raw_handle);
+                    if ($clean !== '') {
+                        $handles[$clean] = TRUE;
+                    }
+                }
+            }
+            if (!empty($handles)) {
+                $mention_all = isset($handles['all']);
+                $by_handle = array();
+                $sender_user_id = (int) $this->api_auth->user_id();
+                foreach ($member_rows as $member) {
+                    $uid = (int) $member['user_id'];
+                    if (isset($member['personal_handle'])
+                        && $member['personal_handle'] !== NULL
+                        && trim((string) $member['personal_handle']) !== '') {
+                        $by_handle[strtolower(trim((string) $member['personal_handle']))] = $uid;
+                    }
+                    if ($mention_all && $uid !== $sender_user_id) {
+                        $mention_user_ids[$uid] = TRUE;
+                    }
+                }
+                if (!$mention_all) {
+                    foreach ($handles as $handle_key => $unused) {
+                        if (isset($by_handle[$handle_key])) {
+                            $uid = (int) $by_handle[$handle_key];
+                            if ($uid !== (int) $this->api_auth->user_id()) {
+                                $mention_user_ids[$uid] = TRUE;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         $recipients = array();
-        foreach ($this->sek_chat_model->members($conversation_id) as $member) {
-            if ((int) $member['user_id'] === (int) $this->api_auth->user_id()) {
+        foreach ($member_rows as $member) {
+            $uid = (int) $member['user_id'];
+            if ($uid === (int) $this->api_auth->user_id()) {
                 continue;
             }
-            if (!empty($member['muted_at'])) {
+            $mentioned = isset($mention_user_ids[$uid]);
+            if (!empty($member['muted_at']) && !$mentioned) {
                 continue;
             }
-            $recipients[] = (int) $member['user_id'];
+            $recipients[] = $uid;
         }
         if ($recipients) {
             $is_e2ee = $type === 'text' && strpos((string) $payload['body'], 'e2ee:v1:') === 0;
